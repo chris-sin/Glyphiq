@@ -1,0 +1,33 @@
+# Build output and IDE files
+*.iml
+.gradle/
+.kotlin/
+build/
+/captures
+.externalNativeBuild
+.cxx
+/.idea/
+.DS_Store
+local.properties
+__pycache__/
+*.pyc
+
+# Nothing Glyph SDK: its licence forbids redistribution. Fetch it with scripts/fetch-glyph-sdk.sh
+/app/libs/*.aar
+
+# Signing keys and secrets
+*.jks
+*.keystore
+keystore.properties
+.env
+
+# Media: keep large files out of git (the small test fixtures under androidTest/assets are kept)
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+!/app/src/androidTest/assets/**
