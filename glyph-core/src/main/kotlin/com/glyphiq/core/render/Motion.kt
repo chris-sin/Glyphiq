@@ -1,0 +1,48 @@
+package com.glyphiq.core.render
+
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/*
+ * Timing curves and circle geometry shared by the scenes, toys and moment looks.
+ */
+
+/** 0..1 progress of [t] through the window [from]..[to]. */
+internal fun window(t: Long, from: Long, to: Long): Double = ((t - from).toDouble() / (to - from)).coerceIn(0.0, 1.0)
+
+/** Smoothstep of [x] (clamped to 0..1). */
+internal fun smooth(x: Double): Double = x.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+
+/** Fast start, gentle stop (cubic), of [x] clamped to 0..1. */
+internal fun easeOut(x: Double): Double = 1 - (1 - x.coerceIn(0.0, 1.0)).pow(3)
+
+/** 0..1..0 over [periodMs]. */
+internal fun breathe(timeMs: Long, periodMs: Long): Double = 0.5 - 0.5 * cos(2 * PI * (timeMs % periodMs) / periodMs)
+
+/** [a] wrapped into 0 until [period]. */
+internal fun wrap(a: Double, period: Double = 2 * PI): Double = ((a % period) + period) % period
+
+/** A point on the circle of [radius] round the centre at [turns] (0 = 12 o'clock, clockwise). */
+internal fun MatrixCanvas.pointAt(radius: Double, turns: Double): Pair<Double, Double> {
+    val a = 2 * PI * turns
+    return (center + radius * sin(a)) to (center - radius * cos(a))
+}
+
+/** How far round LED ([x], [y]) is, in turns from 12 o'clock clockwise (0 until 1). */
+internal fun MatrixCanvas.turnsAt(x: Int, y: Int): Double {
+    val a = atan2(x - center, -(y - center)) / (2 * PI)
+    return if (a < 0) a + 1.0 else a
+}
+
+/** A comet on the circle of [radius]: a bright head at [head] (turns) and a fading tail [tail] turns long. */
+internal fun MatrixCanvas.comet(radius: Double, head: Double, tail: Double, brightness: Int) {
+    val steps = 14
+    for (k in 0..steps) {
+        val (x, y) = pointAt(radius, head - tail * k / steps)
+        disc(if (k == 0) 0.9 else 0.6, (brightness * (1 - k.toDouble() / (steps + 1)).pow(2)).roundToInt(), x, y)
+    }
+}
