@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">Glyphiq</string>
+    <string name="toy_dash_name">Nod Dash</string>
+    <string name="toy_dash_summary">Endless runner. Nod the phone (tip its top toward or away from you, and back) to jump the posts; the further you run, the higher your score. Long press the Glyph Button to restart.</string>
+    <string name="toy_dodge_name">Tilt Dodge</string>
+    <string name="toy_snake_name">Tilt Snake</string>
+    <string name="toy_zap_name">Bug Zap</string>
+    <string name="toy_battery_name">Battery</string>
+    <string name="toy_battery_summary">Your battery level as a ring, segments, a liquid that sloshes when you tilt the phone, big digits or a cell. It comes alive while charging. Long press the Glyph Button for the next look; more choices in Glyphiq.</string>
+    <string name="toy_clock_name">Clock</string>
+    <string name="toy_clock_summary">The time as big digits, an analog face, orbiting dots, a minimal face, or a sun or moon crossing the sky. Long press the Glyph Button for the next face; seconds, hour marks and 12/24-hour in Glyphiq.</string>
+    <string name="toy_focus_name">Focus timer</string>
+    <string name="toy_focus_summary">A work timer with breaks. Nod the phone to start or pause; it drains as a ring, dots or a fill, then a break starts by itself. Long press the Glyph Button to reset. Lengths in Glyphiq.</string>
+    <string name="toy_now_playing_name">Now playing</string>
+    <string name="toy_now_playing_summary">How far into the song you are, as a ring, a spinning record or a bar, with its name. Long press the Glyph Button to play or pause. Needs notification access.</string>
+    <string name="toy_dice_name">Dice</string>
+    <string name="toy_dice_summary">Nod the phone to roll. Long press the Glyph Button to switch between one and two dice.</string>
+    <string name="toy_coin_name">Coin flip</string>
+    <string name="toy_coin_summary">Nod the phone to flip a coin. It lands on HEADS or TAILS, spelled out, and counts a streak.</string>
+    <string name="toy_dodge_summary">Tilt the phone left or right to steer around falling blocks. Every block you dodge scores a point and the pace keeps rising. Long press the Glyph Button to restart.</string>
+    <string name="toy_snake_summary">Tilt the phone to turn the snake: left, right, up or down. Each fruit makes it longer and a little faster; don\'t hit the edge or yourself. Long press the Glyph Button to restart.</string>
+    <string name="toy_zap_summary">Tilt the phone to move the crosshair and hold it on the crawling bug to zap it. Each zap makes the next bug quicker; bugs that get away cost a life. Long press the Glyph Button to restart.</string>
+</resources>

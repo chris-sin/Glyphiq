@@ -1,0 +1,214 @@
+package com.oxkrish.glyphiq.glyph
+
+import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.glyphiq.core.device.DeviceProfile
+import com.glyphiq.core.device.DeviceProfiles
+import com.glyphiq.core.device.MatrixSurface
+import com.nothing.ketchum.Common
+import com.nothing.ketchum.Glyph
+import com.nothing.ketchum.GlyphMatrixManager
+
+internal const val GLYPH_TAG = "GlyphMatrix"
+
+/** SDK device target for each matrix profile we support. Add Phone (4a) Pro etc. here. */
+internal fun DeviceProfile.matrixSdkTarget(): String? = when (id) {
+    DeviceProfiles.PHONE_3.id -> Glyph.DEVICE_23112
+    else -> null
+}
+
+/**
+ * Which of our profiles this phone is: by codename (Build.DEVICE, e.g. "Metroid" for Phone (3)),
+ * falling back to the matrix size the SDK reports.
+ */
+internal fun detectMatrixProfile(): DeviceProfile? {
+    DeviceProfiles.byCodename(Build.DEVICE)?.takeIf { it.matrixSdkTarget() != null }?.let {
+        Log.i(GLYPH_TAG, "Detected ${it.displayName} from codename ${Build.DEVICE}")
+        return it
+    }
+    Log.i(GLYPH_TAG, "Unknown codename ${Build.DEVICE}, asking the SDK for the matrix size")
+    val length = try {
+        Common.getDeviceMatrixLength()
+    } catch (e: Exception) {
+        Log.w(GLYPH_TAG, "getDeviceMatrixLength failed", e)
+        return null
+    }
+    Log.i(GLYPH_TAG, "Glyph matrix length reported: $length")
+    return DeviceProfiles.all.firstOrNull { profile ->
+        val surface = profile.surface as? MatrixSurface
+        surface != null && surface.size == length && profile.matrixSdkTarget() != null
+    }
+}
+
+/**
+ * One user's handle on the Glyph Matrix service: the app backend, each Glyph Toy and the live
+ * visualizer each hold one.
+ *
+ * The SDK's GlyphMatrixManager is one instance per process, so its connection is shared and
+ * reference-counted here. A second init() on a connected manager never calls back, and one
+ * user's unInit() would cut off every other user. The service is opened for the first handle,
+ * registered once and released when the last handle closes.
+ *
+ * Every SDK call is guarded: failures reach [onError] and the log, never a crash. [open] and
+ * [close] may be called from any thread; the SDK work and both callbacks run on the main thread.
+ */
+internal class MatrixConnection(
+    context: Context,
+    private val owner: String,
+    private val onReady: (GlyphMatrixManager, DeviceProfile) -> Unit,
+    private val onError: (String) -> Unit,
+) {
+    private val appContext = context.applicationContext
+
+    @Volatile
+    var manager: GlyphMatrixManager? = null
+        private set
+
+    fun open() = onMain { Shared.add(this) }
+
+    /** Releases this handle. [turnOff] also blanks the matrix (toys); app content uses closeAppMatrix instead. */
+    fun close(turnOff: Boolean) = onMain { Shared.remove(this, turnOff) }
+
+    private fun ready(gm: GlyphMatrixManager, profile: DeviceProfile) {
+        manager = gm
+        Log.i(GLYPH_TAG, "$owner: matrix ready")
+        onReady(gm, profile)
+    }
+
+    private fun failed(message: String) {
+        manager = null
+        onError(message)
+    }
+
+    /** The process-wide connection. Main thread only. The manager holds the application context, so no leak. */
+    @SuppressLint("StaticFieldLeak")
+    private object Shared {
+        private var gm: GlyphMatrixManager? = null
+        private var profile: DeviceProfile? = null
+        private var connecting = false
+        private val clients = LinkedHashSet<MatrixConnection>()
+
+        fun add(c: MatrixConnection) {
+            if (!clients.add(c)) return
+            val m = gm
+            val p = profile
+            when {
+                m != null && p != null -> c.ready(m, p)
+                !connecting -> connect(c.appContext)
+            }
+        }
+
+        fun remove(c: MatrixConnection, turnOff: Boolean) {
+            if (!clients.remove(c)) return
+            c.manager = null
+            val m = gm ?: return
+            if (turnOff && profile != null) guarded(c.owner, "turnOff") { m.turnOff() }
+            if (clients.isEmpty()) {
+                guarded(c.owner, "unInit") { m.unInit() }
+                reset()
+                Log.i(GLYPH_TAG, "Glyph service released")
+            }
+        }
+
+        private fun connect(context: Context) {
+            val m = try {
+                GlyphMatrixManager.getInstance(context)
+            } catch (e: Exception) {
+                fail("Glyph Matrix service not available", e)
+                return
+            }
+            if (m == null) {
+                fail("Glyph Matrix service not available", null)
+                return
+            }
+            gm = m
+            connecting = true
+            try {
+                m.init(object : GlyphMatrixManager.Callback {
+                    override fun onServiceConnected(name: ComponentName?) = register(m)
+
+                    override fun onServiceDisconnected(name: ComponentName?) {
+                        Log.w(GLYPH_TAG, "Glyph service disconnected")
+                        reset()
+                        notifyFailed("Glyph service disconnected")
+                    }
+                })
+            } catch (e: Exception) {
+                fail("Could not connect to the Glyph service", e)
+            }
+        }
+
+        private fun register(m: GlyphMatrixManager) {
+            if (gm !== m) return // released meanwhile
+            val p = detectMatrixProfile()
+            val target = p?.matrixSdkTarget()
+            if (p == null || target == null) {
+                fail("This phone's Glyph Matrix isn't supported yet", null)
+                return
+            }
+            try {
+                m.register(target)
+            } catch (e: Exception) {
+                fail("Could not register ${p.displayName} with the Glyph service", e)
+                return
+            }
+            Log.i(GLYPH_TAG, "Registered ${p.displayName} ($target) for ${clients.size} user(s)")
+            connecting = false
+            profile = p
+            clients.toList().forEach { it.ready(m, p) }
+        }
+
+        private fun fail(message: String, cause: Exception?) {
+            Log.e(GLYPH_TAG, message, cause)
+            gm?.let { guarded("shared", "unInit") { it.unInit() } }
+            reset()
+            notifyFailed(message)
+        }
+
+        private fun notifyFailed(message: String) = clients.toList().forEach { it.failed(message) }
+
+        private fun reset() {
+            gm = null
+            profile = null
+            connecting = false
+        }
+    }
+
+    private companion object {
+        private val main = Handler(Looper.getMainLooper())
+
+        fun onMain(block: () -> Unit) {
+            if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+        }
+
+        inline fun guarded(owner: String, what: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.w(GLYPH_TAG, "$owner: $what failed", e)
+            }
+        }
+    }
+}
+
+/**
+ * Logs SDK frame failures without flooding logcat at 60 fps: the first one, then every
+ * [EVERY]th, always with the running count.
+ */
+internal class FrameDropLog(private val owner: String) {
+    private var dropped = 0L
+
+    fun dropped(e: Exception) {
+        dropped++
+        if (dropped == 1L || dropped % EVERY == 0L) Log.w(GLYPH_TAG, "$owner: frame rejected by the Glyph service ($dropped so far)", e)
+    }
+
+    private companion object {
+        const val EVERY = 300L
+    }
+}

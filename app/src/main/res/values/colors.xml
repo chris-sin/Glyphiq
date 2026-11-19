@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's page background before Compose draws (window + splash). Matches ui/theme/Theme.kt. -->
+    <color name="window_background">#F2F2F2</color>
+    <!-- Same as window_background here; black only in values-night (the "Pure black" setting). -->
+    <color name="window_background_black">#F2F2F2</color>
+    <color name="icon_dark">#000000</color>
+</resources>

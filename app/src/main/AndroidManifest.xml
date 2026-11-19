@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Nothing Glyph SDK -->
+    <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />
+    <!-- "Set as ringtone" in the ringtone composer (user grants it in system settings). -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Live visualizer: Android's Visualizer on the output mix requires RECORD_AUDIO (only an
+         8-bit FFT snapshot, nothing recordable) and MODIFY_AUDIO_SETTINGS. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional: suggests contact names as you type a person for notification lights. Never read otherwise. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets the user exempt us from battery optimisation in one tap (sideloaded app, not Play). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- The notification lights' app list: apps with a launcher icon. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".GlyphiqApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Glyphiq">
+        <activity
+            android:name=".MainActivity"
+            android:screenOrientation="portrait"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Glyphiq"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!--
+            Launcher entries: one per app icon, chosen in Settings (ui/AppIdentity.kt). The name is always Glyphiq.
+            Exactly one is enabled. MainActivity itself is never toggled, so in-app intents keep working.
+        -->
+        <activity-alias
+            android:name=".LauncherGlyphiq"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherPulse"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_pulse"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_pulse_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherGalaxy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_galaxy"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_galaxy_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherLight"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_light"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_light_round"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <service
+            android:name=".live.LiveVisualizerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Lights the Glyph Matrix (the LED display on the back) in time with the audio the phone is playing" />
+        </service>
+
+        <service
+            android:name=".show.GlyphShowService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps an animation or text the user chose on the Glyph Matrix (the LED display on the back) until they stop it" />
+        </service>
+
+        <!-- Triggers: notification lights + Now playing (notification access), and the battery
+             lights' fallback host when there's no notification access. -->
+        <service
+            android:name=".trigger.GlyphNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name=".trigger.TriggerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Watches the battery to light the Glyph Matrix (the LED display on the back) when the phone is plugged in, low or charged" />
+        </service>
+
+        <receiver
+            android:name=".RestartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Glyph Toys: each plays one glyph-core scene. Icons come from ./gradlew exportToyIcons.
+             The Glyph Toys screen turns these services on or off (GlyphiqToys) to show or hide them in
+             Nothing's toy list. -->
+        <service
+            android:name=".toy.DashToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_dash_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_dash" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_dash_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.DodgeToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_dodge_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_dodge" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_dodge_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.SnakeToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_snake_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_snake" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_snake_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.ZapToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_zap_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_zap" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_zap_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.BatteryToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_battery_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_battery" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_battery_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.ClockToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_clock_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_clock" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_clock_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.FocusToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_focus_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_focus" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_focus_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.NowPlayingToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_now_playing_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_now_playing" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_now_playing_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.DiceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_dice_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_dice" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_dice_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.CoinToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_coin_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_coin" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_coin_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
+        </service>
+    </application>
+
+</manifest>

@@ -1,0 +1,316 @@
+package com.oxkrish.glyphiq
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.oxkrish.glyphiq.ui.components.FloatingTabsHeight
+import com.oxkrish.glyphiq.ui.components.ScreenSlide
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import com.oxkrish.glyphiq.ringtone.ComposerNotices
+import androidx.compose.runtime.Composable
+import com.oxkrish.glyphiq.ui.BatteryLightsScreen
+import com.oxkrish.glyphiq.ui.CallLightsScreen
+import com.oxkrish.glyphiq.ui.NotificationLightsScreen
+import com.oxkrish.glyphiq.ui.HomeTab
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import com.oxkrish.glyphiq.glyph.GlyphBackends
+import com.oxkrish.glyphiq.glyph.MatrixOwners
+import com.oxkrish.glyphiq.ringtone.RingtoneComposer
+import com.oxkrish.glyphiq.ringtone.RingtoneComposerScreen
+import com.oxkrish.glyphiq.ui.DeveloperMode
+import com.oxkrish.glyphiq.ui.DeveloperScreen
+import com.oxkrish.glyphiq.ui.Destination
+import com.oxkrish.glyphiq.ui.GlyphController
+import com.oxkrish.glyphiq.ui.HomeScreen
+import com.oxkrish.glyphiq.ui.ToysScreen
+import com.oxkrish.glyphiq.ui.LiveScreen
+import androidx.lifecycle.lifecycleScope
+import com.oxkrish.glyphiq.ui.theme.GlyphiqTheme
+import com.oxkrish.glyphiq.ui.AppSettings
+import com.oxkrish.glyphiq.ui.AnimationsScreen
+import com.oxkrish.glyphiq.ui.AppIdentity
+import com.oxkrish.glyphiq.ui.SettingsScreen
+import com.oxkrish.glyphiq.ui.OnboardingScreen
+
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var glyph: GlyphController
+    private lateinit var settings: AppSettings
+
+    /** The ringtone editor's state (Sounds tab + editor); shares [glyph]'s connection to the matrix. */
+    private val composerLazy = lazy { RingtoneComposer(this, glyph) }
+    private val composer: RingtoneComposer by composerLazy
+
+    /** A screen asked for from outside (a notification: live visualizer, animation, battery lights). */
+    private var requested by mutableStateOf<Destination?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // A quick fade from the splash into the app instead of a hard cut.
+        splashScreen.setOnExitAnimationListener { view ->
+            view.animate().alpha(0f).setDuration(SPLASH_FADE_MS).withEndAction { view.remove() }.start()
+        }
+        enableEdgeToEdge()
+        glyph = GlyphController(this)
+        settings = AppSettings(this)
+        settings.applyNightMode()
+        updateSplashTheme()
+        if (savedInstanceState == null) requested = destinationOf(intent)
+        // App screens stay off the matrix while a background mode owns it.
+        lifecycleScope.launch { MatrixOwners.backgroundFlow.collect(glyph::onLiveVisualizer) }
+        setContent { GlyphiqTheme(settings) { AppContent() } }
+    }
+
+    @Composable
+    private fun AppContent() {
+        var screen by rememberSaveable { mutableStateOf(Destination.HOME) }
+        LaunchedEffect(requested) {
+            requested?.let { screen = it }
+            requested = null
+        }
+        var homeTab by rememberSaveable { mutableStateOf(HomeTab.GLYPH) }
+        val homeScreen: @Composable () -> Unit = {
+            HomeScreen(glyph, composer, homeTab, { homeTab = it }, onNavigate = { screen = it })
+        }
+        // The composer drives the matrix while it is open; scenes resume when it closes.
+        // So do the developer page, with its test patterns, and the introduction.
+        val inComposer = screen == Destination.COMPOSER
+        val intro = !settings.introSeen
+        val handedOver = inComposer || screen == Destination.DEVELOPER || intro
+        // Developer options are locked again (new process, or closed): don't reopen the page.
+        if (screen == Destination.DEVELOPER && !DeveloperMode.unlocked) screen = Destination.HOME
+        LaunchedEffect(inComposer, handedOver) {
+            if (handedOver) {
+                glyph.handOver()
+            } else {
+                if (composerLazy.isInitialized()) composer.onStop()
+                glyph.takeBack()
+            }
+        }
+        // First run (or replayed from Settings): the introduction, then the app slides in.
+        AnimatedContent(
+            intro,
+            transitionSpec = {
+                if (targetState) {
+                    slideInHorizontally(ScreenSlide) { it } togetherWith slideOutHorizontally(ScreenSlide) { -it / 4 }
+                } else {
+                    slideInHorizontally(ScreenSlide) { it / 4 } togetherWith slideOutHorizontally(ScreenSlide) { -it }
+                }
+            },
+            label = "intro",
+        ) { showIntro ->
+            if (showIntro) {
+                OnboardingScreen(glyph) {
+                    settings.introSeen = true
+                    screen = Destination.HOME
+                }
+            } else {
+                Scaffold(
+                    Modifier.fillMaxSize(),
+                    // The ringtone editor's messages, app-wide: on Home they sit above the floating tabs.
+                    snackbarHost = {
+                        ComposerNotices(composer, Modifier.padding(bottom = if (screen == Destination.HOME) FloatingTabsHeight else 0.dp))
+                    },
+                ) { padding ->
+                    // Edge-to-edge ignores adjustResize: make room for the keyboard here, once, for every
+                    // screen, so a focused text field is scrolled into view instead of hidden.
+                    Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
+                        Screens(screen, homeScreen) { screen = it }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * The current screen, with predictive back: while the back gesture is dragged, Home shows
+     * underneath and the screen shrinks and slides with the finger, as Android's own screens do.
+     */
+    @Composable
+    private fun Screens(screen: Destination, homeScreen: @Composable () -> Unit, go: (Destination) -> Unit) {
+        val home = { go(Destination.HOME) }
+        val back = remember { Animatable(0f) }
+        var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+        val backScope = rememberCoroutineScope()
+        // A finished back gesture has animated the page away already: no slide after it.
+        var gestureBack by remember { mutableStateOf(false) }
+        LaunchedEffect(screen) { gestureBack = false }
+        PredictiveBackHandler(enabled = screen != Destination.HOME) { events ->
+            try {
+                events.collect { e ->
+                    backEdge = e.swipeEdge
+                    back.snapTo(e.progress)
+                }
+                gestureBack = true
+                home()
+                back.snapTo(0f)
+            } catch (e: CancellationException) {
+                backScope.launch { back.animateTo(0f) } // gesture let go: spring back
+                throw e
+            }
+        }
+        if (back.value > 0f && screen != Destination.HOME) homeScreen()
+        val corner = with(LocalDensity.current) { 32.dp.toPx() }
+        Box(
+            Modifier
+                .graphicsLayer {
+                    val p = back.value
+                    if (p > 0f) {
+                        val scale = 1f - 0.1f * p
+                        scaleX = scale
+                        scaleY = scale
+                        val dir = if (backEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                        translationX = dir * p * size.width * 0.06f
+                        shape = RoundedCornerShape(corner * p)
+                        clip = true
+                    }
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            // Screens slide as in Nothing's apps: a new one comes in from the right edge (Home
+            // drifting a little left behind it), and Back slides it out to the right.
+            AnimatedContent(
+                screen,
+                transitionSpec = {
+                    when {
+                        gestureBack -> EnterTransition.None togetherWith ExitTransition.None
+                        targetState == Destination.HOME ->
+                            (slideInHorizontally(ScreenSlide) { -it / 4 } togetherWith slideOutHorizontally(ScreenSlide) { it })
+                                .apply { targetContentZIndex = -1f }
+                        else -> slideInHorizontally(ScreenSlide) { it } togetherWith slideOutHorizontally(ScreenSlide) { -it / 4 }
+                    }
+                },
+                label = "screen",
+            ) { shown ->
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    when (shown) {
+                        Destination.HOME -> homeScreen()
+                        Destination.COMPOSER -> RingtoneComposerScreen(composer, onBack = home)
+                        Destination.LIVE -> LiveScreen(glyph, onBack = home)
+                        Destination.ANIMATIONS -> AnimationsScreen(glyph, onBack = home)
+                        Destination.TOYS -> ToysScreen(
+                            glyph,
+                            onOpenManager = if (GlyphBackends.isNothingPhone) ::openToysManager else null,
+                            onBack = home,
+                        )
+                        Destination.DEVELOPER -> DeveloperScreen(glyph, onBack = home)
+                        Destination.SETTINGS -> SettingsScreen(settings, onBack = home)
+                        Destination.BATTERY_LIGHTS -> BatteryLightsScreen(glyph, onBack = home)
+                        Destination.NOTIFICATION_LIGHTS -> NotificationLightsScreen(glyph, onBack = home)
+                        Destination.CALL_LIGHTS -> CallLightsScreen(glyph, onBack = home)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        destinationOf(intent)?.let { requested = it }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        glyph.onStart()
+        // If Android couldn't restart a mode in the background, opening the app does.
+        BackgroundModes.resumeAll(this)
+    }
+
+    /** The user is leaving (Home, Recents): a "Later" icon and name change is applied now. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        AppIdentity.applyPending(this)
+    }
+
+    /**
+     * The splash for the next launch: the chosen app icon (or the one applied when leaving) on the
+     * app's background, black with "Pure black". Android keeps it for later launches.
+     */
+    private fun updateSplashTheme() {
+        val identity = AppIdentity.pending(this) ?: AppIdentity.current(this)
+        val black = settings.pureBlack
+        val style = when (identity) {
+            AppIdentity.GLYPHIQ -> if (black) R.style.Splash_Glyphiq_Black else R.style.Splash_Glyphiq
+            AppIdentity.PULSE -> if (black) R.style.Splash_Pulse_Black else R.style.Splash_Pulse
+            AppIdentity.GALAXY -> if (black) R.style.Splash_Galaxy_Black else R.style.Splash_Galaxy
+            AppIdentity.LIGHT -> if (black) R.style.Splash_Light_Black else R.style.Splash_Light
+        }
+        runCatching { splashScreen.setSplashScreenTheme(style) }
+    }
+
+    override fun onStop() {
+        updateSplashTheme()
+        if (composerLazy.isInitialized()) composer.onStop()
+        glyph.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            AppIdentity.applyPending(this) // backed out of the app
+            DeveloperMode.lock() // developer options are hidden again next time
+        }
+        if (composerLazy.isInitialized()) composer.close()
+        glyph.release()
+        super.onDestroy()
+    }
+
+    private fun destinationOf(intent: Intent?): Destination? = when (intent?.getStringExtra(EXTRA_DESTINATION)) {
+        DESTINATION_LIVE -> Destination.LIVE
+        DESTINATION_ANIMATIONS -> Destination.ANIMATIONS
+        DESTINATION_BATTERY_LIGHTS -> Destination.BATTERY_LIGHTS
+        else -> null
+    }
+
+    companion object {
+        const val EXTRA_DESTINATION = "destination"
+        const val DESTINATION_LIVE = "live"
+        private const val SPLASH_FADE_MS = 200L
+        const val DESTINATION_ANIMATIONS = "animations"
+        const val DESTINATION_BATTERY_LIGHTS = "battery_lights"
+    }
+
+    /** Nothing's screen for adding our toys to the Glyph Button carousel (system 20250829+). */
+    private fun openToysManager() {
+        val intent = Intent().setComponent(
+            ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.matrix.toys.manager.ToysManagerActivity")
+        )
+        runCatching { startActivity(intent) }
+            .onFailure { Toast.makeText(this, "Glyph Toys manager not available on this phone", Toast.LENGTH_LONG).show() }
+    }
+}
