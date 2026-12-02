@@ -1,0 +1,495 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.oxkrish.glyphiq.ui.components
+
+import com.glyphiq.core.device.GlyphBrightness
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Switch
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import com.glyphiq.core.render.LedLook
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.oxkrish.glyphiq.ui.LocalAppSettings
+import com.oxkrish.glyphiq.ui.PickerView
+import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.ringtone.AudioFeatures
+import com.glyphiq.core.ringtone.DemoGroove
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.GlyphTrack
+import com.glyphiq.core.ringtone.LiveLights
+import com.glyphiq.core.ringtone.RingtoneEffect
+import com.glyphiq.core.ringtone.Tunable
+import androidx.compose.material3.AssistChip
+import kotlinx.coroutines.launch
+
+/** What the music sounds like right now, or null when nothing plays (previews then run a demo beat). */
+fun interface HeardSource {
+    fun heard(): AudioFeatures?
+}
+
+/**
+ * One clock for every preview on screen, 30 times a second. Recorded tiles ([ClipTile], the
+ * default) just show their next frame. Live tiles ([LiveTile], with "Live previews" on) take the
+ * current sound once (or [DemoGroove]) and step twice, as the live service does at 60 Hz.
+ * Tiles register while composed, so a scrolled-away tile costs nothing.
+ */
+internal class PreviewHub(val surface: MatrixSurface) {
+    val tiles = LinkedHashSet<PreviewTile>()
+    val dots = DotLook(surface)
+    var hearing by mutableStateOf(false)
+}
+
+/**
+ * A preview drawn by [HubTile]. [row] is raw 0..4095; [version] changes with it and is read only
+ * while drawing, so a new frame redraws the tile without recomposing anything.
+ */
+internal abstract class PreviewTile {
+    var row: IntArray? = null
+        protected set
+    var version by mutableIntStateOf(0)
+        protected set
+
+    /** Live tiles compute a 60 Hz step from the sound; recorded ones ignore it. */
+    open val live: Boolean get() = false
+    open fun step(features: AudioFeatures) {}
+
+    /** Shows the frame due at 60 Hz step [step]. */
+    abstract fun publish(step: Long)
+}
+
+/** An effect or show computed on the hub's sound as it plays: exact, but costs CPU per tile. */
+internal class LiveTile(private val make: (AudioFeatures) -> IntArray) : PreviewTile() {
+    private var pending: IntArray? = null
+    override val live get() = true
+
+    override fun step(features: AudioFeatures) {
+        pending = make(features)
+    }
+
+    override fun publish(step: Long) {
+        val r = pending ?: return
+        if (row != null && r.contentEquals(row)) return // unchanged: no redraw
+        row = r
+        version++
+    }
+}
+
+/** A recorded loop ([PreviewClips]) played back: nearly free once recorded. Blank until it's ready. */
+internal class ClipTile : PreviewTile() {
+    var clip: PreviewClips.Clip? = null
+    private var shown = -1
+
+    override fun publish(step: Long) {
+        val c = clip ?: return
+        val i = ((step / 2) % c.frames).toInt() // clips hold every second 60 Hz step
+        if (i == shown) return
+        shown = i
+        row = c.frame(i, row)
+        version++
+    }
+}
+
+/**
+ * Short loops of every preview, recorded once per process on a background thread: a few seconds
+ * warm-up, then [SECONDS] s at 30 fps (whole bars of the demo beat, so the loop seam is on a
+ * downbeat). Stored as one byte per channel (raw / 16), ~75 KB a clip.
+ */
+internal object PreviewClips {
+    const val SECONDS = 4.0
+    const val WARM_UP_STEPS = 120
+
+    class Clip(private val data: ByteArray, private val channels: Int) {
+        val frames = data.size / channels
+
+        /** Frame [i] in raw units, written into [reuse] when it fits. */
+        fun frame(i: Int, reuse: IntArray?): IntArray {
+            // A fresh array per frame would do, but the tile only keeps the latest: reuse it.
+            val out = if (reuse != null && reuse.size == channels) reuse else IntArray(channels)
+            val base = i * channels
+            for (c in 0 until channels) out[c] = GlyphBrightness.coreToRaw(data[base + c].toInt() and 0xFF)
+            return out
+        }
+    }
+
+    private val clips = ConcurrentHashMap<String, Deferred<Clip>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(2))
+
+    /**
+     * The clip for [key], [seconds] long after [warmUp] 60 Hz steps, recording it with [next] (one
+     * 60 Hz step per call, in order) the first time.
+     */
+    suspend fun get(key: String, channels: Int, seconds: Double = SECONDS, warmUp: Int = WARM_UP_STEPS, next: (step: Long) -> IntArray): Clip =
+        clips.computeIfAbsent(key) {
+            scope.async {
+                repeat(warmUp) { next(it.toLong()) }
+                val frames = (seconds * 30).toInt().coerceAtLeast(1)
+                val data = ByteArray(frames * channels)
+                for (f in 0 until frames) {
+                    next(warmUp + 2L * f)
+                    val row = next(warmUp + 2L * f + 1)
+                    for (c in 0 until channels) data[f * channels + c] = GlyphBrightness.rawToCore(row[c]).toByte()
+                }
+                Clip(data, channels)
+            }
+        }.await()
+}
+
+@Composable
+internal fun rememberPreviewHub(surface: MatrixSurface, source: HeardSource?): PreviewHub {
+    val hub = remember(surface) { PreviewHub(surface) }
+    val latest by rememberUpdatedState(source)
+    LaunchedEffect(hub) {
+        stepTicks { steps, due ->
+            if (hub.tiles.any { it.live }) {
+                val heard = latest?.heard()
+                hub.hearing = heard != null
+                for (s in 0 until steps) {
+                    val features = heard ?: DemoGroove.at(due - steps + s + 1)
+                    for (t in hub.tiles) if (t.live) t.step(features)
+                }
+            } else {
+                hub.hearing = false
+            }
+            for (t in hub.tiles) t.publish(due)
+        }
+    }
+    return hub
+}
+
+/**
+ * How the effect picker previews its items ([T]): the name of an item's recorded loop, how long
+ * the loop is, and a player that steps it at 60 Hz (raw 0..4095 rows), called in order.
+ */
+interface TilePreviews<T : Tunable> {
+    /** Whether the previews can follow the music playing (the sheet then offers "Live previews"). */
+    val music: Boolean
+    fun key(item: T, values: EffectValues): String
+    fun seconds(item: T, values: EffectValues): Double = PreviewClips.SECONDS
+    val warmUp: Int get() = PreviewClips.WARM_UP_STEPS
+    fun player(item: T, values: EffectValues, surface: MatrixSurface): (AudioFeatures) -> IntArray
+}
+
+/** The music effects: on the demo beat, or live on the music playing. */
+object EffectTiles : TilePreviews<RingtoneEffect> {
+    override val music = true
+    override fun key(item: RingtoneEffect, values: EffectValues) = "effect|${item.id}|${values.toMap()}|${values.text}"
+    override fun player(item: RingtoneEffect, values: EffectValues, surface: MatrixSurface): (AudioFeatures) -> IntArray =
+        LiveLights(surface, item, values)::next
+}
+
+/**
+ * A preview of [item]: a recorded loop (on the demo beat, for music effects), or with [live]
+ * computed as it plays on the hub's sound (the music playing, when there is any).
+ */
+@Composable
+private fun <T : Tunable> ItemPreview(hub: PreviewHub, previews: TilePreviews<T>, item: T, values: EffectValues, live: Boolean, modifier: Modifier) {
+    val tile = if (live) {
+        remember(item, values) { LiveTile(previews.player(item, values, hub.surface)) }
+    } else {
+        val key = previews.key(item, values)
+        remember(key) { ClipTile() }.also { t ->
+            LaunchedEffect(key) {
+                val play = previews.player(item, values, hub.surface)
+                t.clip = PreviewClips.get(key, hub.surface.channelCount, previews.seconds(item, values), previews.warmUp) { play(DemoGroove.at(it)) }
+            }
+        }
+    }
+    HubTile(hub, tile, modifier)
+}
+
+/** Draws [tile] (registered with [hub] while composed) as dots on the matrix face. */
+@Composable
+private fun HubTile(hub: PreviewHub, tile: PreviewTile, modifier: Modifier) {
+    DisposableEffect(tile) {
+        hub.tiles += tile
+        onDispose { hub.tiles -= tile }
+    }
+    val dots = hub.dots
+    Spacer(
+        modifier.aspectRatio(1f).drawWithCache {
+            // Once per size: the black face and every unlit LED as paths. Lit LEDs are drawn per frame.
+            val layout = dots.layout(size.width)
+            onDrawBehind {
+                tile.version // read here, so a new frame invalidates only the drawing
+                drawPath(layout.face, Color.Black)
+                drawPath(layout.off, dots.offColor)
+                val row = tile.row ?: return@onDrawBehind
+                for (i in layout.channels.indices) {
+                    val v = row[layout.channels[i]]
+                    if (v > 0) drawCircle(dots.colors[v], layout.radius, layout.centres[i])
+                }
+            }
+        },
+    )
+}
+
+/**
+ * What every tile shares: LED positions per drawn size, and LED colours by raw value. Tiles don't
+ * use [com.oxkrish.glyphiq.ui.GlyphSurfacePreview]: they draw raw rows as they come, with no
+ * [com.glyphiq.core.render.GlyphFrame] per frame and only lit LEDs per draw (the unlit ones are one path).
+ */
+internal class DotLook(private val surface: MatrixSurface) {
+    /** Colour of each raw value 0..4095, through the shared [LedLook] curve. */
+    val colors: Array<Color> = Array(GlyphTrack.MAX_VALUE + 1) { raw ->
+        val g = LedLook.grey(GlyphBrightness.rawToCore(raw)) / 255f
+        Color(g, g, g)
+    }
+    val offColor: Color = Color(LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f)
+
+    class Layout(val face: Path, val off: Path, val channels: IntArray, val centres: Array<Offset>, val radius: Float)
+
+    private val layouts = HashMap<Float, Layout>()
+
+    fun layout(width: Float): Layout = layouts.getOrPut(width) {
+        val leds = surface.leds
+        val cell = width / (surface.size + 2)
+        val radius = cell * 0.41f
+        val centres = Array(leds.size) { Offset((leds[it].x + 1.5f) * cell, (leds[it].y + 1.5f) * cell) }
+        val off = Path()
+        for (c in centres) off.addOval(Rect(c, radius))
+        val face = Path().apply { addOval(Rect(0f, 0f, width, width)) }
+        Layout(face, off, IntArray(leds.size) { leds[it].channel }, centres, radius)
+    }
+}
+
+/**
+ * Every light effect at once, each previewed as a recorded loop (or, with "Live previews" on,
+ * live on the music playing or a demo beat), as a grid or a list (the choice is kept in Settings). Picking one selects it and closes the sheet.
+ */
+@Composable
+fun <T : Tunable> EffectBrowserSheet(
+    current: T,
+    values: EffectValues,
+    surface: MatrixSurface,
+    heard: HeardSource?,
+    all: List<T>,
+    previews: TilePreviews<T>,
+    title: String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    saved: ((T) -> EffectValues)? = null,
+) {
+    val settings = LocalAppSettings.current
+    val hub = rememberPreviewHub(surface, heard)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val pick: (T) -> Unit = { e ->
+        onSelect(e)
+        scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
+    }
+    // Stable per effect, so a recomposition never restarts a tile's animation. Text tiles show the current text.
+    val defaults = remember(values.text) { all.associate { it.id to (saved?.invoke(it) ?: it.defaults(values)) } }
+    val valuesOf = { e: T -> if (e.id == current.id) values else defaults.getValue(e.id) }
+    // Sections: a heading per category, then its effects. Rows = headings and effects, in order.
+    val sections = remember(all) { all.groupBy { it.section } }
+    val rows = remember(all) { sections.flatMap { (section, items) -> listOf<Any>(Heading(section)) + items } }
+    val headingRow = remember(all) { sections.keys.associateWith { rows.indexOf(Heading(it)) } }
+    val selectedRow = rows.indexOfFirst { it is Tunable && it.id == current.id }.coerceAtLeast(0)
+
+    var jumpTo: suspend (Int) -> Unit = {}
+    val live = settings.livePreviews && previews.music
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(settings.title(title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                SegmentedChoice(PickerView.entries, settings.pickerView, { it.label }, Modifier.width(150.dp), check = false) {
+                    settings.pickerView = it
+                }
+            }
+            if (previews.music) GroupPanel { LivePreviewsRow(hub, live) { settings.livePreviews = it } }
+            // Jump to a section.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                for ((section, items) in sections) {
+                    AssistChip(
+                        onClick = { scope.launch { jumpTo(headingRow.getValue(section)) } },
+                        label = { Text("$section ${items.size}") },
+                    )
+                }
+            }
+        }
+        // The list keeps every scroll and fling: a fast swipe never closes the sheet (drag the handle for that).
+        Box(Modifier.fillMaxWidth().weight(1f, fill = false).nestedScroll(KeepScrolls)) {
+            val padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)
+            when (settings.pickerView) {
+                PickerView.GRID -> {
+                    val state = rememberLazyGridState(initialFirstVisibleItemIndex = selectedRow)
+                    jumpTo = { state.animateScrollToItem(it) }
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(100.dp),
+                        state = state,
+                        contentPadding = padding,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        items(rows, key = ::rowKey, span = { if (it is Heading) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { row ->
+                            @Suppress("UNCHECKED_CAST")
+                            when (row) {
+                                is Heading -> SectionHeading(row.label, sections.getValue(row.label).size)
+                                else -> (row as T).let { GridTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
+                            }
+                        }
+                    }
+                }
+                PickerView.LIST -> {
+                    val state = rememberLazyListState(initialFirstVisibleItemIndex = selectedRow)
+                    jumpTo = { state.animateScrollToItem(it) }
+                    LazyColumn(state = state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(rows, key = ::rowKey) { row ->
+                            @Suppress("UNCHECKED_CAST")
+                            when (row) {
+                                is Heading -> SectionHeading(row.label, sections.getValue(row.label).size)
+                                else -> (row as T).let { ListTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T : Tunable> GridTile(hub: PreviewHub, previews: TilePreviews<T>, effect: T, values: EffectValues, live: Boolean, selected: Boolean, onClick: () -> Unit) {
+    val ring = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+    Column(
+        Modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ItemPreview(
+            hub, previews, effect, values, live,
+            Modifier.fillMaxWidth().border(BorderStroke(2.dp, ring), CircleShape).padding(3.dp),
+        )
+        Text(
+            effect.title,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun <T : Tunable> ListTile(hub: PreviewHub, previews: TilePreviews<T>, effect: T, values: EffectValues, live: Boolean, selected: Boolean, onClick: () -> Unit) {
+    ListItem(
+        leadingContent = { ItemPreview(hub, previews, effect, values, live, Modifier.size(64.dp)) },
+        headlineContent = { Text(effect.title, style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { NoteText(effect.description) },
+        trailingContent = { RadioButton(selected = selected, onClick = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickable(onClick = onClick),
+    )
+}
+
+/**
+ * The "Live previews" switch, saying where the previews' sound comes from. Its own scope: the
+ * hub's hearing flag recomposes only this row.
+ */
+@Composable
+private fun LivePreviewsRow(hub: PreviewHub, live: Boolean, onChange: (Boolean) -> Unit) {
+    val hearing = live && hub.hearing
+    ListItem(
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Live previews", style = MaterialTheme.typography.titleMedium)
+                if (hearing) LiveDot()
+            }
+        },
+        supportingContent = {
+            NoteText(
+                when {
+                    hearing -> "Following the music that's playing. Can make the phone slower and warmer."
+                    live -> "On a demo beat until music plays. Can make the phone slower and warmer."
+                    else -> "Off: recorded loops on a demo beat. Turn on to see every effect follow the music."
+                },
+                Modifier.padding(top = 2.dp),
+            )
+        },
+        trailingContent = { Switch(checked = live, onCheckedChange = onChange) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
+}
+
+/** Eats what the list leaves over, so the sheet never sees a scroll or fling from it. */
+private val KeepScrolls = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
+}
+
+/** A section heading's row in the sheet's list. */
+private data class Heading(val label: String)
+
+private fun rowKey(row: Any): Any = when (row) {
+    is Heading -> "section-${row.label}"
+    is Tunable -> row.id
+    else -> row
+}
+
+/** A section's name over its items. */
+@Composable
+private fun SectionHeading(label: String, count: Int) {
+    Text(
+        "$label · $count",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
+    )
+}
