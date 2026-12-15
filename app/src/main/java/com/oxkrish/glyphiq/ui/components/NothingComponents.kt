@@ -3,6 +3,17 @@
 package com.oxkrish.glyphiq.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -424,5 +435,47 @@ fun SubScreenFrame(title: String, onBack: () -> Unit, help: Help? = null, conten
     Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
         LargeNothingTopBar(title, onBack, bar, actions = { if (help != null) HelpButton(help) })
         content()
+    }
+}
+
+/**
+ * A row that folds its [content] open below it (Customise under a toy). Tap the row: the arrow turns and the
+ * content unrolls downward from its top edge at full width, fading in; closing rolls it back up. Use this for
+ * any section that opens in place, so they all move the same way.
+ */
+@Composable
+fun ExpandableSection(
+    title: String,
+    summary: String?,
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = if (open) "Hide" else title) { onOpenChange(!open) }
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (!summary.isNullOrEmpty()) NoteText(summary)
+            }
+            Icon(
+                Icons.Filled.KeyboardArrowDown, null,
+                Modifier.rotate(turn),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth(), content = content)
+        }
     }
 }

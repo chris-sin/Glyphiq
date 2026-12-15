@@ -3,6 +3,7 @@ package com.oxkrish.glyphiq.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oxkrish.glyphiq.ui.components.SubScreen
+import com.oxkrish.glyphiq.ui.components.ExpandableSection
 import android.content.Context
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
 import com.oxkrish.glyphiq.ui.components.ModalAction
@@ -10,8 +11,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.mutableIntStateOf
 import android.content.SharedPreferences
 import android.text.format.DateFormat
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onVisibilityChanged
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -154,45 +149,27 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
         val options = scene?.options.orEmpty()
         if (options.isNotEmpty()) {
             TileDivider()
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(onClickLabel = if (open) "Hide" else "Customise") { open = !open }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Customise", style = MaterialTheme.typography.titleMedium)
-                    NoteText(summaryOf(options, values))
-                }
-                Icon(
-                    Icons.Filled.KeyboardArrowDown, null,
-                    Modifier.rotate(if (open) 180f else 0f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AnimatedVisibility(open) {
-                Column {
-                    for (o in options) {
-                        val v = values[o.key] ?: o.default
-                        if (o.isToggle) {
-                            SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(o.key, if (it) 1 else 0) }
-                        } else {
-                            Column(
-                                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(o.label, style = MaterialTheme.typography.titleMedium)
-                                if (o.summary.isNotEmpty()) NoteText(o.summary)
-                                ChipRow(o.choices.mapIndexed { i, n -> i to n }, v) { set(o.key, it) }
-                            }
+            ExpandableSection("Customise", summaryOf(options, values), open, { open = it }) {
+                for (o in options) {
+                    val v = values[o.key] ?: o.default
+                    if (o.isToggle) {
+                        SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(o.key, if (it) 1 else 0) }
+                    } else {
+                        Column(
+                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(o.label, style = MaterialTheme.typography.titleMedium)
+                            if (o.summary.isNotEmpty()) NoteText(o.summary)
+                            ChipRow(o.choices.mapIndexed { i, n -> i to n }, v) { set(o.key, it) }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = { options.forEach { set(it.key, it.default) } },
-                            enabled = options.any { (values[it.key] ?: it.default) != it.default },
-                        ) { Text("Reset to default") }
-                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(
+                        onClick = { options.forEach { set(it.key, it.default) } },
+                        enabled = options.any { (values[it.key] ?: it.default) != it.default },
+                    ) { Text("Reset to default") }
                 }
             }
         }

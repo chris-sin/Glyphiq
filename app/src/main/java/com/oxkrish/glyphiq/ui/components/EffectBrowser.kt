@@ -60,6 +60,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Modifier
@@ -264,27 +266,37 @@ private fun HubTile(hub: PreviewHub, tile: PreviewTile, modifier: Modifier) {
     }
     val dots = hub.dots
     Spacer(
-        modifier.aspectRatio(1f).drawWithCache {
-            // Once per size: the black face and every unlit LED as paths. Lit LEDs are drawn per frame.
-            val layout = dots.layout(size.width)
-            onDrawBehind {
-                tile.version // read here, so a new frame invalidates only the drawing
-                drawPath(layout.face, Color.Black)
-                drawPath(layout.off, dots.offColor)
-                val row = tile.row ?: return@onDrawBehind
-                for (i in layout.channels.indices) {
-                    val v = row[layout.channels[i]]
-                    if (v > 0) drawCircle(dots.colors[v], layout.radius, layout.centres[i])
+        modifier.aspectRatio(1f)
+            .graphicsLayer() // its own layer: a new frame re-records only this tile
+            .drawWithCache {
+                val layout = dots.layout(size.width)
+                val gpu = dots.gpuDots(layout) // null if the shader can't be made: then circles, as before
+                onDrawBehind {
+                    tile.version // read here, so a new frame invalidates only the drawing
+                    drawPath(layout.face, Color.Black)
+                    val row = tile.row
+                    if (gpu != null) {
+                        gpu.draw(drawContext.canvas.nativeCanvas, row)
+                    } else {
+                        drawPath(layout.off, dots.offColor)
+                        if (row != null) for (i in layout.channels.indices) {
+                            val v = row[layout.channels[i]]
+                            if (v > 0) drawCircle(dots.colors[v], layout.radius, layout.centres[i])
+                        }
+                    }
                 }
-            }
-        },
+            },
     )
 }
 
 /**
  * What every tile shares: LED positions per drawn size, and LED colours by raw value. Tiles don't
  * use [com.oxkrish.glyphiq.ui.GlyphSurfacePreview]: they draw raw rows as they come, with no
- * [com.glyphiq.core.render.GlyphFrame] per frame and only lit LEDs per draw (the unlit ones are one path).
+ * [com.glyphiq.core.render.GlyphFrame] per frame.
+ *
+ * Tiles draw their dots on the GPU ([GpuDots]): one draw call a tile. Drawing every LED as its own circle
+ * kept the render thread busy for ~5-10 ms a frame with a dozen tiles on screen (each circle is prepared
+ * on the CPU), which is what made the sheet lag.
  */
 internal class DotLook(private val surface: MatrixSurface) {
     /** Colour of each raw value 0..4095, through the shared [LedLook] curve. */
@@ -294,7 +306,18 @@ internal class DotLook(private val surface: MatrixSurface) {
     }
     val offColor: Color = Color(LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f)
 
-    class Layout(val face: Path, val off: Path, val channels: IntArray, val centres: Array<Offset>, val radius: Float)
+    /** [GpuDots] texel of each raw value: red = grey, green = lit, alpha = an LED is here. */
+    private val texels = IntArray(GlyphTrack.MAX_VALUE + 1) { raw ->
+        if (raw == 0) OFF_TEXEL else {
+            val g = LedLook.grey(GlyphBrightness.rawToCore(raw))
+            (0xFF shl 24) or (g shl 16) or (0xFF shl 8)
+        }
+    }
+
+    class Layout(
+        val width: Float, val face: Path, val off: Path, val channels: IntArray, val centres: Array<Offset>,
+        val radius: Float, val cell: Float,
+    )
 
     private val layouts = HashMap<Float, Layout>()
 
@@ -306,7 +329,67 @@ internal class DotLook(private val surface: MatrixSurface) {
         val off = Path()
         for (c in centres) off.addOval(Rect(c, radius))
         val face = Path().apply { addOval(Rect(0f, 0f, width, width)) }
-        Layout(face, off, IntArray(leds.size) { leds[it].channel }, centres, radius)
+        Layout(width, face, off, IntArray(leds.size) { leds[it].channel }, centres, radius, cell)
+    }
+
+    /** A tile's GPU drawing for [layout], or null where runtime shaders aren't available. */
+    fun gpuDots(layout: Layout): GpuDots? = runCatching { GpuDots(layout) }.getOrNull()
+
+    /**
+     * One tile's dots in one draw call: the LEDs' greys go into a tiny n×n bitmap (one texel per LED), and a
+     * shader draws an anti-aliased dot in each cell from it, unlit ones in the off grey.
+     */
+    inner class GpuDots(private val layout: Layout) {
+        private val n = surface.size
+        private val pixels = IntArray(n * n)
+        private val ledTexel = IntArray(surface.leds.size) { surface.leds[it].y.toInt() * n + surface.leds[it].x.toInt() }
+        private val bitmap = androidx.core.graphics.createBitmap(n, n)
+        private val paint = android.graphics.Paint().apply {
+            shader = android.graphics.RuntimeShader(DOTS_SHADER).apply {
+                setInputShader(
+                    "leds",
+                    android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+                        .apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_NEAREST },
+                )
+                setFloatUniform("cell", layout.cell)
+                setFloatUniform("n", n.toFloat())
+                setFloatUniform("radius", layout.radius)
+                val off = LedLook.OFF_GREY / 255f
+                setFloatUniform("off", off, off, off)
+            }
+        }
+        /** Called only when the tile has a new frame (or is re-recorded): refreshes the n×n texels and draws. */
+        fun draw(canvas: android.graphics.Canvas, row: IntArray?) {
+            for (i in ledTexel.indices) {
+                pixels[ledTexel[i]] = if (row == null) OFF_TEXEL else texels[row[layout.channels[i]].coerceIn(0, GlyphTrack.MAX_VALUE)]
+            }
+            bitmap.setPixels(pixels, 0, n, 0, 0, n, n)
+            canvas.drawRect(0f, 0f, layout.width, layout.width, paint)
+        }
+    }
+
+    private companion object {
+        /** An unlit LED: alpha = an LED is here, green = 0 (not lit). */
+        const val OFF_TEXEL = 0xFF shl 24
+
+        /** AGSL: an anti-aliased dot per cell (one-cell margin), grey from the texel, or the off grey. */
+        const val DOTS_SHADER = """
+            uniform shader leds;
+            uniform float cell;
+            uniform float n;
+            uniform float radius;
+            uniform half3 off;
+            half4 main(float2 p) {
+                float2 c = floor(p / cell) - 1.0;
+                if (c.x < 0.0 || c.y < 0.0 || c.x >= n || c.y >= n) return half4(0.0);
+                half4 t = leds.eval(c + 0.5);
+                if (t.a < 0.5) return half4(0.0);
+                float d = distance(p, (c + 1.5) * cell);
+                half a = half(clamp(radius + 0.5 - d, 0.0, 1.0));
+                half3 g = t.g > 0.5 ? half3(t.r) : off;
+                return half4(g * a, a);
+            }
+        """
     }
 }
 

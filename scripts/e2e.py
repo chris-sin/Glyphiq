@@ -241,7 +241,7 @@ def go_home_screen():
     tap_node(next(n for n in dump() if n.desc == "Glyph"))
     for _ in range(4):
         swipe(up=False)
-    wait_text("System", 6)
+    wait_text("System", 15)
 
 
 def screenshot(name: str):

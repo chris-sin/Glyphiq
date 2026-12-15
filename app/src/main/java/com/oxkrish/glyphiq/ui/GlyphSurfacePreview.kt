@@ -2,6 +2,7 @@ package com.oxkrish.glyphiq.ui
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import com.glyphiq.core.device.GlyphSurface
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
@@ -47,6 +48,9 @@ fun GlyphSurfacePreview(frame: () -> GlyphFrame, surface: GlyphSurface, modifier
     Spacer(
         modifier
             .aspectRatio((s.width + 2f) / (s.height + 2f))
+            // Its own layer: a new frame re-records only this preview's LEDs, not the whole page around it
+            // (in a scrolling page, every preview and row), and scrolling just moves the layer.
+            .graphicsLayer()
             .drawWithCache {
                 val cell = size.width / (s.width + 2)
                 val gap = cell * 0.18f
