@@ -1,95 +1,223 @@
-# Glyphiq
+<p align="center">
+  <img src="web/img/icon.svg" width="72" alt="Glyphiq icon">
+</p>
 
-Android app and Glyph Toys for the Nothing Phone (3) Glyph Matrix, built so you can see exactly what
-the matrix will show before it reaches the phone, and add other Nothing phones later.
+<h1 align="center">Glyphiq</h1>
 
-## Layout
+<p align="center">
+  <b>The back of your phone, made yours.</b><br>
+  Glyph Matrix lights for the Nothing Phone (3): your music, your callers, your games and your ringtones.<br>
+  See every light on screen first.
+</p>
+
+<p align="center">
+  <img src="web/img/matrix/pulse.webp" width="240" alt="The Glyph Matrix, 489 lights in a circle, pulsing">
+</p>
+
+<p align="center">
+  <i>No internet access. Nothing leaves your phone.</i> · Coming to Google Play
+</p>
+
+---
+
+## What it does
+
+### Your music, on the back
+
+The matrix moves to whatever your phone plays, from any music or video app. It keeps going with the screen off
+and rests when nothing plays.
+
+- More than 40 light effects in five sets: Music, Motion, Eyes, Text and Classic
+- Tune each one: shape, look and how it follows the beat
+
+<p>
+  <img src="web/img/screens/effects.webp" height="420" alt="Light effects in Glyphiq">
+  &nbsp;
+  <img src="web/img/matrix/visualizer.webp" width="300" alt="The music visualizer on the matrix">
+</p>
+
+### Your words, looping
+
+Your name, your words or a light loop, playing on the back until you stop it. No music needed.
+
+- Set the tempo and shuffle through looks
+- A sleep timer stops it for you
+
+<p>
+  <img src="web/img/screens/live.webp" height="420" alt="Live animation in Glyphiq">
+  &nbsp;
+  <img src="web/img/matrix/marquee.webp" width="300" alt="Scrolling words on the matrix">
+</p>
+
+### Know who's calling
+
+Short lights on the back when something happens, so you know without turning the phone over.
+
+- **Call lights** show the caller's name while it rings
+- **Notification lights** for the apps, people and words you choose, each with its own look
+- **Battery lights** for plugging in, low battery and charged
+
+<table>
+  <tr>
+    <td align="center"><img src="web/img/matrix/call.webp" width="200" alt="Call light"><br>Call</td>
+    <td align="center"><img src="web/img/matrix/notify.webp" width="200" alt="Notification light"><br>Notification</td>
+    <td align="center"><img src="web/img/matrix/charging.webp" width="200" alt="Charging light"><br>Charging</td>
+  </tr>
+</table>
+
+### A ringtone from any song
+
+Pick a song or a video, trim the part you like and choose a light effect, or frame the video's own picture. The
+lights play on the matrix when your phone rings.
+
+- Ringtones and notification sounds, set straight from the app
+- Opens existing Glyph ringtones too
+
+<img src="web/img/screens/sounds.webp" height="420" alt="The Sounds tab in Glyphiq">
+
+## Glyph Toys
+
+Little apps for the Glyph Button. Play the games by nodding or tilting your phone. Each toy has its own looks, and
+the games keep your best score.
+
+<table>
+  <tr>
+    <td align="center"><img src="web/img/matrix/battery.webp" width="150" alt=""><br><b>Battery</b><br><sub>A ring, segments, liquid or big digits</sub></td>
+    <td align="center"><img src="web/img/matrix/clock.webp" width="150" alt=""><br><b>Clock</b><br><sub>Digits, analog, orbit or sky</sub></td>
+    <td align="center"><img src="web/img/matrix/focus.webp" width="150" alt=""><br><b>Focus timer</b><br><sub>Work and break, nod to start</sub></td>
+    <td align="center"><img src="web/img/matrix/now-playing.webp" width="150" alt=""><br><b>Now playing</b><br><sub>What's playing, and how far in</sub></td>
+    <td align="center"><img src="web/img/matrix/dash.webp" width="150" alt=""><br><b>Nod Dash</b><br><sub>An endless runner: nod to jump</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="web/img/matrix/dodge.webp" width="150" alt=""><br><b>Tilt Dodge</b><br><sub>Tilt to dodge falling blocks</sub></td>
+    <td align="center"><img src="web/img/matrix/snake.webp" width="150" alt=""><br><b>Tilt Snake</b><br><sub>Steer by tipping the phone</sub></td>
+    <td align="center"><img src="web/img/matrix/zap.webp" width="150" alt=""><br><b>Bug Zap</b><br><sub>Hold the crosshair on the target</sub></td>
+    <td align="center"><img src="web/img/matrix/dice.webp" width="150" alt=""><br><b>Dice</b><br><sub>One or two, nod to roll</sub></td>
+    <td align="center"><img src="web/img/matrix/coin.webp" width="150" alt=""><br><b>Coin flip</b><br><sub>Heads or tails, with streaks</sub></td>
+  </tr>
+</table>
+
+<img src="web/img/screens/toys.webp" height="420" alt="The Glyph Toys page in Glyphiq">
+
+## Private by design
+
+Glyphiq has no internet permission, so nothing it sees can leave your phone. Notification text is checked on the
+phone and never stored. Sound is only read to drive the lights; it is never recorded or saved. See the
+[privacy policy](web/privacy.html).
+
+## FAQ
+
+**Which phones does it work on?**
+Nothing Phone (3) only, with a Nothing OS version that lets apps use the Glyph Matrix (system version 20250801 or
+later). On other phones you see the on-screen preview only.
+
+**How do I add the Glyph Toys?**
+Switch the toys on in Glyphiq, then pick them in Nothing's Glyph Toys settings. Press the Glyph Button on the back
+to move between them.
+
+**Why don't my lights show over a toy?**
+Glyph Toys, ringtones and Nothing's own lights come first on the matrix. App lights show when none of those are
+playing.
+
+**My ringtone plays no lights at all on a call.**
+Check that Nothing's *Generative ringtone* is off in the phone's sound settings. When it's on, the phone uses its
+own generated ringtone and lights, whatever ringtone you picked.
+
+**My notification sound's lights don't show.**
+The phone plays a notification sound's lights only while the screen is off, and only for about the first
+3 seconds. That's why notification sounds are at most 10 seconds long in Glyphiq.
+
+**The lights start late when I preview the sound in the phone's Settings.**
+The Settings preview reads all the light data before it starts, so long sounds start late there. Real calls and
+notifications start the lights with the sound. Shorter sounds preview sooner.
+
+**My ringtone or notification sound plays a plain light instead of mine.**
+The phone can only read a limited amount of light data from a sound file. If there is more, it quietly plays its
+standard light instead. Glyphiq keeps every saved sound inside that limit: long or very busy lights are simplified
+a little (slightly fewer brightness steps, slightly fewer changes a second) so they still play. If they still
+don't fit, Glyphiq doesn't save the file and says so. Choose a shorter part of the sound or a calmer effect and
+save again.
+
+<details>
+<summary>For the technically curious</summary>
+
+Nothing OS reads the light data through an Android system call (binder), and Android caps such a call at about
+1 MB, shared with everything else in flight. The data travels as UTF-16 text, so it takes up twice its size in the
+file. Glyphiq keeps it under 384 KB (`CompositionCodec.AUTHOR_BUDGET`), which leaves a safety margin. The limit
+isn't documented; it was measured on a Phone (3) in December 2026.
+</details>
+
+---
+
+## For developers
+
+Every light is rendered by one pure-Kotlin core, so the phone, Android Studio previews, a desktop previewer and the
+tests all produce the same frames. A scene's frames depend only on time and input events, which is what makes the
+previews exact.
 
 | Module | What it is |
 |---|---|
-| `glyph-core/` | Pure Kotlin, no Android. Device profiles, LED geometry, frames, drawing canvas, scenes. All rendering lives here. |
+| `glyph-core/` | Pure Kotlin, no Android. Device profiles, LED geometry, frames, drawing, scenes, light effects, the Glyph ringtone format. All rendering lives here. |
 | `glyph-preview/` | Desktop previewer, PNG/GIF export, Glyph Toy icon generator. Renders the same `glyph-core` scenes. |
-| `app/` | Android app: Nothing SDK backend, in-app live preview, mirror-to-phone, Glyph Toy services. |
+| `app/` | Android app: Nothing SDK backend, screens, Glyph Toy services, music visualizer, lights and the ringtone composer. |
+| `web/` | The website (static HTML, CSS and JavaScript). |
 
-A scene's frames depend only on time and button events, so the phone, Android Studio previews, the
-desktop previewer and the snapshot tests all produce the same frames.
-
-## Setup
+### Setup
 
 ```bash
-./scripts/fetch-glyph-sdk.sh        # Nothing's SDK .aar into app/libs (not redistributable, git-ignored)
+./scripts/fetch-glyph-sdk.sh        # Nothing's Glyph Matrix SDK into app/libs (not redistributable, git-ignored)
 ```
-Open the folder in Android Studio. The JDK is Android Studio's bundled one.
 
-If a command-line build fails with `jlink executable ... does not exist`, Gradle has picked up an incomplete JDK
-(for example one bundled with a VS Code extension). Point it at Android Studio's JDK:
+Open the folder in Android Studio and use its bundled JDK.
+
+If a command-line build fails with `jlink executable ... does not exist`, Gradle has picked up an incomplete JDK.
+Point it at Android Studio's:
+
 ```bash
 ./gradlew -Dorg.gradle.java.installations.auto-detect=false \
   -Dorg.gradle.java.installations.paths="/Applications/Android Studio.app/Contents/jbr/Contents/Home" <tasks>
 ```
 
-## Ways to preview
+### Build and test
 
-| Where | How |
+| Task | Command |
 |---|---|
-| Desktop, live | `./gradlew :glyph-preview:run`. Space = press, L = long press, A = AOD tick, R = restart |
-| GIF / PNG | `./gradlew exportGlyphPreviews` writes `build/glyph-previews/<device>/<scene>.{gif,png}` |
-| Android Studio | `@Preview`s in `app/.../ui/GlyphSurfacePreview.kt` |
-| App on any phone / emulator | Live preview; tap = Glyph Button press, long press = change |
-| Phone (3) | Turn on **Mirror to the Glyph Matrix** in the app, or use the toys (below) |
-| Tests | `./gradlew :glyph-core:test`. Snapshots in `glyph-core/src/test/snapshots`; accept intended changes with `-Psnapshot.record` |
+| Build the app | `./gradlew :app:assembleDebug` (release: `:app:assembleRelease`) |
+| Core tests | `./gradlew :glyph-core:test` (snapshots in `glyph-core/src/test/snapshots`; accept intended changes with `-Psnapshot.record`) |
+| End-to-end test on a Phone (3) | `./scripts/e2e.py` (release build, every feature checked on the real matrix; wipes the app's data on the phone) |
+| Desktop previewer | `./gradlew :glyph-preview:run` (Space = press, L = long press, A = AOD tick, R = restart) |
+| GIF / PNG of every scene | `./gradlew exportGlyphPreviews` → `build/glyph-previews/<device>/<scene>.{gif,png}` |
+| Toy icons | `./gradlew exportToyIcons` |
 
-## On a Phone (3)
+### On a Phone (3)
 
 ```bash
 scripts/device.sh check     # confirm the phone and Nothing OS version
 scripts/device.sh install   # build, install, launch
-scripts/device.sh toys      # add "Pulse" / "Press counter" to the Glyph Button carousel
-scripts/device.sh logs      # GlyphMatrix / GlyphToy logs
-scripts/device.sh screen    # mirror the main screen (brew install scrcpy)
+scripts/device.sh logs      # Glyph Matrix and toy logs
+scripts/device.sh screen    # mirror the phone's screen (brew install scrcpy)
 ```
-In-app mirroring needs Nothing OS system version 20250801 or later; the Toys manager shortcut needs 20250829 or later.
 
-## Adding things
+### Adding things
 
-- **New scene:** add a `MatrixScene` in `glyph-core/.../scenes`, register it in `Scenes`, then run `./gradlew exportToyIcons`.
+- **New scene:** add a `MatrixScene` in `glyph-core/.../scenes`, register it in `Scenes`, then run
+  `./gradlew exportToyIcons`.
 - **New toy:** `class FooToyService : SceneToyService("foo")` plus a `<service>` entry in `AndroidManifest.xml`.
-- **New matrix phone (e.g. Phone (4a) Pro, 13×13):** add a `DeviceProfile` in `DeviceProfiles` and its SDK target in `matrixSdkTarget()`.
+- **New matrix phone (e.g. Phone (4a) Pro, 13×13):** add a `DeviceProfile` in `DeviceProfiles` and its SDK target
+  in `matrixSdkTarget()`.
 - **Light strip phone (Phone (3a)):** add a `ZoneSurface` (each LED's position), a profile, and a `GlyphBackend`
-  that uses the strip SDK's `GlyphManager`. Previews draw any surface from its LED positions, so they need no change.
-  Scenes declare which surfaces they support through `supports()`.
+  that uses the strip SDK. Previews draw any surface from its LED positions, so they need no change.
 
-## FAQ
+### Website
 
-**My ringtone or notification sound plays a plain light instead of mine. Why?**
-The phone can only read a limited amount of light data from a sound file. If there is more, it quietly
-plays its standard light instead. Glyphiq keeps every saved sound inside that limit: long or very busy
-lights are simplified a little (slightly fewer brightness steps, slightly fewer changes a second) so
-they still play. If they still don't fit, Glyphiq doesn't save the file and says so. Choose a shorter
-part of the sound or a calmer effect and save again. This limit isn't documented by Nothing; it was
-measured on a Phone (3) in December 2026 (see `CompositionCodec.AUTHOR_BUDGET`).
-For the technically curious: Nothing OS reads the light data through an Android system call
-(binder), and Android caps such a call at about 1 MB, shared with everything else in flight. The
-data travels as UTF-16 text, so it takes up twice its size in the file. Glyphiq keeps it under
-384 KB, which leaves a safety margin.
-
-**My ringtone plays no lights at all on a call.**
-Check that Nothing's *Generative ringtone* is off in the phone's ringtone settings. When it's on,
-the phone uses its own generated ringtone and lights, whatever ringtone you picked.
-
-**My notification sound's lights don't show.**
-The phone plays a notification sound's lights only while the screen is off, and only for about the
-first 3 seconds. That's why notification sounds are at most 10 seconds long in Glyphiq.
-
-**The lights start late when I preview the sound in the phone's Settings.**
-The Settings preview reads all the light data before it starts, so long sounds start late there.
-Real calls and notifications start the lights with the sound. Shorter sounds preview sooner.
-
-## References
-
-- [GlyphMatrix-Developer-Kit](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit): official SDK and docs
+`web/` is a static site: open `web/index.html` in a browser, or serve the folder with any static host. All its
+text lives in `web/main.js`; set `PLAY_URL` there once the app is on Google Play.
 
 ## Licence note
 
-Nothing's Glyph SDK licence forbids redistributing the SDK and **prohibits commercial use without
-Nothing's prior written permission**. Get that permission before shipping this commercially or for a client.
+Glyphiq uses Nothing's [Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit).
+Its licence forbids redistributing the SDK (it is not in this repository) and **prohibits commercial use without
+Nothing's prior written permission**.
+
+Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited.
+Nothing, Phone (3) and Glyph are trademarks of their respective owners.

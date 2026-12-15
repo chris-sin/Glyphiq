@@ -28,7 +28,7 @@ const TOYS = [
   ["dash", "Nod Dash", "An endless runner: nod to jump"],
   ["dodge", "Tilt Dodge", "Tilt to dodge falling blocks"],
   ["snake", "Tilt Snake", "Steer by tipping the phone"],
-  ["zap", "Bug Zap", "Hold the crosshair on the bug"],
+  ["zap", "Bug Zap", "Hold the crosshair on the target"],
   ["dice", "Dice", "One or two, nod to roll"],
   ["coin", "Coin flip", "Heads or tails, with streaks"],
 ];
