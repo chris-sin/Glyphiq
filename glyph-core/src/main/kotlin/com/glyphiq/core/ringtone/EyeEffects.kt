@@ -24,7 +24,8 @@ import kotlin.math.sqrt
  *
  * Every eye is drawn by one kit ([Eye]) with the same parts and the same settings:
  * - Look: Rim (the outline), Iris fill (the background inside; 0 = plain dark, only the pattern
- *   and pupil light), Pupil (solid, ring or hidden), plus the shared brightness, contrast, glow.
+ *   and pupil light), Pupil (solid, ring or hidden), Lid curve (0 = straight lids), Lids close (top
+ *   and bottom, or from the sides like a reptile's), plus the shared brightness, contrast, glow.
  * - Music sync: what it follows drives the pattern's brightness and size; hits whirl the pattern,
  *   make the eye glance around (Look around) and blink (Blink on beats); Pupil reacts sets how much
  *   the pupil widens with the music.
@@ -42,6 +43,8 @@ object EyeEffects {
     private fun pupilStyle(default: Int = 0) = EffectParam.choice("pupilStyle", "Pupil", listOf("Solid", "Ring", "Hidden"), default, LOOK)
     private fun dilate(default: Float) = EffectParam("dilate", "Pupil reacts", 0f, 1f, default, group = MUSIC, unit = "%")
     private fun blink(default: Float) = EffectParam("blink", "Blink on beats", 0f, 1f, default, group = MUSIC, unit = "%")
+    private fun lidCurve() = EffectParam("lidCurve", "Lid curve", 0f, 1f, 0.5f, group = LOOK, unit = "%")
+    private fun lidStyle() = EffectParam.choice("lidStyle", "Lids close", listOf("Top and bottom", "From the sides"), 0, LOOK)
     private fun whirl(default: Float) = EffectParam("whirl", "Beat whirl", 0f, 1f, default, group = MUSIC, unit = "%")
 
     /** The shared eye: rim, iris fill, pupil, gaze, blinks and spin. One per running effect. */
@@ -52,6 +55,9 @@ object EyeEffects {
         val style = (v.getOrNull("pupilStyle") ?: 0f).toInt()
         private val dilate = v.getOrNull("dilate") ?: 0f
         private val blink = v.getOrNull("blink") ?: 0f
+        private val lidCurve = v.getOrNull("lidCurve") ?: 0.5f
+        /** Lids meeting in a vertical line from left and right, like a reptile's (a dragon's eye). */
+        private val sideLids = (v.getOrNull("lidStyle") ?: 0f).toInt() == 1
         private val gaze = v.getOrNull("gaze") ?: 0f
         private val pupilSize = v.getOrNull("pupil") ?: 0.5f
         private val spin = v.getOrNull("spin") ?: 0f
@@ -143,18 +149,27 @@ object EyeEffects {
             lids(out)
         }
 
-        /** Closes the lids over the frame (when blinking); their edge stays lit. */
+        /**
+         * Closes the lids over the frame (when blinking); their edge stays lit. With Lid curve the
+         * opening is almond-shaped (narrower at the corners) and the closed eye sags into a soft
+         * arc, as a real lid follows the eyeball; at 0 the lids are straight lines.
+         */
         private fun lids(out: FloatArray) {
             if (lid < 0.01) return
             val open = (1 - lid) * (g.r + 0.5)
-            for (y in 0 until g.n) {
-                val fromMiddle = abs(y - g.c)
-                val keep = soft(open, fromMiddle, 1.0)
-                val edge = ringAt(fromMiddle, open, 0.9) * 0.75
-                for (x in 0 until g.n) {
-                    val i = y * g.n + x
-                    out[i] = max(out[i] * keep.toFloat(), if (g.dist(x, y) < g.r + 0.3) edge.toFloat() else 0f)
-                }
+            for (y in 0 until g.n) for (x in 0 until g.n) {
+                // `along` runs along the lids' meeting line, `across` is the way they close.
+                val along = if (sideLids) y else x
+                val across = if (sideLids) x else y
+                val u = (along - g.c) / (g.r + 0.5)
+                val corner = u * u // 0 in the middle, 1 at the corners
+                val openHere = max(0.0, open - lidCurve * g.s(4.0) * corner)
+                val middle = g.c + lidCurve * lid * g.s(2.5) * (1 - corner) // closed lids sag into an arc
+                val fromMiddle = abs(across - middle)
+                val keep = soft(openHere, fromMiddle, 1.0)
+                val edge = ringAt(fromMiddle, openHere, 0.9) * 0.75
+                val i = y * g.n + x
+                out[i] = max(out[i] * keep.toFloat(), if (g.dist(x, y) < g.r + 0.3) edge.toFloat() else 0f)
             }
         }
     }
@@ -165,7 +180,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
         EffectParam("orbit", "Orbit line", 0f, 1f, 0.35f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        whirl(0.65f), dilate(0.5f), blink(0f),
+        whirl(0.65f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -206,7 +221,7 @@ object EyeEffects {
         count("rings", "Rings", 3, 7, 5), EffectParam("width", "Ring width", 0.5f, 1.6f, 0.9f),
         EffectParam("flow", "Drift", 0f, 1f, 0.3f), pupil(0.4f), gaze(0f),
         rim(0.5f), iris(0.03f), pupilStyle(),
-        EffectParam("push", "Beat ripple", 0f, 1f, 0.6f, group = MUSIC, unit = "%"), dilate(0.5f), blink(0f),
+        EffectParam("push", "Beat ripple", 0f, 1f, 0.6f, group = MUSIC, unit = "%"), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -241,7 +256,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 220f), LookDefaults(contrast = 1.2f),
         count("blades", "Blades", 3, 8, 5), EffectParam("curve", "Curve", -0.6f, 0.6f, 0.3f), spin(0.3f), pupil(0.4f), gaze(0f),
         EffectParam("edge", "Blade edge", 0f, 1f, 0.45f, group = LOOK, unit = "%"), rim(0.5f), iris(0.04f), pupilStyle(),
-        whirl(0.5f), dilate(0.5f), blink(0f),
+        whirl(0.5f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -265,7 +280,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.2f),
         EffectParam("slit", "Slit width", 0.2f, 1f, 0.6f), gaze(0.35f),
         EffectParam("streaks", "Iris streaks", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0.08f), pupilStyle(),
-        dilate(0.45f), blink(0.5f),
+        dilate(0.45f), blink(0.5f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -298,7 +313,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 240f), LookDefaults(contrast = 1.3f),
         count("fibres", "Fibres", 8, 32, 16), pupil(0.5f), gaze(0.6f),
         EffectParam("collarette", "Collarette", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        dilate(0.7f), blink(0.35f),
+        dilate(0.7f), blink(0.35f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -333,7 +348,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 300f), LookDefaults(contrast = 1.2f),
         count("arms", "Arms", 1, 4, 2), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.8f), spin(0.5f), pupil(0.3f), gaze(0f),
         EffectParam("width", "Arm width", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0f), pupilStyle(),
-        whirl(0.6f), dilate(0.4f), blink(0f),
+        whirl(0.6f), dilate(0.4f), blink(0f), lidCurve(), lidStyle(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)

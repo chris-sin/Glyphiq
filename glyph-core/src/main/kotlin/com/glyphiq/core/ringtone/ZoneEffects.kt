@@ -227,7 +227,7 @@ object ZoneLayouts {
     /** Bars mirrored around the middle row: bass left, treble right. */
     val mirrorBars = ZoneEffect(
         "mirror-bars", "Mirror bars", "Dot columns mirrored around the middle row, bass left, treble right", 0.75f,
-        listOf(EffectParam.count("bars", "Bars", 5, 25, 12)),
+        listOf(EffectParam.count("bars", "Bars", 5, 25, 18)), // 13+ bars leave no dark columns between them
     ) { g, v ->
         val bars = v.int("bars")
         val gaps = bars * 2 <= g.n // room for a dark column between bars
@@ -269,14 +269,15 @@ object ZoneLayouts {
     /** Chunky equaliser bars rising from the bottom of the circle. */
     val dotEq = ZoneEffect(
         "equalizer", "Dot EQ", "Equaliser bars rising from the bottom edge, bass to treble", 0.7f,
-        listOf(EffectParam.count("bars", "Bars", 3, 9, 7)),
+        listOf(EffectParam.count("bars", "Bars", 3, 9, 7), EffectParam.toggle("gaps", "Gaps between bars", true)),
     ) { g, v ->
         val bars = v.int("bars")
+        val gaps = v.flag("gaps")
         val width = g.n / bars.toDouble()
         g.build { x, y, _, _ ->
             val bar = floor(x / width).toInt().coerceAtMost(bars - 1)
             val inBar = x - bar * width
-            if (inBar < 0.5 || inBar > width - 0.5) return@build Zone.DARK // gaps between bars
+            if (gaps && (inBar < 0.5 || inBar > width - 0.5)) return@build Zone.DARK
             val half = sqrt(max(0.0, (g.r + 0.5).pow(2) - (x - g.c).pow(2))) // column height inside the circle
             val t = ((g.c + half - y) / (2 * half).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
             val (lo, hi) = grow(t, 0.08)

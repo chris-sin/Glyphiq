@@ -72,32 +72,41 @@ object MotionEffects {
         }
     }
 
+    /**
+     * A bar sweeping across the matrix that is plainly driven by the music: its thickness along its
+     * length traces the spectrum (bass at one end, treble at the other), it is dim between hits and
+     * flares thick and bright on each one, and every hit shoves it forward. In silence it only creeps.
+     */
     val scanner = effect(
-        "scanner", "Scanner", "A bar sweeps across the matrix with a trail, lit along its length by the spectrum and pushed by beats",
+        "scanner", "Scanner", "A sweeping bar shaped by the spectrum along its length; it flares and leaps forward on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 200f), LookDefaults(contrast = 1.4f),
         p("tilt", "Angle", 0f, 165f, 0f, step = 15f, unit = "°"),
         p("thickness", "Thickness", 1f, 5f, 2f, step = 1f),
         p("trail", "Trail", 0f, 1f, 0.45f, unit = "%"),
         p("speed", "Speed", 0f, 2f, 1f),
         EffectParam.choice("motion", "Motion", listOf("Sweep", "Bounce"), 1),
-        p("eq", "Spectrum along the bar", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
-        p("push", "Beat push", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
+        p("eq", "Spectrum along the bar", 0f, 1f, 0.7f, group = MUSIC, unit = "%"),
+        p("push", "Beat push", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
         EffectParam.toggle("turn", "Turn on beats", false, MUSIC),
         category = EffectCategory.MOTION,
     ) { g, v ->
         val reach = g.r + 1.5
         val bounce = v.int("motion") == 1
         val half = v["thickness"] / 2.0
+        val eq = v["eq"].toDouble()
+        val push = v["push"].toDouble()
         var phase = 0.0
+        var surge = 0.0 // extra speed from hits, decaying
         var tilt = Math.toRadians(v["tilt"].toDouble())
         var tiltTarget = tilt
         EffectDraw { m, out ->
             if (m.hit) {
-                phase += 0.06 * v["push"]
+                surge += 0.012 * push
                 if (v.flag("turn")) tiltTarget += PI / 4
             }
+            surge *= 0.9
             tilt += (tiltTarget - tilt) * 0.12
-            phase += (0.004 + 0.014 * m.energy) * v["speed"]
+            phase += (0.002 + 0.016 * m.energy) * v["speed"] + surge
             // Sweep: one way, wrapping. Bounce: there and back.
             val f = phase % 1.0
             val (t, dir) = if (!bounce) f to 1.0 else if (f < 0.5) f * 2 to 1.0 else (2 - f * 2) to -1.0
@@ -105,18 +114,20 @@ object MotionEffects {
             val trailLen = v["trail"] * reach
             val dx = -sin(tilt)
             val dy = cos(tilt) // direction of travel; at 0° the bar is a row moving down
-            val flash = 0.6 + 0.4 * m.pulse
+            val flash = 0.3 + 0.7 * m.pulse // dim between hits, full on them
+            val flare = g.s(1.5) * push * m.pulse // the bar thickens on hits
             val strength = 0.35 + 0.65 * max(m.drive, m.energy)
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 val px = x - g.c
                 val py = y - g.c
                 val along = px * dx + py * dy
                 val across = (px * dy - py * dx) / (2 * g.r) + 0.5 // 0..1 along the bar
-                var b = soft(half, abs(along - pos), 0.8) * flash
+                val level = bandAt(m.bands, across.coerceIn(0.0, 1.0))
+                val w = half + flare + eq * g.s(3.0) * level // loud bands make the bar thick there
+                var b = soft(w, abs(along - pos), 0.8) * flash
                 val back = (pos - along) * dir
-                if (trailLen > 0 && back > half && back < trailLen) b = max(b, (1 - back / trailLen).pow(1.5) * 0.8 * strength)
-                val eq = v["eq"].toDouble()
-                b *= (1 - eq) + eq * (0.2 + 0.8 * bandAt(m.bands, across.coerceIn(0.0, 1.0)))
+                if (trailLen > 0 && back > w && back < trailLen) b = max(b, (1 - back / trailLen).pow(1.5) * 0.8 * strength)
+                b *= (1 - eq) + eq * (0.25 + 0.75 * level)
                 out[y * g.n + x] = b.toFloat()
             }
         }
