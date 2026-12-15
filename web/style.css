@@ -1,0 +1,83 @@
+/* Glyphiq site. Tokens follow store/design.md (§3–§6). */
+@font-face { font-family: Doto; src: url(fonts/doto.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Space Grotesk"; src: url(fonts/space-grotesk.woff2) format("woff2"); font-weight: 400 500; font-display: swap; }
+@font-face { font-family: "Space Mono"; src: url(fonts/space-mono.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+
+:root {
+  --ink: #000; --page: #181c1e; --card: #2d3132; --text: #f2f2f2; --grey: #929292; --red: #d71921;
+  --sans: "Space Grotesk", system-ui, sans-serif; --mono: "Space Mono", ui-monospace, monospace; --dot: Doto, var(--mono);
+  --gap: 4px; --pad: clamp(20px, 4vw, 48px); --radius: 28px; --max: 1120px;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--page); color: var(--text); font: 400 17px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+.wrap { max-width: var(--max); margin: 0 auto; padding-inline: var(--pad); }
+
+/* Type */
+h1, h2, h3 { font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; }
+h1 { font-size: clamp(40px, 6vw, 72px); }
+h2 { font-size: clamp(30px, 4vw, 48px); margin-bottom: 16px; }
+h3 { font-size: 22px; margin-bottom: 6px; }
+p, li { color: var(--grey); }
+.label { font: 13px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--grey); margin-bottom: 16px; }
+.wordmark { font: 700 28px/1 var(--dot); letter-spacing: 0.02em; text-decoration: none; display: flex; gap: 12px; align-items: center; }
+.wordmark img { width: 36px; border-radius: 30%; }
+
+/* Header */
+header { position: sticky; top: 0; z-index: 9; background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(12px); }
+header .wrap { display: flex; justify-content: space-between; align-items: center; height: 72px; }
+nav { display: flex; gap: clamp(14px, 3vw, 32px); }
+nav a { font: 13px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--grey); text-decoration: none; }
+nav a:hover { color: var(--text); }
+
+/* Sections and panels */
+section { padding: clamp(56px, 9vw, 112px) 0; }
+.panel { background: var(--card); border-radius: var(--radius); padding: var(--pad); }
+.grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(var(--min, 240px), 100%), 1fr)); }
+.grid > *, .split > * { min-width: 0; }
+.split { display: grid; gap: var(--pad); grid-template-columns: 1fr 1fr; align-items: center; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } nav a:not(.keep) { display: none; } #toy-list { --min: 140px !important; } }
+
+/* The Glyph Matrix: real frames from glyph-preview, in a black disc */
+.matrix { position: relative; aspect-ratio: 1; border-radius: 50%; background: var(--ink); overflow: hidden; }
+.matrix img { width: 100%; height: 100%; image-rendering: pixelated; }
+.live::after { content: ""; position: absolute; top: 9%; right: 9%; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+
+/* Hero */
+.hero { padding-top: clamp(32px, 6vw, 80px); }
+.hero p.lead { font-size: 20px; margin: 20px 0 32px; max-width: 30ch; }
+.hero .matrix { max-width: 460px; justify-self: center; width: 100%; }
+.button { display: inline-block; padding: 16px 28px; border-radius: 999px; background: var(--text); color: var(--ink); font-weight: 500; text-decoration: none; }
+.button[aria-disabled="true"] { background: var(--card); color: var(--grey); }
+.note { font: 13px var(--mono); margin-top: 16px; }
+
+/* Features */
+.feature { margin-bottom: var(--gap); }
+.feature ul { padding-left: 1.1em; margin-top: 16px; }
+.feature .media { display: flex; gap: 16px; justify-content: center; align-items: end; }
+.feature .media .matrix { flex: 1; max-width: 220px; }
+.screen { width: 46%; max-width: 280px; border-radius: 24px; }
+
+/* Toys */
+.toy { text-align: center; }
+.toy .matrix { width: 70%; margin: 0 auto 16px; }
+
+/* FAQ */
+details { background: var(--card); padding: 20px var(--pad); }
+details:first-of-type { border-radius: var(--radius) var(--radius) 0 0; }
+details:last-of-type { border-radius: 0 0 var(--radius) var(--radius); }
+details + details { margin-top: 2px; }
+summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; font-weight: 500; }
+summary::after { content: "+"; font-family: var(--mono); color: var(--grey); }
+details[open] summary::after { content: "−"; }
+details p { margin-top: 12px; }
+
+/* Long text (privacy) */
+.prose { max-width: 720px; }
+.prose h2 { margin-top: 48px; font-size: 28px; }
+.prose p, .prose li { margin-top: 12px; }
+
+footer { padding: 48px 0 64px; border-top: 2px solid var(--card); }
+footer p { font-size: 14px; margin-top: 8px; }
