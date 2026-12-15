@@ -31,3 +31,6 @@ keystore.properties
 *.ogg
 *.flac
 !/app/src/androidTest/assets/**
+
+# Android Studio release output (bundle, APK, R8 mapping): keep per release outside git
+/app/release/

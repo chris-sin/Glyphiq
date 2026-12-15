@@ -9,7 +9,7 @@ import sys
 
 N = 11
 C = (N - 1) / 2
-R = N / 2
+R = 5.2  # rows of 3, 7, 9, 9, 11, 11 dots: reads as a circle (N / 2 gave an octagon)
 PITCH, RAD, CENTRE = 5.6, 2.15, 54.0
 
 
@@ -47,9 +47,9 @@ def galaxy(x, y):
 
 # id -> (pattern, background, unlit dot, lit dot)
 ICONS = {
-    '': (equaliser, '#000000', '#262626', '#FFFFFF'),
-    '_pulse': (rings, '#000000', '#262626', '#FFFFFF'),
-    '_galaxy': (galaxy, '#000000', '#262626', '#FFFFFF'),
+    '': (equaliser, '#000000', '#1C1C1C', '#FFFFFF'),
+    '_pulse': (rings, '#000000', '#1C1C1C', '#FFFFFF'),
+    '_galaxy': (galaxy, '#000000', '#1C1C1C', '#FFFFFF'),
     '_light': (equaliser, '#F2F2F2', '#D4D4D4', '#000000'),
 }
 RED = '#D71921'

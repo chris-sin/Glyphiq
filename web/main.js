@@ -50,7 +50,7 @@ const $ = (sel) => document.querySelector(sel);
 const fill = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
 const matrix = (name, extra = "") => `<div class="matrix ${extra}"><img src="img/matrix/${name}.webp" alt="" loading="lazy"></div>`;
 const list = (items) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
-const home = location.pathname.endsWith("privacy.html") ? "index.html" : "";
+const home = $("#feature-list") ? "" : "./"; // other pages link back to the home page
 
 fill("header", `<div class="wrap">
   <a class="wordmark" href="${home || "#"}"><img src="img/icon.svg" alt="">Glyphiq</a>
