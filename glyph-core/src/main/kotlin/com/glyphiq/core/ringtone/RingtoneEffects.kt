@@ -304,7 +304,7 @@ internal fun bandAt(bands: FloatArray, pos: Double): Double {
  */
 object RingtoneEffects {
     val beatMonitor = effect(
-        "beatmonitor", "BeatMonitor", "A heart-monitor line: waves grow with the music, a spike runs across on every beat",
+        "beatmonitor", "Beat monitor", "A heart-monitor line: waves grow with the music, a spike runs across on every beat",
         SyncDefaults(Follow.ENERGY, fadeMs = 180f), LookDefaults(),
         p("waveHeight", "Wave height", 0f, 2f, 1f),
         p("waveSpeed", "Wave speed", 0f, 2f, 1f),
@@ -377,7 +377,7 @@ object RingtoneEffects {
     }
 
     val aliveThing = effect(
-        "alivething", "AliveThing", "Interfering waves that breathe and quicken with the music",
+        "alivething", "Alive thing", "Interfering waves that breathe and quicken with the music",
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.6f),
         p("waveComplexity", "Complexity", 0f, 2f, 1f),
         p("movementSpeed", "Speed", 0f, 2f, 1f),
@@ -456,7 +456,7 @@ object RingtoneEffects {
     }
 
     val radialSpokes = effect(
-        "radialspokes", "Radial Spokes", "Spokes from the centre, one per frequency band, as long as the band is loud",
+        "radialspokes", "Radial spokes", "Spokes from the centre, one per frequency band, as long as the band is loud",
         SyncDefaults(Follow.BEAT, fadeMs = 160f), LookDefaults(),
         p("spokeCount", "Spokes", 8f, 32f, 16f, step = 1f),
         p("spokeLength", "Spoke length", 0.3f, 1f, 0.95f),
@@ -485,7 +485,7 @@ object RingtoneEffects {
     }
 
     val bassBlobs = effect(
-        "bassblobs", "Bass Blobs", "Blobs circling the centre that swell with the bass",
+        "bassblobs", "Bass blobs", "Blobs circling the centre that swell with the bass",
         SyncDefaults(Follow.BASS, fadeMs = 260f), LookDefaults(),
         p("blobCount", "Blobs", 2f, 5f, 3f, step = 1f),
         p("blobSize", "Blob size", 0f, 2f, 1f),
@@ -519,7 +519,7 @@ object RingtoneEffects {
     }
 
     val trebleSparkles = effect(
-        "treblesparkles", "Treble Sparkles", "Sparkles burst on hi-hats and cymbals",
+        "treblesparkles", "Treble sparkles", "Sparkles burst on hi-hats and cymbals",
         SyncDefaults(Follow.TREBLE, fadeMs = 150f), LookDefaults(),
         p("sparkleCount", "Count", 0f, 1f, 0.6f, unit = "%"),
         p("sparkleDuration", "Duration", 0f, 1f, 0.4f, unit = "%"),
@@ -563,7 +563,7 @@ object RingtoneEffects {
     }
 
     val peakDetectors = effect(
-        "peakdetectors", "Peak Detectors", "Blooms around the ring where a band peaks, bass at the top",
+        "peakdetectors", "Peak detectors", "Blooms around the ring where a band peaks, bass at the top",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
         p("threshold", "Threshold", 0f, 1f, 0.4f, unit = "%"),
         p("bloomSize", "Bloom size", 0f, 2f, 1f),
@@ -590,7 +590,7 @@ object RingtoneEffects {
     }
 
     val stereoPingPong = effect(
-        "stereopingpong", "Stereo Ping-Pong", "A ball that follows the stereo balance, or bats left and right on beats",
+        "stereopingpong", "Ping-pong", "A ball batted left and right on beats; with stereo sound it follows the balance",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
         p("dotSize", "Ball size", 0f, 1f, 0.65f),
         p("movementSpeed", "Swing", 0f, 1.5f, 1f),
@@ -645,7 +645,7 @@ object RingtoneEffects {
     }
 
     val hueCycle = effect(
-        "huecycle", "Hue Cycle", "A brightness sweep around the circle that turns faster with the music",
+        "huecycle", "Shade cycle", "A brightness sweep around the circle that turns faster with the music",
         SyncDefaults(Follow.ENERGY, fadeMs = 300f), LookDefaults(),
         p("cycleSpeed", "Cycle speed", 0f, 2f, 1f),
         p("saturation", "Depth", 0f, 1f, 0.8f, group = LOOK, unit = "%"),
@@ -662,7 +662,7 @@ object RingtoneEffects {
     }
 
     val ambisonicRadial = effect(
-        "ambisonicradial", "Ambisonic Radial", "A ring whose radius in each sector follows a band",
+        "ambisonicradial", "Band ring", "A ring whose radius in each sector follows a band",
         SyncDefaults(Follow.BEAT, fadeMs = 180f), LookDefaults(),
         p("octantCount", "Sectors", 4f, 16f, 8f, step = 1f),
         p("radiusMultiplier", "Radius", 0.4f, 1.2f, 0.95f),
@@ -703,7 +703,7 @@ object RingtoneEffects {
     }
 
     val noiseField = effect(
-        "noisefield", "Noise Field", "A flowing field that breathes with loudness",
+        "noisefield", "Noise field", "A flowing field that breathes with loudness",
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.5f),
         p("noiseScale", "Detail", 0f, 2f, 1f),
         p("flowSpeed", "Flow speed", 0f, 2f, 1f),
@@ -721,7 +721,7 @@ object RingtoneEffects {
     }
 
     val noteMap = effect(
-        "notemap", "Note Map", "Columns rise where bands are strong and hold their notes",
+        "notemap", "Peak columns", "Columns rise where bands are strong and fall slowly",
         SyncDefaults(Follow.ENERGY, fadeMs = 180f), LookDefaults(),
         p("noteRange", "Height", 0.3f, 1f, 1f),
         p("threshold", "Threshold", 0f, 0.8f, 0.3f, unit = "%"),
@@ -741,7 +741,7 @@ object RingtoneEffects {
     }
 
     val energyNebula = effect(
-        "nebula", "Energy Nebula", "Soft glowing clouds drifting around, swelling with the bass",
+        "nebula", "Energy nebula", "Soft glowing clouds drifting around, swelling with the bass",
         SyncDefaults(Follow.BASS, fadeMs = 350f), LookDefaults(contrast = 1.3f),
         p("blobCount", "Clouds", 3f, 8f, 5f, step = 1f),
         p("flowIntensity", "Flow", 0f, 2f, 1f),
