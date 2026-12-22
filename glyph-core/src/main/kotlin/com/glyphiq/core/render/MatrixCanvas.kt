@@ -81,6 +81,12 @@ class MatrixCanvas(val surface: MatrixSurface) {
     internal fun ringCoverage(x: Int, y: Int, radius: Double, thickness: Double, cx: Double = center, cy: Double = center): Double =
         (thickness / 2 + 0.5 - abs(hypot(x - cx, y - cy) - radius)).coerceIn(0.0, 1.0)
 
+    /** The matrix's outline, or the ring [inset] LEDs inside it: whole and one LED wide, where a [ring] near the edge would break. */
+    fun rim(brightness: Int = MAX_BRIGHTNESS, inset: Int = 0) {
+        val depth = surface.depth
+        for (i in pixels.indices) if (depth[i] == inset) pixels[i] = maxOf(pixels[i], brightness.coerceIn(0, MAX_BRIGHTNESS))
+    }
+
     fun disc(radius: Double, brightness: Int = MAX_BRIGHTNESS, cx: Double = center, cy: Double = center) {
         for (y in 0 until size) for (x in 0 until size) {
             val coverage = (radius + 0.5 - hypot(x - cx, y - cy)).coerceIn(0.0, 1.0)
@@ -122,4 +128,5 @@ class MatrixCanvas(val surface: MatrixSurface) {
     }
 
     fun toFrame(): GlyphFrame = GlyphFrame(surface, pixels)
+
 }

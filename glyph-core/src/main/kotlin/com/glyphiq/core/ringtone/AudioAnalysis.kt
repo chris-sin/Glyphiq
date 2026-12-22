@@ -108,7 +108,20 @@ class AudioFeatures(
     val onset: Boolean,
     /** [FineSpectrum.BINS] log bins, 30 Hz–16 kHz, auto-gained to about 0..1 (not clamped). */
     val spectrum: FloatArray = FloatArray(FineSpectrum.BINS),
-)
+    /**
+     * The sound itself: [WAVE_SIZE] samples of the mono mix (-1..1) spread over the [WAVE_MS] around
+     * the frame, as an oscilloscope would draw it. Raw level: effects scale it themselves.
+     */
+    val wave: FloatArray = NO_WAVE,
+) {
+    companion object {
+        /** Samples in [wave]. */
+        const val WAVE_SIZE = 64
+        /** The stretch of sound [wave] covers: one live capture (1024 samples at 48 kHz). */
+        const val WAVE_MS = 21.3
+        val NO_WAVE = FloatArray(WAVE_SIZE)
+    }
+}
 
 /**
  * Per-frame features for a whole clip, computed once in order (the onset is stateful).
@@ -142,6 +155,8 @@ class AudioAnalysis private constructor(val frames: Array<AudioFeatures>) {
             val fine = FineSpectrum()
             val mags = DoubleArray(FFT_SIZE / 2 + 1)
             val spectra = arrayOfNulls<FloatArray>(frameCount)
+            val waves = arrayOfNulls<FloatArray>(frameCount)
+            val waveStep = sr * AudioFeatures.WAVE_MS / 1000 / AudioFeatures.WAVE_SIZE
 
             for (f in 0 until frameCount) {
                 val center = (f * GlyphTrack.FRAME_MS / 1000.0 * sr).toInt()
@@ -168,6 +183,10 @@ class AudioAnalysis private constructor(val frames: Array<AudioFeatures>) {
                 Fft.transform(re, im)
                 for (k in mags.indices) mags[k] = sqrt(re[k] * re[k] + im[k] * im[k]) / (FFT_SIZE / 2)
                 for (b in 0 until BANDS) bandDb[f][b] = bins.bandDb(mags, b)
+                waves[f] = FloatArray(AudioFeatures.WAVE_SIZE) { k ->
+                    val i = (center + (k - AudioFeatures.WAVE_SIZE / 2) * waveStep).toInt()
+                    if (i in 0 until clip.sampleCount) (clip.left[i] + clip.right[i]) / 2 else 0f
+                }
                 spectra[f] = fine.process(mags, mags.size, sr.toDouble() / FFT_SIZE, if (f == 0) 0.0 else GlyphTrack.FRAME_MS / 1000)
             }
 
@@ -190,6 +209,7 @@ class AudioAnalysis private constructor(val frames: Array<AudioFeatures>) {
                     bands = bands,
                     onset = onset,
                     spectrum = spectra[f]!!,
+                    wave = waves[f]!!,
                 )
             }
             return AudioAnalysis(frames)

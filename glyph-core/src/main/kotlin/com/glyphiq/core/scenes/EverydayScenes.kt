@@ -1,5 +1,6 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.render.record
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.PixelFont
@@ -660,20 +661,10 @@ class NowPlayingScene : ToyScene() {
         canvas.text(track, x, y, 200)
     }
 
-    /** A record: grooves, a label, a glint that turns while playing, and the progress round the rim. */
+    /** A record: the shared record with its shine turning while playing, and the progress round the rim. */
     private fun record(canvas: MatrixCanvas, timeMs: Long, f: Double) {
         val spin = if (playing) timeMs / 1800.0 else at / 1800.0
-        for (y in 0 until canvas.size) for (x in 0 until canvas.size) {
-            val dx = x - canvas.center
-            val dy = y - canvas.center
-            val d = hypot(dx, dy)
-            if (d < 2.6 || d > 10.2) continue
-            val a = wrap(canvas.turnsAt(x, y) - spin, 1.0)
-            // Two glints opposite each other, like light on a turning record.
-            val glint = maxOf(0.0, 1 - minOf(a, 1 - a, abs(a - 0.5)) / 0.07)
-            val groove = if (d.roundToInt() % 2 == 0) 34 else 16
-            canvas.light(x, y, (groove + 170 * glint * (d / 10.2)).roundToInt())
-        }
+        canvas.record(spin, { _, _ -> 1.0 }, track = 16, shine = 0.6, sheen = spin, label = false)
         if (playing) canvas.disc(1.6, 210) else Bits.centred(canvas, Bits.PAUSE, 10, 230)
         if (duration > 0) canvas.arc(11.6, f, 230, track = 0, thickness = 1.0)
     }

@@ -69,6 +69,14 @@ class MusicPulse internal constructor() {
     val bands = FloatArray(AudioAnalysis.BANDS)
     /** The fine spectrum ([FineSpectrum.BINS] bins) with the sensitivity applied, not smoothed or clamped. */
     var spectrum: FloatArray = FloatArray(FineSpectrum.BINS); internal set
+    /** The sound itself ([AudioFeatures.wave]) with the sensitivity applied, about -1..1. */
+    var wave: FloatArray = AudioFeatures.NO_WAVE; internal set
+    /** Where the music is within its beat, 0..1 (0 = on the beat): a clock at the song's tempo, pulled onto the hits. */
+    var phase = 0f; internal set
+    /** Beats of that clock so far: `clock % 4` is the beat in the bar. */
+    var clock = 0; internal set
+    /** The clock's tempo in BPM (the song's when it has a steady beat, else 120). */
+    var bpm = 120f; internal set
 }
 
 /**
@@ -108,6 +116,7 @@ class MusicSync(v: EffectValues) {
     // Bins of the followed range, plus the three level regions.
     private val followBins = FineSpectrum.binOf(follow.lowHz)..FineSpectrum.binOf(follow.highHz)
     private val snareBins = FineSpectrum.binOf(160.0)..FineSpectrum.binOf(2_500.0)
+    private val beatBins = FineSpectrum.binOf(Follow.BEAT.lowHz)..FineSpectrum.binOf(Follow.BEAT.highHz)
     private val bassBins = FineSpectrum.binOf(30.0)..FineSpectrum.binOf(250.0)
     private val midBins = FineSpectrum.binOf(250.0)..FineSpectrum.binOf(4_000.0)
     private val trebleBins = FineSpectrum.binOf(4_000.0)..FineSpectrum.binOf(16_000.0)
@@ -126,6 +135,12 @@ class MusicSync(v: EffectValues) {
     private var levelPeak = 0f
     private val scaled = FloatArray(FineSpectrum.BINS)
     private val idleSpectrum = FloatArray(FineSpectrum.BINS)
+    private val scaledWave = FloatArray(AudioFeatures.WAVE_SIZE)
+    private val idleWave = FloatArray(AudioFeatures.WAVE_SIZE)
+    /** Beat clock: always tracks the beat range, so every effect can move in time whatever it follows. */
+    private val clockTempo = tempo ?: TempoTracker()
+    private var clockPhase = 0.0
+    private var beatFlux = 0f
 
     fun update(frame: Int, a: AudioFeatures): MusicPulse {
         pulse.frame = frame
@@ -145,6 +160,7 @@ class MusicSync(v: EffectValues) {
                 val alpha = 1 - exp(-framesSinceUpdate * DT / STATS_S).toFloat()
                 val threshold = fluxMean + k * fluxDev + MIN_FLUX
                 heldFlux = flux
+                beatFlux = if (follow == Follow.BEAT) flux else rise(beatBins) + SNARE_WEIGHT * rise(snareBins)
                 // Strongest recent flux (half-life 1 s). A sudden entrance (the first kick after a
                 // quiet intro) can raise it only a little at a time, so it can't mask what follows.
                 fluxPeak = max(fluxPeak * 0.5f.pow(framesSinceUpdate / FPS.toFloat()), min(flux, max(threshold * 3, fluxPeak * 2f)))
@@ -165,6 +181,7 @@ class MusicSync(v: EffectValues) {
             framesSinceUpdate = 0
         }
         tempo?.push(heldFlux)
+        if (clockTempo !== tempo) clockTempo.push(beatFlux)
         if (hit) {
             sinceHit = 0
             pulse.beats++
@@ -183,6 +200,15 @@ class MusicSync(v: EffectValues) {
         pulse.spectrum = scaled
         val total = a.leftLevel + a.rightLevel
         pulse.pan = if (total > 0f) (a.rightLevel - a.leftLevel) / total else 0f
+        for (i in scaledWave.indices) scaledWave[i] = a.wave[i] * gain
+        pulse.wave = scaledWave
+        val period = clockTempo.period.takeIf { it > 0 } ?: DEFAULT_PERIOD
+        // The clock runs at the tempo; a beat or bass hit pulls it most of the way onto the beat.
+        if (hit && (follow == Follow.BEAT || follow == Follow.BASS)) {
+            val off = if (clockPhase > 0.5) clockPhase - 1 else clockPhase
+            clockPhase -= off * CLOCK_PULL
+        }
+        tick(period)
         pulse.drive = when (follow) {
             Follow.BEAT -> pulse.pulse
             Follow.BASS -> pulse.bass
@@ -212,7 +238,25 @@ class MusicSync(v: EffectValues) {
         }
         pulse.spectrum = idleSpectrum
         pulse.pan = (0.4 * sin(t * 0.5)).toFloat()
+        for (i in idleWave.indices) {
+            val s = t + i * AudioFeatures.WAVE_MS / 1000 / AudioFeatures.WAVE_SIZE
+            idleWave[i] = (0.45 * pulse.pulse * sin(2 * PI * 70 * s) + 0.25 * sin(2 * PI * 220 * s + t)).toFloat()
+        }
+        pulse.wave = idleWave
+        clockPhase = (frame % IDLE_BEAT_FRAMES).toDouble() / IDLE_BEAT_FRAMES
+        pulse.phase = clockPhase.toFloat()
+        pulse.clock = frame / IDLE_BEAT_FRAMES
+        pulse.bpm = 60f * FPS / IDLE_BEAT_FRAMES
         return pulse
+    }
+
+    /** Advances the beat clock by one frame at [period] frames a beat. */
+    private fun tick(period: Double) {
+        clockPhase += 1 / period
+        while (clockPhase >= 1) { clockPhase -= 1; pulse.clock++ }
+        if (clockPhase < 0) clockPhase += 1
+        pulse.phase = clockPhase.toFloat()
+        pulse.bpm = (60.0 * FPS / period).toFloat()
     }
 
     /** Mean rise of the log spectrum over [bins] since the last update. */
@@ -255,6 +299,10 @@ class MusicSync(v: EffectValues) {
         private const val SILENT_LEVEL = 0.003f
         /** The built-in rhythm with "React to music" off: 80 BPM. */
         private const val IDLE_BEAT_FRAMES = 45
+        /** The beat clock's period until a tempo is found: 120 BPM. */
+        private const val DEFAULT_PERIOD = 30.0
+        /** How far a hit pulls the beat clock onto itself. */
+        private const val CLOCK_PULL = 0.6
 
         val REACT = EffectParam.toggle("react", "React to music", true, ParamGroup.MUSIC)
         val FOLLOW = EffectParam.choice("follow", "Follow", Follow.entries.map { it.label }, 0, ParamGroup.MUSIC)

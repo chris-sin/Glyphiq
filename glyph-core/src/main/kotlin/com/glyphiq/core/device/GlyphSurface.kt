@@ -64,6 +64,28 @@ class MatrixSurface(
     /** True when [channel] has an LED behind it. */
     fun isLed(channel: Int): Boolean = mask[channel]
 
+    /**
+     * Each channel's steps (up, down, left or right) in from the matrix's edge: 0 on its outline (an
+     * unbroken ring one LED wide), 1 just inside, and so on; -1 without an LED.
+     */
+    val depth: IntArray by lazy {
+        val d = IntArray(channelCount) { -1 }
+        fun open(x: Int, y: Int) = !isLed(x, y)
+        val queue = ArrayDeque<Int>()
+        for (i in 0 until channelCount) {
+            val x = i % size
+            val y = i / size
+            if (mask[i] && (open(x - 1, y) || open(x + 1, y) || open(x, y - 1) || open(x, y + 1))) { d[i] = 0; queue += i }
+        }
+        while (queue.isNotEmpty()) {
+            val i = queue.removeFirst()
+            for ((x, y) in listOf(i % size - 1 to i / size, i % size + 1 to i / size, i % size to i / size - 1, i % size to i / size + 1)) {
+                if (isLed(x, y) && d[y * size + x] < 0) { d[y * size + x] = d[i] + 1; queue += y * size + x }
+            }
+        }
+        d
+    }
+
     override val leds: List<GlyphLed> = (0 until channelCount)
         .filter { mask[it] }
         .map { GlyphLed(channel = it, x = (it % size).toFloat(), y = (it / size).toFloat()) }

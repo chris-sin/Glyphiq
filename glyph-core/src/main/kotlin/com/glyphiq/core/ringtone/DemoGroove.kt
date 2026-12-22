@@ -1,5 +1,6 @@
 package com.glyphiq.core.ringtone
 
+import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
@@ -66,6 +67,13 @@ object DemoGroove {
         }
         val level = (0.06 + 0.16 * kick + 0.08 * snare + 0.03 * hat + 0.04 * bass).toFloat()
         val pan = (0.2 * sin(t * 1.3)).toFloat()
+        // The sound itself: the kick's thump, the bass line and the arpeggio, a little hiss on hats.
+        val wave = FloatArray(AudioFeatures.WAVE_SIZE) { k ->
+            val s = t + (k - AudioFeatures.WAVE_SIZE / 2) * AudioFeatures.WAVE_MS / 1000 / AudioFeatures.WAVE_SIZE
+            val v = 0.5 * kick * sin(2 * PI * 62 * s) + 0.25 * bass * sin(2 * PI * bassHz * s) +
+                0.18 * note * sin(2 * PI * noteHz * s) + 0.12 * (hat + snare) * (hash(k, noiseStep) - 0.5)
+            v.toFloat()
+        }
         return AudioFeatures(
             level = level,
             normLevel = BandLayout.normLevel(level),
@@ -74,6 +82,7 @@ object DemoGroove {
             bands = bands,
             onset = frame <= 0L || eighth != floor((g - speed) / EIGHTH).toLong(),
             spectrum = spectrum,
+            wave = wave,
         )
     }
 

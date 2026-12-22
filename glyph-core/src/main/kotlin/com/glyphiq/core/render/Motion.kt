@@ -3,6 +3,7 @@ package com.glyphiq.core.render
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.ceil
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -40,9 +41,28 @@ internal fun MatrixCanvas.turnsAt(x: Int, y: Int): Double {
 
 /** A comet on the circle of [radius]: a bright head at [head] (turns) and a fading tail [tail] turns long. */
 internal fun MatrixCanvas.comet(radius: Double, head: Double, tail: Double, brightness: Int) {
-    val steps = 14
+    // A sample every 0.6 LEDs at most: sparser ones leave dim gaps in the tail.
+    val steps = maxOf(14, ceil(2 * PI * radius * tail / 0.6).toInt())
     for (k in 0..steps) {
         val (x, y) = pointAt(radius, head - tail * k / steps)
         disc(if (k == 0) 0.9 else 0.6, (brightness * (1 - k.toDouble() / (steps + 1)).pow(2)).roundToInt(), x, y)
     }
+}
+
+/**
+ * A damped spring: [value] chases [target] with overshoot, like a needle, a speaker cone or a
+ * landing jump. [stiffness] (per frame²) sets how fast, [damping] (0..1 kept per frame) how
+ * much it wobbles. Step once per frame.
+ */
+internal class Spring(var value: Double = 0.0, private val stiffness: Double = 0.08, private val damping: Double = 0.8) {
+    var target = value
+    var speed = 0.0
+    fun step(): Double {
+        speed = (speed + (target - value) * stiffness) * damping
+        value += speed
+        return value
+    }
+
+    /** A sudden push, as from a hit. */
+    fun kick(by: Double) { speed += by }
 }

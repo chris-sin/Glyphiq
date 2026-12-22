@@ -47,6 +47,7 @@ class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
     private var mags = DoubleArray(0)
     private val silent = FloatArray(FineSpectrum.BINS)
     private var spectrum = silent
+    private var wave = AudioFeatures.NO_WAVE
 
     /** Time of the last capture that had sound, or [Long.MIN_VALUE] before any. */
     var lastSoundMs: Long = Long.MIN_VALUE
@@ -92,7 +93,13 @@ class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
         if (size < 4 || !sound) {
             target.fill(0f)
             spectrum = silent
+            wave = AudioFeatures.NO_WAVE
             return
+        }
+        // The waveform, sampled evenly across the capture and scaled like the level.
+        wave = FloatArray(AudioFeatures.WAVE_SIZE) { k ->
+            val i = (k * waveform.size / AudioFeatures.WAVE_SIZE).coerceAtMost(waveform.size - 1)
+            ((waveform[i].toInt() and 0xFF) - 128) / 128f * scale
         }
         // Fine spectrum and bands (shared with the clip analysis); Visualizer bytes / 256 ≈ the clip's Hann scale.
         val half = size / 2
@@ -130,6 +137,7 @@ class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
             bands = bands.copyOf(),
             onset = onset,
             spectrum = spectrum, // new array per capture: effects may keep it until the next one
+            wave = wave, // likewise
         )
     }
 
@@ -140,6 +148,7 @@ class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
         onsetPending = false
         fine.reset()
         spectrum = silent
+        wave = AudioFeatures.NO_WAVE
         lastPushMs = Long.MIN_VALUE
         lastSoundMs = Long.MIN_VALUE
     }
