@@ -45,6 +45,8 @@ object EyeEffects {
     private fun blink(default: Float) = EffectParam("blink", "Blink on beats", 0f, 1f, default, group = MUSIC, unit = "%")
     private fun lidCurve() = EffectParam("lidCurve", "Lid curve", 0f, 1f, 0.5f, group = LOOK, unit = "%")
     private fun lidStyle() = EffectParam.choice("lidStyle", "Lids close", listOf("Top and bottom", "From the sides"), 0, LOOK)
+    private fun blinkStyle() = EffectParam.choice("blinkStyle", "Blink", listOf("Lids", "Squash"), 0, LOOK)
+    private fun nerves() = EffectParam("nerves", "Nerves", 0f, 1f, 0f, group = MUSIC, unit = "%")
     private fun whirl(default: Float) = EffectParam("whirl", "Beat whirl", 0f, 1f, default, group = MUSIC, unit = "%")
 
     /** The shared eye: rim, iris fill, pupil, gaze, blinks and spin. One per running effect. */
@@ -62,6 +64,12 @@ object EyeEffects {
         private val pupilSize = v.getOrNull("pupil") ?: 0.5f
         private val spin = v.getOrNull("spin") ?: 0f
         private val whirl = v.getOrNull("whirl") ?: 0f
+        /** Blinks squash the whole eye flat, cartoon style, instead of closing lids over it. */
+        private val squash = (v.getOrNull("blinkStyle") ?: 0f).toInt() == 1
+        private val nerves = v.getOrNull("nerves") ?: 0f
+        /** Glances: held, then a quick dart on a hit (shared with the playful characters). */
+        private val glances = Poser(g.s(2.8) * gaze, minHold = 30, maxHold = 120, seed = 13)
+        private val squashed = FloatArray(g.n * g.n)
 
         /** The followed music 0..1, and the beat pulse. */
         var level = 0.0; private set
@@ -74,9 +82,6 @@ object EyeEffects {
         var pupilR = 0.0; private set
 
         private var kick = 0.0
-        private var tx = 0.0
-        private var ty = 0.0
-        private var sinceGlance = 999
         private var lid = 0.0
         private var closing = false
         private var sinceBlink = 999
@@ -89,18 +94,11 @@ object EyeEffects {
             kick *= 0.93
             val dir = if (spin < 0) -1 else 1
             angle += (spin * 1.0 + dir * (abs(spin) * level * 1.4 + kick)) * DT
-            // Glance: on some hits, a quick jump to a new spot; back to the middle after ~2 s.
-            sinceGlance++
-            if (gaze > 0f && m.hit && sinceGlance > 30 && hash01(m.beats, 77) < 0.6) {
-                val a = hash01(m.beats, 13) * 2 * PI
-                val r = (0.45 + 0.55 * hash01(m.beats, 17)) * g.s(2.8) * gaze
-                tx = cos(a) * r
-                ty = sin(a) * r * 0.75
-                sinceGlance = 0
-            }
-            if (sinceGlance > 120) { tx = 0.0; ty = 0.0 }
-            ex += (g.c + tx - ex) * 0.45
-            ey += (g.c + ty - ey) * 0.45
+            // Glance: held, then a dart on a hit; Nerves add a tremble with the treble.
+            glances.step(m)
+            val shake = nerves * m.treble * g.s(1.2)
+            ex = g.c + glances.x + (hash01(m.frame, 3) - 0.5) * shake
+            ey = g.c + glances.y + (hash01(m.frame, 4) - 0.5) * shake
             // Blink: on a hit, after a cooldown of 4 s (Blink 0+) down to 1 s (Blink 1).
             sinceBlink++
             val cooldown = (240 - blink * 180).toInt()
@@ -140,9 +138,17 @@ object EyeEffects {
             pupil: (x: Int, y: Int, de: Double) -> Double = { _, _, de -> pupilAt(de) },
             pattern: (x: Int, y: Int, de: Double, pupil: Double) -> Double,
         ) {
+            // Looking aside, the iris turns away: it narrows along the way it looks.
+            val ox = ex - g.c
+            val oy = ey - g.c
+            val off = hypot(ox, oy)
+            val narrow = 1 + 0.35 * off / g.s(2.8)
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 val dc = g.dist(x, y)
-                val de = g.dist(x, y, ex, ey)
+                val dx = x - ex
+                val dy = y - ey
+                val along = if (off > 1e-6) (dx * ox + dy * oy) / off else 0.0
+                val de = if (off > 1e-6) hypot(along * narrow, (dx * -oy + dy * ox) / off) else hypot(dx, dy)
                 val p = pupil(x, y, de)
                 out[y * g.n + x] = max(rimAt(dc), max(max(irisAt(), p), pattern(x, y, de, p)) * inside(dc)).toFloat()
             }
@@ -156,6 +162,7 @@ object EyeEffects {
          */
         private fun lids(out: FloatArray) {
             if (lid < 0.01) return
+            if (squash) return squashed(out)
             val open = (1 - lid) * (g.r + 0.5)
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 // `along` runs along the lids' meeting line, `across` is the way they close.
@@ -172,6 +179,20 @@ object EyeEffects {
                 out[i] = max(out[i] * keep.toFloat(), if (g.dist(x, y) < g.r + 0.3) edge.toFloat() else 0f)
             }
         }
+
+        /** A squash blink: the whole eye flattens towards its middle line (the lids' axis), then springs back. */
+        private fun squashed(out: FloatArray) {
+            val open = (1 - lid * 0.92).coerceAtLeast(0.08)
+            out.copyInto(squashed)
+            for (y in 0 until g.n) for (x in 0 until g.n) {
+                val across = if (sideLids) x else y
+                val from = g.c + (across - g.c) / open // where this LED's light comes from in the open eye
+                val f = from.toInt()
+                val k = (from - f).toFloat()
+                fun at(a: Int) = if (a !in 0 until g.n) 0f else squashed[if (sideLids) y * g.n + a else a * g.n + x]
+                out[y * g.n + x] = if (from < 0 || from > g.last) 0f else at(f) * (1 - k) + at(f + 1) * k
+            }
+        }
     }
 
     /** Comma marks orbiting the pupil, their tails trailing; they whirl on every beat. */
@@ -180,7 +201,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
         EffectParam("orbit", "Orbit line", 0f, 1f, 0.35f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        whirl(0.65f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
+        whirl(0.65f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -221,7 +242,7 @@ object EyeEffects {
         count("rings", "Rings", 3, 7, 5), EffectParam("width", "Ring width", 0.5f, 1.6f, 0.9f),
         EffectParam("flow", "Drift", 0f, 1f, 0.3f), pupil(0.4f), gaze(0f),
         rim(0.5f), iris(0.03f), pupilStyle(),
-        EffectParam("push", "Beat ripple", 0f, 1f, 0.6f, group = MUSIC, unit = "%"), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
+        EffectParam("push", "Beat ripple", 0f, 1f, 0.6f, group = MUSIC, unit = "%"), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -256,7 +277,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 220f), LookDefaults(contrast = 1.2f),
         count("blades", "Blades", 3, 8, 5), EffectParam("curve", "Curve", -0.6f, 0.6f, 0.3f), spin(0.3f), pupil(0.4f), gaze(0f),
         EffectParam("edge", "Blade edge", 0f, 1f, 0.45f, group = LOOK, unit = "%"), rim(0.5f), iris(0.04f), pupilStyle(),
-        whirl(0.5f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(),
+        whirl(0.5f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -280,7 +301,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.2f),
         EffectParam("slit", "Slit width", 0.2f, 1f, 0.6f), gaze(0.35f),
         EffectParam("streaks", "Iris streaks", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0.08f), pupilStyle(),
-        dilate(0.45f), blink(0.5f), lidCurve(), lidStyle(),
+        dilate(0.45f), blink(0.5f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -313,7 +334,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 240f), LookDefaults(contrast = 1.3f),
         count("fibres", "Fibres", 8, 32, 16), pupil(0.5f), gaze(0.6f),
         EffectParam("collarette", "Collarette", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        dilate(0.7f), blink(0.35f), lidCurve(), lidStyle(),
+        dilate(0.7f), blink(0.35f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
@@ -348,7 +369,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 300f), LookDefaults(contrast = 1.2f),
         count("arms", "Arms", 1, 4, 2), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.8f), spin(0.5f), pupil(0.3f), gaze(0f),
         EffectParam("width", "Arm width", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0f), pupilStyle(),
-        whirl(0.6f), dilate(0.4f), blink(0f), lidCurve(), lidStyle(),
+        whirl(0.6f), dilate(0.4f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES,
     ) { g, v ->
         val e = Eye(g, v)
