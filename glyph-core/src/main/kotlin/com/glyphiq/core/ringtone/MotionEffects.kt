@@ -1,5 +1,8 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.render.Particles
+import com.glyphiq.core.render.PathShape
+import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -9,6 +12,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -203,5 +207,141 @@ object MotionEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(radar, scanner, halo)
+
+    /** Stars streaming out from the middle: faster with the energy, a jump to full speed on hits. */
+    val warp = fieldEffect(
+        "warp", "Warp speed", "Stars stream out from the middle, faster with the music; every hit jumps to full speed with long streaks",
+        EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
+        EffectParam.count("stars", "Stars", 10, 40, 24),
+        p("streak", "Streak length", 0.5f, 3f, 1.5f),
+        p("jump", "Jump on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+    ) { g, v ->
+        val stars = Particles(v.int("stars"))
+        val boost = Spring(0.0, 0.0, 0.9)
+        var made = 0;
+        { m ->
+            if (m.hit) boost.kick(0.6 * v["jump"])
+            boost.step()
+            while (stars.count() < stars.capacity) {
+                val a = hash01(made, 41) * TAU
+                val r = 0.5 + hash01(made, 42) * g.s(3.0)
+                stars.spawn(g.c + cos(a) * r, g.c + sin(a) * r, cos(a), sin(a))
+                made++
+            }
+            val speed = 0.03 + 0.05 * m.energy + boost.value
+            stars.forEach { i ->
+                val d = hypot(stars.x[i] - g.c, stars.y[i] - g.c)
+                val step = speed * (0.3 + d * 0.15)
+                val len = step * v["streak"] * 4
+                val x = stars.x[i]; val y = stars.y[i]
+                line(x - stars.vx[i] * len, y - stars.vy[i] * len, x, y, (0.2 + d / g.r * 0.6) * (0.2 + 0.8 * m.pulse), 0.9)
+                stars.x[i] += stars.vx[i] * step; stars.y[i] += stars.vy[i] * step
+                if (d > g.r + 2) stars.kill(i)
+            }
+        }
+    }
+
+    /** A comet running a path (infinity, heart, star, circle) once a bar, in time with the beat. */
+    val trace = fieldEffect(
+        "trace", "Trace", "Comets run along a shape, an infinity, a heart or a star, in time with the beat; louder music, longer trails",
+        EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.1f),
+        EffectParam.choice("path", "Path", PathShape.entries.map { it.label }, 0),
+        EffectParam.count("comets", "Comets", 1, 3, 2),
+        p("trail", "Trail", 0.1f, 0.5f, 0.25f, unit = "%"),
+        EffectParam.toggle("outline", "Show the path", true, LOOK),
+    ) { g, v ->
+        val path = PathShape.entries[v.int("path")]
+        val comets = v.int("comets")
+        val scale = g.r * 0.82
+        fun at(t: Double) = path.at(t).let { (x, y) -> g.c + x * scale to g.c + y * scale };
+        { m ->
+            if (v.flag("outline")) for (k in 0 until 120) at(k / 120.0).let { (x, y) -> put(x.toInt(), y.toInt(), 0.1 + 0.1 * m.pulse) }
+            val head = (m.clock + m.phase.toDouble()) / 4 // a lap a bar
+            val trail = v["trail"] * (0.5 + m.energy)
+            for (c in 0 until comets) {
+                val h = head + c.toDouble() / comets
+                for (k in 0..40) {
+                    val t = h - trail * k / 40
+                    val (x, y) = at(((t % 1) + 1) % 1)
+                    dot(x, y, if (k == 0) 0.9 else 0.55, (1 - k / 41.0).pow(2) * (0.55 + 0.45 * m.pulse))
+                }
+            }
+        }
+    }
+
+    /** Hypnotic line patterns: moiré, zebra stripes or a tunnel, bent by the bass and turning in tempo. */
+    val opArt = fieldEffect(
+        "op-art", "Op art", "Hypnotic lines that shimmer as they move: moiré, zebra stripes or a tunnel, bent by the bass and turning in tempo",
+        EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.2f),
+        EffectParam.choice("pattern", "Pattern", listOf("Moiré", "Zebra", "Tunnel"), 0),
+        p("density", "Line density", 0.5f, 1.5f, 1f),
+        p("bend", "Bend on bass", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+    ) { g, v ->
+        val pattern = v.int("pattern")
+        val k = v["density"] * 1.2 * 25.0 / g.n;
+        { m ->
+            val turn = (m.clock + m.phase.toDouble()) * 0.12
+            val bend = v["bend"] * m.bass * 2.5
+            val bright = 0.45 + 0.55 * m.pulse
+            for (y in 0 until g.n) for (x in 0 until g.n) {
+                val dx = x - g.c; val dy = y - g.c
+                val w = when (pattern) {
+                    0 -> { // two gratings, one turning: their beat makes the moiré
+                        val a = turn
+                        val l1 = sin(dx * k * 1.4)
+                        val l2 = sin((dx * cos(a) + dy * sin(a)) * k * 1.4 + bend * 0.5)
+                        l1 * l2
+                    }
+                    1 -> sin((dx + sin(dy * 0.35 + turn * 3) * (1.5 + bend)) * k * 1.3 + turn * 4)
+                    else -> { // rings rushing in, twisted into a spiral
+                        val d = hypot(dx, dy) + 0.5
+                        sin(kotlin.math.ln(d) * 6 * k - turn * 8 + kotlin.math.atan2(dy, dx) * (1 + bend))
+                    }
+                }
+                put(x, y, ((w + 0.2) * 2.5).coerceIn(0.0, 1.0) * bright)
+            }
+        }
+    }
+
+    /** Two swirling halves where the bass and the treble fight for room. */
+    val balance = fieldEffect(
+        "balance", "Balance", "Two swirling halves where the bass and the treble fight for room: a bass-heavy song grows one side, bright parts the other",
+        EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
+        p("swing", "How far it swings", 0f, 1f, 0.7f, unit = "%"),
+        p("spin", "Spin", 0f, 1f, 0.4f),
+        EffectParam.toggle("dots", "Dots", true, LOOK),
+    ) { g, v ->
+        var angle = 0.0
+        var lean = 0.0
+        val spinKick = Spring(0.0, 0.0, 0.9)
+        val big = g.r - 0.5;
+        { m ->
+            if (m.hit) spinKick.kick(0.08)
+            spinKick.step()
+            angle += v["spin"] * (0.01 + 0.03 * m.energy) + spinKick.value * v["spin"]
+            lean += ((m.bass - m.treble) * v["swing"] * 0.6 - lean) * (0.02 + 0.1 * m.pulse)
+            val up = big / 2 * (1 + lean) // the bright half's head grows with the bass
+            val down = big - up
+            val ca = cos(angle); val sa = sin(angle)
+            val bright = 0.15 + 0.85 * m.pulse
+            for (y in 0 until g.n) for (x in 0 until g.n) {
+                val px = (x - g.c) * ca + (y - g.c) * sa
+                val py = -(x - g.c) * sa + (y - g.c) * ca
+                val d = hypot(px, py)
+                if (d > big + 0.5) continue
+                val dUp = hypot(px, py + down)
+                val dDown = hypot(px, py - up)
+                var light = when {
+                    dUp < up -> true
+                    dDown < down -> false
+                    else -> px > 0
+                }
+                if (v.flag("dots") && (dUp < up * 0.28 || dDown < down * 0.28)) light = !light
+                put(x, y, if (light) bright else 0.04)
+            }
+            ring(g.c, g.c, big, 0.3 + 0.3 * m.pulse, 0.9)
+        }
+    }
+
+    val all: List<RingtoneEffect> = listOf(radar, scanner, halo, warp, trace, opArt, balance)
 }

@@ -50,6 +50,12 @@ object ShowPresets {
         ShowPreset("pinwheel", e("pinwheel-eye"), mapOf("blades" to 6f, "spin" to 0.5f)),
         ShowPreset("radar", e("radar"), mapOf("trail" to 0.65f, "blips" to 0.9f)),
         ShowPreset("halo", e("halo"), mapOf("comets" to 3f)),
+        ShowPreset("spin-up", e("turntable"), mapOf("rpm" to 3f, "scratch" to 0.7f)),
+        ShowPreset("outrun", e("synthwave"), mapOf("lines" to 7f, "dip" to 0.8f)),
+        ShowPreset("mirror-ball", e("disco-ball"), mapOf("sparkle" to 0.8f)),
+        ShowPreset("hyperspace", e("warp"), mapOf("stars" to 32f, "jump" to 0.8f)),
+        ShowPreset("buddy", e("pixel-pet"), mapOf("creature" to 2f)),
+        ShowPreset("finale", e("fireworks"), mapOf("burst" to 2f)),
         ShowPreset("words", e("text-four")),
         ShowPreset("dash", null, scene = "dash-demo"),
     )

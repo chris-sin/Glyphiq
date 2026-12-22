@@ -203,6 +203,8 @@ enum class EffectCategory(val label: String) {
     MUSIC("Music"),
     COVER("Album art"),
     MOTION("Motion"),
+    RETRO("Retro"),
+    PLAYFUL("Playful"),
     EYES("Eyes"),
     TEXT("Text"),
     CLASSIC("Classic"),
@@ -779,7 +781,7 @@ object RingtoneEffects {
     )
 
     /** Every effect, grouped by [EffectCategory] in its order. */
-    val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
+    val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + PlayfulEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
 }
