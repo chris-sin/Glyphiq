@@ -108,6 +108,12 @@ class ShowSettings(context: Context) {
     /** The design picked on the Designs page (its id), and whether the player shows it instead of the animation. */
     var design: String? by prefs.string(KEY_DESIGN)
     var playsDesign by prefs.boolean(KEY_PLAYS_DESIGN)
+    private var designSavedAt by prefs.long(KEY_DESIGN_SAVED, 0L)
+
+    /** Tells the player that design [id] was saved, so it reloads it if it is the one on the back. */
+    fun designSaved(id: String) {
+        if (id == design) designSavedAt = System.currentTimeMillis()
+    }
 
     var effect: RingtoneEffect by choice::effect
     var values: EffectValues by choice::values
@@ -142,11 +148,12 @@ class ShowSettings(context: Context) {
         else values.text.takeIf { effect.defaultText != null && it.isNotBlank() }?.let { "“${it.trim()}”" } ?: effect.title
 
     /** Keys whose change means a different animation. */
-    val specKeys: Set<String> get() = choice.keys + KEY_DESIGN + KEY_PLAYS_DESIGN + KEY_TEMPO + KEY_ROTATE + KEY_ROTATE_SECONDS
+    val specKeys: Set<String> get() = choice.keys + KEY_DESIGN + KEY_DESIGN_SAVED + KEY_PLAYS_DESIGN + KEY_TEMPO + KEY_ROTATE + KEY_ROTATE_SECONDS
 
     companion object {
         internal const val KEY_STOP_AT = "stop_at"
         private const val KEY_DESIGN = "design"
+        private const val KEY_DESIGN_SAVED = "design_saved_at"
         const val KEY_PLAYS_DESIGN = "plays_design"
         private const val KEY_TEMPO = "tempo"
         private const val KEY_ROTATE = "rotate"

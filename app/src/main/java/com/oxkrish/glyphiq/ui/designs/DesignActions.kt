@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,9 +35,9 @@ import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.startSafely
 import kotlinx.coroutines.launch
 
-/** The picked design: who made it, how long it runs, and share, rename, delete. [onDeleted] runs after a delete. */
+/** The picked design: who made it, how long it runs, and edit, share, rename, delete. [onDeleted] runs after a delete. */
 @Composable
-fun DesignActions(saved: SavedDesign, onDeleted: () -> Unit) {
+fun DesignActions(saved: SavedDesign, onEdit: () -> Unit, onDeleted: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
@@ -48,6 +49,7 @@ fun DesignActions(saved: SavedDesign, onDeleted: () -> Unit) {
             Text(saved.title, style = MaterialTheme.typography.titleMedium)
             NoteText(listOf(meta.credit, summary(saved), meta.description).filter { it.isNotEmpty() }.joinToString(" · "))
             if (meta.url.isNotEmpty()) TextButton(onClick = { context.startSafely(Intent(Intent.ACTION_VIEW, meta.url.toUri())) }) { Text("See the original") }
+            Button(onClick = onEdit, Modifier.fillMaxWidth()) { Text("Edit") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { share(context, saved) }, Modifier.weight(1f)) { Text("Share") }
                 OutlinedButton(onClick = { renaming = true }, Modifier.weight(1f)) { Text("Rename") }

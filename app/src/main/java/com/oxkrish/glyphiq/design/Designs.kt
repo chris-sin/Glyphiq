@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.glyphiq.core.design.DesignFormat
 import com.glyphiq.core.design.GlyphDesign
+import com.oxkrish.glyphiq.show.ShowSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,13 +42,14 @@ object Designs {
             .mapNotNull { f -> load(context, f.nameWithoutExtension)?.let { SavedDesign(f.nameWithoutExtension, it) } }
     }
 
-    /** Saves [design] as [id] (a new one when null) and returns the id. */
+    /** Saves [design] as [id] (a new one when null) and returns the id; a playing one updates on the back. */
     suspend fun save(context: Context, design: GlyphDesign, id: String? = null): String = withContext(Dispatchers.IO) {
         val name = id ?: UUID.randomUUID().toString()
         val target = file(context, name)
         val tmp = File(target.path + ".tmp").apply { writeText(DesignFormat.write(design)) }
         check(tmp.renameTo(target)) { "Could not save the design" }
         refresh(context)
+        ShowSettings(context).designSaved(name)
         name
     }
 

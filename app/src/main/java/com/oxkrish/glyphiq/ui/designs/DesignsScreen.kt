@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ import com.oxkrish.glyphiq.ui.components.NavTile
 import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
 import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
+import com.oxkrish.glyphiq.ui.components.TileDivider
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -61,16 +63,41 @@ private const val COLUMNS = 3
 /**
  * Designs (Home → Tools): the user's own pictures and animations for the matrix. As on the Live
  * animation page (the same player), the picked design is pinned on top with Start/Stop; below,
- * Import (a design file, a picture or a GIF), the library (tap to pick: a playing design switches at
- * once) and the picked one's share, rename and delete.
+ * Draw and Import (a design file, a picture or a GIF), the library (tap to pick: a playing design
+ * switches at once) and the picked one's edit, share, rename and delete. Drawing is an inner step.
  */
 @Composable
-fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Designs", onBack, DesignsHelp) {
+fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings = remember { ShowSettings(context) }
-    val designs by Designs.all.collectAsStateWithLifecycle()
     var pickedId by remember { mutableStateOf(settings.design) }
+    var editing by remember { mutableStateOf<DesignEditor?>(null) }
+
+    editing?.let { editor ->
+        DesignEditorScreen(editor, glyph, step = true, onClose = { editing = null }, onSave = {
+            scope.launch {
+                pickedId = editor.save(context)
+                editing = null
+            }
+        })
+        return
+    }
+    DesignLibrary(glyph, settings, pickedId, onPick = { pickedId = it }, onEdit = { editing = it }, onBack)
+}
+
+@Composable
+private fun DesignLibrary(
+    glyph: GlyphController,
+    settings: ShowSettings,
+    pickedId: String?,
+    onPick: (String?) -> Unit,
+    onEdit: (DesignEditor) -> Unit,
+    onBack: () -> Unit,
+) = SubScreenFrame("Designs", onBack, DesignsHelp) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val designs by Designs.all.collectAsStateWithLifecycle()
     var picture by remember { mutableStateOf<Imported.Picture?>(null) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
@@ -80,7 +107,7 @@ fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("
     // The player (and Home's switch) plays the shown pick; a playing design switches at once.
     LaunchedEffect(picked?.id) { if (picked != null) settings.design = picked.id }
 
-    fun keep(design: GlyphDesign) = scope.launch { pickedId = Designs.save(context, design) }
+    fun keep(design: GlyphDesign) = scope.launch { onPick(Designs.save(context, design)) }
 
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -112,6 +139,13 @@ fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("
     ) {
         GroupPanel {
             NavTile(
+                title = "Draw",
+                summary = "Dot by dot, one frame or an animation",
+                onClick = { onEdit(DesignEditor(null, GlyphDesign.blank(surface))) },
+                leading = { Icon(Icons.Filled.Edit, null) },
+            )
+            TileDivider()
+            NavTile(
                 title = "Import",
                 summary = "A Glyph design file, a picture or a GIF",
                 onClick = { open.launch(DesignImport.MIME_TYPES) },
@@ -122,16 +156,16 @@ fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("
         }
         if (designs.isNotEmpty()) {
             SectionLabel("Yours")
-            DesignGrid(designs, picked?.id) { pickedId = it.id }
+            DesignGrid(designs, picked?.id) { onPick(it.id) }
         }
-        if (picked != null) DesignActions(picked) {
+        if (picked != null) DesignActions(picked, onEdit = { onEdit(DesignEditor(picked.id, picked.design)) }) {
             val next = designs.firstOrNull { it.id != picked.id }
             if (next == null && settings.playsDesign) GlyphShow.stop(context)
             settings.design = next?.id
-            pickedId = next?.id
+            onPick(next?.id)
         }
         InfoNote(
-            if (designs.isEmpty()) "Import a picture, a GIF, or a design file someone shared, then press Start to show it on the back."
+            if (designs.isEmpty()) "Draw your own, or import a picture, a GIF or a design file someone shared, then press Start to show it on the back."
             else "Start shows the picked design on the back until you stop it, also with Glyphiq closed.",
         )
     }
@@ -175,8 +209,10 @@ private fun DesignTile(saved: SavedDesign, picked: Boolean, modifier: Modifier, 
 
 private val DesignsHelp = Help(
     "Designs",
-    "What they are" to "Your own pictures and animations for the Glyph Matrix. Import a picture or a GIF and tune " +
-        "how it looks on the dots, or open a design file someone shared.",
+    "What they are" to "Your own pictures and animations for the Glyph Matrix. Draw one dot by dot, import a " +
+        "picture or a GIF and tune how it looks on the dots, or open a design file someone shared.",
+    "Drawing" to "Touch the circle to draw; the back of the phone shows it as you go. Add frames for an " +
+        "animation and set how long each one shows. Undo and Redo are at the top; Edit opens a saved design.",
     "Start and Stop" to "Pick a design, then press Start. It stays on until you stop it, also with Glyphiq " +
         "closed. Picking another while it plays switches the back at once. It shares the back with the " +
         "Live animation: starting one stops the other.",

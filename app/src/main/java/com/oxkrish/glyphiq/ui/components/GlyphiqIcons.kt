@@ -184,6 +184,27 @@ object GlyphiqIcons {
         }.build()
     }
 
+    /** Undo and redo: a hooked arrow, back to the left or on to the right. */
+    val Undo: ImageVector by lazy { hookArrow("GlyphiqUndo", mirror = false) }
+    val Redo: ImageVector by lazy { hookArrow("GlyphiqRedo", mirror = true) }
+
+    private fun hookArrow(name: String, mirror: Boolean): ImageVector =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            fun x(v: Float) = if (mirror) 24f - v else v
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(x(8.5f), 5f)
+                lineTo(x(4f), 9.5f)
+                lineTo(x(8.5f), 14f)
+                moveTo(x(4f), 9.5f)
+                lineTo(x(14.5f), 9.5f)
+                for (i in 1..12) {
+                    val a = -PI.toFloat() / 2 + PI.toFloat() * i / 12
+                    lineTo(x(14.5f + 5f * cos(a)), 14.5f + 5f * sin(a))
+                }
+                lineTo(x(8f), 19.5f)
+            }
+        }.build()
+
     /** Music visualizer: level bars of different heights, like the lights following a song. */
     val Levels: ImageVector by lazy {
         ImageVector.Builder("GlyphiqLevels", 24.dp, 24.dp, 24f, 24f).apply {

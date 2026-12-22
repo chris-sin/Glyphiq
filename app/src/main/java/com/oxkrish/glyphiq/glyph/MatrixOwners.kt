@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.glyph
 
+import android.content.Context
 import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.oxkrish.glyphiq.show.GlyphShow
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,12 @@ object MatrixOwners {
 
     /** [background] as it changes. */
     val backgroundFlow: Flow<Boolean> = combine(LiveVisualizer.owning, GlyphShow.running) { live, show -> live || show }.distinctUntilChanged()
+
+    /** Stops the background modes, so an app screen can draw on the matrix. */
+    fun stopBackground(context: Context) {
+        if (LiveVisualizer.ownsMatrix) LiveVisualizer.stop(context)
+        if (GlyphShow.ownsMatrix) GlyphShow.stop(context)
+    }
 
     /** App frames must wait: a background mode owns the matrix or a trigger light plays on top ([MatrixOverlay]). */
     val appBlocked: Boolean get() = background || MatrixOverlay.active
