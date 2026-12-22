@@ -9,7 +9,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +170,11 @@ internal object PreviewClips {
         }
     }
 
-    private val clips = ConcurrentHashMap<String, Deferred<Clip>>()
+    /** About 75 KB a clip, and every settings change is a new key: keep the most recently used. */
+    private const val KEEP = 160
+    private val clips = object : LinkedHashMap<String, Deferred<Clip>>(KEEP, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Deferred<Clip>>) = size > KEEP
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(2))
 
     /**
@@ -179,7 +182,7 @@ internal object PreviewClips {
      * 60 Hz step per call, in order) the first time.
      */
     suspend fun get(key: String, channels: Int, seconds: Double = SECONDS, warmUp: Int = WARM_UP_STEPS, next: (step: Long) -> IntArray): Clip =
-        clips.computeIfAbsent(key) {
+        synchronized(clips) { clips.getOrPut(key) {
             scope.async {
                 repeat(warmUp) { next(it.toLong()) }
                 val frames = (seconds * 30).toInt().coerceAtLeast(1)
@@ -191,7 +194,7 @@ internal object PreviewClips {
                 }
                 Clip(data, channels)
             }
-        }.await()
+        } }.await()
 }
 
 @Composable
