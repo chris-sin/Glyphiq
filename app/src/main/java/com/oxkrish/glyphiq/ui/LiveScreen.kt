@@ -144,13 +144,16 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
         // The music the visualizer hears, for the effect browser (published only while collected).
         // Read only by the browser's own clock, so captures don't recompose this screen.
         val heard = LiveVisualizer.features.collectAsStateWithLifecycle()
-        EffectPickerCard(effect, values, { heard.value }, surface, Modifier.settingsTarget(pane)) {
+        EffectPickerCard(effect, values, { heard.value }, surface) {
             val next = it.defaults(values) // a text effect keeps the text typed so far
             effect = it
             values = next
             settings.effect = it
             settings.values = next
         }
+        // As on Live animation: the preview's corner button jumps here (the picker above is the first
+        // thing under the preview, so with it as the target the button counted as "already there").
+        SectionLabel("Customise", Modifier.settingsTarget(pane))
         EffectSettingsCard(
             effect, values,
             textFocus = pane.textFocus,
