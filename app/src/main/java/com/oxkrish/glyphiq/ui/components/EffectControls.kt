@@ -45,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -94,8 +95,12 @@ fun <T : Tunable> TunablePickerCard(
     noun: String = "effects",
     /** Each item's own saved settings for its tile (else its defaults). */
     saved: ((T) -> EffectValues)? = null,
+    /** The light effects library, listed below [all] (‹ › flip through both). */
+    more: List<T> = emptyList(),
     onSelect: (T) -> Unit,
 ) {
+    val own = all
+    val all = remember(own, more) { own + more }
     val index = all.indexOfFirst { it.id == effect.id }.coerceAtLeast(0)
     var browsing by rememberSaveable { mutableStateOf(false) }
     SectionCard(title, modifier, trailing = {
@@ -127,7 +132,7 @@ fun <T : Tunable> TunablePickerCard(
         }
     }
     if (browsing) {
-        EffectBrowserSheet(effect, values, surface, heard, all, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved)
+        EffectBrowserSheet(effect, values, surface, heard, own, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, more = more)
     }
 }
 

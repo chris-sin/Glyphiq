@@ -7,6 +7,7 @@ import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
+import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.ringtone.EffectValues
@@ -32,6 +33,8 @@ internal class EventLooks<T : Tunable>(
     private val all: List<T>,
     private val tiles: TilePreviews<T>,
     initial: T,
+    /** The light effects library below [all]. */
+    private val more: List<T> = emptyList(),
     private val scene: (T, EffectValues) -> OneShotScene,
 ) {
     private val state = LookState(initial, { s.eventValues(event, it) }, { look, values -> s.setEventValues(event, look, values) })
@@ -45,15 +48,15 @@ internal class EventLooks<T : Tunable>(
     @Composable
     fun Settings(surface: MatrixSurface, title: String) = LookSettings(
         state, all, tiles, surface,
-        hideKeys = if (event.held) MomentLook.NOTIFICATION_ONLY else emptySet(), title = title,
+        hideKeys = if (event.held) MomentLook.NOTIFICATION_ONLY else emptySet(), title = title, more = more,
     ) { state.pick(it) { look -> s.setEventLook(event, look) } }
 }
 
 internal fun eventLooks(s: TriggerSettings, e: PhoneEvent): EventLooks<*> = if (e == PhoneEvent.VOLUME) {
-    EventLooks(s, e, VolumeLooks.all, VolumeTiles, s.volumeLook(), ::volumePreview)
+    EventLooks(s, e, VolumeLooks.all, VolumeTiles, s.volumeLook(), scene = ::volumePreview)
 } else {
     val moment = e.moment()
-    EventLooks(s, e, MomentLooks.all, MomentTiles(moment.kind, moment), s.eventLook(e)) { look, values ->
+    EventLooks(s, e, MomentLooks.all, MomentTiles(moment.kind, moment), s.eventLook(e), EffectLooks.all) { look, values ->
         momentPreview(look, values, moment)
     }
 }

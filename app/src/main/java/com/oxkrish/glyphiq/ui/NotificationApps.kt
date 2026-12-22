@@ -54,7 +54,13 @@ import com.oxkrish.glyphiq.ui.components.ChipRow
 import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.glyphiq.core.device.DeviceProfiles
+import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.moments.EffectLooks
+import com.glyphiq.core.moments.Moment
+import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
+import com.oxkrish.glyphiq.ui.components.EffectBrowserSheet
 import com.glyphiq.core.moments.MomentLooks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -245,27 +251,32 @@ private fun AppRow(app: PickableApp, lit: Boolean, look: MomentLook?, onLit: (Bo
 }
 
 /**
- * "Look: Default ▾": an app's or person's own look (with that look's settings), or the default
- * (null). The menu lists every look by section.
+ * "Effect: Default ▾": an app's or person's own light effect (with that effect's settings), or the
+ * default (null). "Choose…" opens the same picker as the page's, library included.
  */
 @Composable
 internal fun LookMenu(look: MomentLook?, onLook: (MomentLook?) -> Unit) {
+    val context = LocalContext.current
+    val s = remember { TriggerSettings(context) }
     var open by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-            Text("Look: " + (look?.title ?: "Default") + " ▾", style = MaterialTheme.typography.bodySmall)
+            Text("Effect: " + (look?.title ?: "Default") + " ▾", style = MaterialTheme.typography.bodySmall)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text("Default") }, onClick = { onLook(null); open = false })
-            for ((section, items) in MomentLooks.all.groupBy { it.section }) {
-                Text(
-                    section,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
-                )
-                for (l in items) DropdownMenuItem(text = { Text(l.title) }, onClick = { onLook(l); open = false })
-            }
+            DropdownMenuItem(text = { Text("Choose an effect…") }, onClick = { browsing = true; open = false })
         }
+    }
+    if (browsing) {
+        val shown = look ?: s.notifyLook
+        val sample = remember { Moment(MomentKind.NOTIFICATION, "Alex", "Glyphiq") }
+        EffectBrowserSheet(
+            shown, s.momentValues(MomentKind.NOTIFICATION, shown), DeviceProfiles.PHONE_3.surface as MatrixSurface, null,
+            MomentLooks.all, remember { MomentTiles(MomentKind.NOTIFICATION, sample) }, "Light effects",
+            onSelect = onLook, onDismiss = { browsing = false },
+            saved = { s.momentValues(MomentKind.NOTIFICATION, it) }, more = EffectLooks.all,
+        )
     }
 }

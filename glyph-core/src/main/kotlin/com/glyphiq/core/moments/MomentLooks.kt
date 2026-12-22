@@ -373,7 +373,8 @@ object MomentLooks {
         hourglass, vinyl,
     ).sortedBy { it.group.ordinal }
 
-    fun byId(id: String): MomentLook? = all.firstOrNull { it.id == id }
+    /** A moment look or a library effect ([EffectLooks]) by its saved id. */
+    fun byId(id: String): MomentLook? = all.firstOrNull { it.id == id } ?: EffectLooks.byId(id)
 
     /** The look each kind starts with. */
     fun default(kind: MomentKind): MomentLook = if (kind == MomentKind.CALL) orbit else iris

@@ -64,6 +64,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Icon
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -413,6 +418,8 @@ fun <T : Tunable> EffectBrowserSheet(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     saved: ((T) -> EffectValues)? = null,
+    /** The light effects library, below [all]: folded away until opened, always searched. */
+    more: List<T> = emptyList(),
 ) {
     val settings = LocalAppSettings.current
     val hub = rememberPreviewHub(surface, heard)
@@ -423,15 +430,24 @@ fun <T : Tunable> EffectBrowserSheet(
         scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
     }
     // Stable per effect, so a recomposition never restarts a tile's animation. Text tiles show the current text.
-    val defaults = remember(values.text) { all.associate { it.id to (saved?.invoke(it) ?: it.defaults(values)) } }
+    val defaults = remember(values.text) { (all + more).associate { it.id to (saved?.invoke(it) ?: it.defaults(values)) } }
     val valuesOf = { e: T -> if (e.id == current.id) values else defaults.getValue(e.id) }
-    // Search: the list follows the query once typing pauses.
+    // Search: the list follows the query once typing pauses. It always looks through the library too.
     var query by remember { mutableStateOf("") }
     val searched = rememberDebounced(query)
+    var expanded by remember { mutableStateOf(more.any { it.id == current.id }) }
+    val searching = searched.isNotBlank()
     val shown = remember(all, searched) { all.filter { it.matches(searched) } }
-    // Sections: a heading per category, then its effects. Rows = headings and effects, in order.
-    val sections = remember(shown) { shown.groupBy { Heading(it.section) } }
-    val rows = remember(sections) { sections.flatMap { (heading, items) -> listOf<Any>(heading) + items } }
+    val shownMore = remember(more, searched, expanded) { if (expanded || searching) more.filter { it.matches(searched) } else emptyList() }
+    // Sections: a heading per category, then its effects; the library's under its own row. Rows = headings and effects, in order.
+    val sections = remember(shown, shownMore) {
+        shown.groupBy { Heading(it.section) } + shownMore.groupBy { Heading(it.section, library = true) }
+    }
+    val libraryRow = more.isNotEmpty() && (!searching || shownMore.isNotEmpty())
+    val rows = remember(sections, libraryRow) {
+        fun rowsOf(library: Boolean) = sections.filterKeys { it.library == library }.flatMap { (heading, items) -> listOf<Any>(heading) + items }
+        rowsOf(false) + (if (libraryRow) listOf(LibraryRow) else emptyList()) + rowsOf(true)
+    }
     val selectedRow = remember { rows.indexOfFirst { it is Tunable && it.id == current.id }.coerceAtLeast(0) }
 
     var jumpTo: suspend (Int) -> Unit = {}
@@ -461,6 +477,12 @@ fun <T : Tunable> EffectBrowserSheet(
                         label = { Text("${heading.label} ${items.size}") },
                     )
                 }
+                if (more.isNotEmpty() && !expanded && !searching) {
+                    AssistChip(
+                        onClick = { expanded = true; scope.launch { jumpTo(rows.indexOf(LibraryRow)) } },
+                        label = { Text("More ${more.size}") },
+                    )
+                }
             }
         }
         // The list keeps every scroll and fling: a fast swipe never closes the sheet (drag the handle for that).
@@ -483,10 +505,11 @@ fun <T : Tunable> EffectBrowserSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        items(rows, key = ::rowKey, span = { if (it is Heading) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { row ->
+                        items(rows, key = ::rowKey, span = { if (it !is Tunable) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { row ->
                             @Suppress("UNCHECKED_CAST")
                             when (row) {
                                 is Heading -> SectionHeading(row.label, sections.getValue(row).size)
+                                LibraryRow -> LibraryToggle(more.size, expanded || searching, !searching) { expanded = !expanded }
                                 else -> (row as T).let { GridTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
                             }
                         }
@@ -501,6 +524,7 @@ fun <T : Tunable> EffectBrowserSheet(
                             @Suppress("UNCHECKED_CAST")
                             when (row) {
                                 is Heading -> SectionHeading(row.label, sections.getValue(row).size)
+                                LibraryRow -> LibraryToggle(more.size, expanded || searching, !searching) { expanded = !expanded }
                                 else -> (row as T).let { ListTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
                             }
                         }
@@ -579,13 +603,31 @@ private val KeepScrolls = object : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
 }
 
-/** A section heading's row in the sheet's list. */
-private data class Heading(val label: String)
+/** A section heading's row in the sheet's list ([library] = one of the library's sections). */
+private data class Heading(val label: String, val library: Boolean = false)
+
+/** The row that opens the light effects library. */
+private data object LibraryRow
 
 private fun rowKey(row: Any): Any = when (row) {
-    is Heading -> "section-${row.label}"
+    is Heading -> "section-${row.library}-${row.label}"
+    LibraryRow -> "library"
     is Tunable -> row.id
     else -> row
+}
+
+/** Opens or folds the light effects library ([count] effects); while searching it only heads what was found. */
+@Composable
+private fun LibraryToggle(count: Int, open: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text("More light effects · $count", style = MaterialTheme.typography.titleMedium) },
+        supportingContent = { NoteText("Every effect from the Music visualizer, played to a built-in beat") },
+        trailingContent = {
+            if (enabled) Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, if (open) "Fold" else "Open")
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.padding(top = 16.dp).clip(MaterialTheme.shapes.large).clickable(enabled = enabled, onClick = onClick),
+    )
 }
 
 /** A section's name over its items. */

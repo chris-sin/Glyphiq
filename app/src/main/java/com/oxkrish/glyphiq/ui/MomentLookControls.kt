@@ -15,6 +15,7 @@ import com.oxkrish.glyphiq.ui.components.TilePreviews
 import com.oxkrish.glyphiq.ui.components.TunablePickerCard
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
@@ -107,9 +108,11 @@ internal fun <T : Tunable> LookSettings(
     modifier: Modifier = Modifier,
     hideKeys: Set<String> = emptySet(),
     title: String = "Light effect",
+    /** The light effects library below [all] ([EffectLooks] for moment lights). */
+    more: List<T> = emptyList(),
     onPick: (T) -> Unit,
 ) {
-    TunablePickerCard(state.look, state.values, null, all, tiles, surface, modifier, title, saved = state::saved, onSelect = onPick)
+    TunablePickerCard(state.look, state.values, null, all, tiles, surface, modifier, title, saved = state::saved, more = more, onSelect = onPick)
     EffectSettingsCard(
         state.look,
         state.values,
@@ -143,6 +146,6 @@ internal fun MomentLookSettings(
     val tiles = remember(sample) { MomentTiles(sample.kind, sample) }
     LookSettings(
         state, MomentLooks.all, tiles, surface, modifier,
-        hideKeys = if (call) MomentLook.NOTIFICATION_ONLY else emptySet(), title = title, onPick = onPick,
+        hideKeys = if (call) MomentLook.NOTIFICATION_ONLY else emptySet(), title = title, more = EffectLooks.all, onPick = onPick,
     )
 }

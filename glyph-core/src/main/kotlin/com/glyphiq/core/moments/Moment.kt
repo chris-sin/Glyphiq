@@ -41,6 +41,9 @@ enum class MomentSection(val label: String) {
     CENTRE("Centrepiece"),
     EDGES("Rings and edges"),
     PLAYFUL("Playful"),
+
+    /** The light effects library ([EffectLooks]): listed under their own categories. */
+    LIBRARY("More light effects"),
 }
 
 /**
@@ -64,11 +67,13 @@ abstract class MomentLook(
     /** Has a centrepiece (and so its settings). */
     val hasCentre: Boolean = true,
     defaultCentre: Centre = Centre.AUTO,
+    /** Settings that replace the shared layout below (a library effect brings its own). */
+    custom: List<EffectParam>? = null,
 ) : Tunable {
     override val defaultText: String? = null
     override val section: String get() = group.label
 
-    override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
+    override val params: List<EffectParam> = custom ?: own.filter { it.group == ParamGroup.SHAPE } +
         (if (named) own.filter { it.group == ParamGroup.TEXT } + SECOND_LINE else emptyList()) +
         BRIGHTNESS + CONTRAST + (if (hasCentre) listOf(centreParam(defaultCentre), MOTION) else emptyList()) +
         own.filter { it.group == ParamGroup.LOOK } +
@@ -83,6 +88,12 @@ abstract class MomentLook(
 
     /** Draws the look at [t] (already sped up), full brightness; the scene applies Brightness and fades. */
     abstract fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame)
+
+    /** How fast the look's time runs (Speed). */
+    open fun speed(values: EffectValues): Double = values[SPEED.key].toDouble()
+
+    /** Finishes a drawn frame: by default [finish] (contrast, brightness, then [fade]). */
+    open fun finishFrame(canvas: MatrixCanvas, values: EffectValues, fade: Double) = finish(canvas, values, fade)
 
     companion object {
         val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.2f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
@@ -149,6 +160,9 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
     /** The time the look is drawing (set by the scene before each frame), for the centrepiece's motion. */
     internal var t = 0L
 
+    /** What a look that draws step by step keeps between frames of one scene (a library effect's player). */
+    internal var state: Any? = null
+
     /** 0..1: the call's double ring (two bursts, then a pause), or a notification's double tap, at [t]. */
     fun pulse(t: Long = this.t): Double = if (call) {
         val p = (t % 2000).toDouble()
@@ -197,7 +211,7 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
     override val frameIntervalMs = 33L
 
     private val frame = MomentFrame(look, values, moment)
-    private val speed = values[MomentLook.SPEED.key].toDouble()
+    private val speed = look.speed(values)
     private var endAt = NEVER
 
     private val playMs: Long = (look.passMs(frame) * values[MomentLook.PLAYS.key] / speed).toLong().coerceIn(MIN_MS, MAX_NOTIFY_MS)
@@ -227,7 +241,7 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
         } else {
             minOf(t / 300.0, if (endAt == NEVER) 1.0 else 1 - (t - endAt).toDouble() / FADE_OUT_MS)
         }.coerceIn(0.0, 1.0)
-        MomentLook.finish(canvas, values, fade)
+        look.finishFrame(canvas, values, fade)
     }
 
     companion object {
