@@ -1,6 +1,8 @@
 package com.glyphiq.core
 
 import com.glyphiq.core.device.DeviceProfiles
+import com.glyphiq.core.moments.BatteryLight
+import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.moments.EffectLook
 import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.Moment
@@ -62,6 +64,17 @@ class EffectLooksTest {
         assertTrue(EffectLooks.all.none { look -> look.params.any { it.group == ParamGroup.MUSIC } })
         assertTrue(EffectLooks.all.size == RingtoneEffects.all.count { it.section != "Album art" })
         assertTrue(EffectLooks.all.any { it.matches("night drive") })
+    }
+
+    @Test
+    fun `every battery light plays its own looks and the library at its level, ending dark`() {
+        for (light in BatteryLight.entries) for (look in light.own + EffectLooks.all.take(3)) {
+            val scene = BatteryLooks.scene(look, look.defaults(), 42)
+            val frames = ScenePlayer.record(scene, surface, scene.durationMs, 33)
+            assertTrue("${light.id} ${look.id} shows something", frames.any { it.litCount > 5 })
+            assertEquals("${light.id} ${look.id} ends dark", 0, scene.render(surface, scene.durationMs).litCount)
+            assertEquals(look, BatteryLooks.byId(light, look.id))
+        }
     }
 
     @Test

@@ -11,11 +11,14 @@ import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.input.ShakeDetector
+import com.glyphiq.core.moments.BatteryLight
+import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
+import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.ChargingScene
 import java.util.Calendar
 
@@ -31,8 +34,22 @@ class TriggerSettings(context: Context) {
     }
 
     var charging by prefs.boolean("charging")
-    /** Index into [ChargingScene.styles]; Continue (picks up from Nothing's own light) by default. */
-    var chargingStyle by prefs.int("charging_look", 0)
+    /** Index into [ChargingScene.styles] (Continue by default): the charging look before looks had ids. */
+    private val chargingStyle by prefs.int("charging_look", 0)
+
+    /** A battery light's look (key `<light>_look_id`): its own or a library effect. */
+    fun batteryLook(light: BatteryLight): Tunable = prefs.getString("${light.id}_look_id", null)?.let { BatteryLooks.byId(light, it) }
+        ?: if (light == BatteryLight.CHARGING) BatteryLooks.charging.getOrElse(chargingStyle) { BatteryLooks.charging[0] } else light.own[0]
+    fun setBatteryLook(light: BatteryLight, look: Tunable) = prefs.edit { putString("${light.id}_look_id", look.id) }
+
+    /** A battery light's settings for [look] (`<light>_fx_<look>`). */
+    fun batteryValues(light: BatteryLight, look: Tunable): EffectValues = EffectValues.decoded(look, prefs.getString(batteryFx(light, look), null))
+    fun setBatteryValues(light: BatteryLight, look: Tunable, values: EffectValues) = prefs.edit { putString(batteryFx(light, look), values.encoded()) }
+    private fun batteryFx(light: BatteryLight, look: Tunable) = "${light.id}_fx_${look.id}"
+
+    /** [light] as set, at [level] %. */
+    fun batteryScene(light: BatteryLight, level: Int): OneShotScene =
+        batteryLook(light).let { BatteryLooks.scene(it, batteryValues(light, it), level) }
 
     /** Whether the note about Nothing's own charging light has been shown (once, on the Battery lights page). */
     var chargingNoteSeen by prefs.boolean("charging_note_seen")

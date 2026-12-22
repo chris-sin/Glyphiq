@@ -45,7 +45,6 @@ import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.AllowRow
 import com.oxkrish.glyphiq.ui.components.ChipRow
-import com.oxkrish.glyphiq.ui.components.ChoiceRow
 import com.oxkrish.glyphiq.ui.components.DefaultSlider
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
@@ -67,8 +66,11 @@ import com.oxkrish.glyphiq.ui.components.startSafely
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.scene.OneShotScene
-import com.glyphiq.core.scenes.BatteryAlertScene
-import com.glyphiq.core.scenes.ChargingScene
+import com.glyphiq.core.moments.BatteryLight
+import com.glyphiq.core.moments.BatteryLooks
+import com.glyphiq.core.moments.EffectLooks
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.Tunable
 
 /** A trigger light looping on screen, with a short dark pause between plays. */
 @Composable
@@ -120,8 +122,6 @@ internal fun rememberSampleIcon(surface: MatrixSurface): IntArray? {
     return remember(surface) { Triggers.iconPixels(context, Icon.createWithResource(context, R.drawable.ic_stat_live), surface) }
 }
 
-private enum class BatteryLight(val title: String) { CHARGING("Plugging in"), LOW("Low battery"), CHARGED("Charged") }
-
 /**
  * Battery lights: a light when the phone is plugged in, and once when the battery runs low or is
  * charged. The preview shows the light last touched; Try it plays it on the back.
@@ -131,7 +131,6 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
     val context = LocalContext.current
     val s = remember { TriggerSettings(context) }
     var charging by remember { mutableStateOf(s.charging) }
-    var style by remember { mutableIntStateOf(s.chargingStyle) }
     var low by remember { mutableStateOf(s.low) }
     var lowLevel by remember { mutableIntStateOf(s.lowLevel) }
     var charged by remember { mutableStateOf(s.charged) }
@@ -141,11 +140,15 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
     val level = remember { BatteryInfo.now(context)?.first ?: 64 }
     fun changed() = Triggers.sync(context)
 
-    val make: () -> OneShotScene = when (showing) {
-        BatteryLight.CHARGING -> ({ ChargingScene(level, style) })
-        BatteryLight.LOW -> ({ BatteryAlertScene(lowLevel, low = true) })
-        BatteryLight.CHARGED -> ({ BatteryAlertScene(chargedLevel, low = false) })
+    // Each light's look and settings; the preview plays the one last touched at its level.
+    val looks = remember {
+        BatteryLight.entries.associateWith { light ->
+            LookState(s.batteryLook(light), { s.batteryValues(light, it) }, { look, v -> s.setBatteryValues(light, look, v) })
+        }
     }
+    val levelOf = { light: BatteryLight -> if (light == BatteryLight.LOW) lowLevel else if (light == BatteryLight.CHARGED) chargedLevel else level }
+    val shown = looks.getValue(showing)
+    val make: () -> OneShotScene = { BatteryLooks.scene(shown.look, shown.values, levelOf(showing)) }
     val on = when (showing) {
         BatteryLight.CHARGING -> charging
         BatteryLight.LOW -> low
@@ -154,7 +157,7 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
     TriggerPage(
         glyph, showing.title,
         if (on) "On · plays by itself, also with Glyphiq closed" else "Off · Try it plays it once",
-        listOf(showing, style, lowLevel, chargedLevel), make,
+        listOf(showing, shown.look, shown.values, lowLevel, chargedLevel), make,
     ) { pane ->
         SectionLabel("Plugging in", Modifier.settingsTarget(pane))
         GroupPanel {
@@ -167,24 +170,6 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
                 s.charging = it
                 showing = BatteryLight.CHARGING
                 changed()
-            }
-            TileDivider()
-            ChoiceRow(
-                "Look",
-                note = when (ChargingScene.styles[style]) {
-                    "Continue" -> "Picks up where Nothing's charging light ends: its liquid comes alive, bubbles rise, then it drains away."
-                    "Gather" -> "Picks up where Nothing's charging light ends: the liquid gathers into a ring lit to your level."
-                    "Rise" -> "Liquid fills to your level as the number counts up."
-                    "Bolt" -> "A lightning bolt draws itself, then a ring sweeps to your level."
-                    "Converge" -> "Sparks spiral into the middle and burst into a ring at your level."
-                    else -> "A comet laps the edge, then runs on to your level."
-                } + if (style >= ChargingScene.HANDOFF) " Plays after Nothing's light, so you see the level twice." else "",
-            ) {
-                ChipRow(ChargingScene.styles.mapIndexed { i, n -> i to n }, style) {
-                    style = it
-                    s.chargingStyle = it
-                    showing = BatteryLight.CHARGING
-                }
             }
         }
 
@@ -239,6 +224,12 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
             }
         }
 
+        LightTabs(BatteryLight.entries, showing, { it.title }, Modifier) { showing = it }
+        val tiles = remember(showing, lowLevel, chargedLevel) { BatteryTiles(levelOf(showing)) }
+        LookSettings(shown, showing.own, tiles, glyph.matrix, title = showing.title, more = EffectLooks.all) {
+            shown.pick(it) { look -> s.setBatteryLook(showing, look) }
+        }
+
         InfoNote(
             listOfNotNull(
                 NOTHING_FIRST,
@@ -265,6 +256,12 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
     ) { s.chargingNoteSeen = true }
 }
 
+/** The battery looks' previews at [level] %. */
+private class BatteryTiles(private val level: Int) : OneShotTiles<Tunable>() {
+    override fun key(item: Tunable, values: EffectValues) = "battery|${item.id}|$level|${values.encoded()}"
+    override fun scene(item: Tunable, values: EffectValues) = BatteryLooks.scene(item, values, level)
+}
+
 private const val NOTHING_FIRST = "Nothing OS always shows its own charging light first, for about 3 seconds; it " +
     "can't be turned off. Glyphiq's plays right after it."
 
@@ -273,6 +270,8 @@ private val BatteryLightsHelp = Help(
     "What they are" to "Short lights on the back when you plug in, when the battery runs low and when it's " +
         "charged. They work with Glyphiq closed.",
     "Plugging in" to "Shows your battery level for a few seconds, in the look you pick.",
+    "Light effects" to "Each light has its own looks that show your level. Below them, More light effects opens every " +
+        "effect from the Music visualizer, played for a few seconds to a built-in beat; text effects show the level.",
     "Nothing's light first" to "Nothing OS always plays its own charging light when you plug in (the battery " +
         "filling to your level, about 3 seconds). It can't be turned off, and Glyph lights from apps wait " +
         "until it's done, so Glyphiq's starts right after. Continue and Gather pick up from its last frame, " +

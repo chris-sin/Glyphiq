@@ -23,8 +23,7 @@ import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.OneShotScene
-import com.glyphiq.core.scenes.BatteryAlertScene
-import com.glyphiq.core.scenes.ChargingScene
+import com.glyphiq.core.moments.BatteryLight
 
 /*
  * Triggers: short lights on the Glyph Matrix when something happens (plugged in, battery low or
@@ -246,8 +245,7 @@ object TriggerMonitor {
                     val at = plugMoment()
                     if (!s.charging) return
                     val (level, _) = BatteryInfo.now(context) ?: return
-                    val style = s.chargingStyle
-                    TriggerPlayer.playAt(context, at + NOTHING_CHARGING_MS) { ChargingScene(level, style) }
+                    TriggerPlayer.playAt(context, at + NOTHING_CHARGING_MS) { s.batteryScene(BatteryLight.CHARGING, level) }
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> TriggerPlayer.cancelWaiting()
                 Intent.ACTION_BATTERY_CHANGED -> {
@@ -266,7 +264,7 @@ object TriggerMonitor {
             if (s.lowFired) s.lowFired = false
         } else if (s.low && level <= s.lowLevel && !s.lowFired) {
             s.lowFired = true
-            TriggerPlayer.play(context) { BatteryAlertScene(level, low = true) }
+            TriggerPlayer.play(context) { s.batteryScene(BatteryLight.LOW, level) }
         }
         if (!charging) {
             if (s.chargedFired) s.chargedFired = false
@@ -275,9 +273,9 @@ object TriggerMonitor {
             if (justPlugged()) {
                 // Plugged in already above the level: wait for Nothing's light, and go after our
                 // charging light (due 1 ms earlier), so a hand-off look still picks up from Nothing's.
-                TriggerPlayer.playAt(context, plugAt + NOTHING_CHARGING_MS + 1) { BatteryAlertScene(level, low = false) }
+                TriggerPlayer.playAt(context, plugAt + NOTHING_CHARGING_MS + 1) { s.batteryScene(BatteryLight.CHARGED, level) }
             } else {
-                TriggerPlayer.play(context) { BatteryAlertScene(level, low = false) }
+                TriggerPlayer.play(context) { s.batteryScene(BatteryLight.CHARGED, level) }
             }
         }
     }
