@@ -120,6 +120,57 @@ class MatrixCanvas(val surface: MatrixSurface) {
         text(text, ((size - PixelFont.width(text)) / 2.0).roundToInt(), y, brightness)
     }
 
+    /**
+     * Crisp lights: at [contrast] 1 every LED is lit at the frame's peak or dark; lower values blend
+     * back to the shading as drawn.
+     * - Soft edges go dark: an LED under [CRISP_EDGE] of its brightest neighbour. So a ring beside
+     *   a brighter centrepiece stays whole.
+     * - The rest form parts: neighbours within [CRISP_EDGE] of each other, so a trail belongs to
+     *   its head but a faint ring beside a bright centrepiece is a part of its own.
+     * - Faint trails go dark: an LED whose brightest neighbour is under [CRISP_TAIL] of its part's
+     *   brightest (the neighbour, so small dips don't cut holes).
+     * - A part under [CRISP_FULL] of the peak is fading in or out: all of it ramps together, so
+     *   nothing pops on or breaks into dots. A faint part only joins a bright one once it is bright
+     *   enough to be fully lit itself, so joining never pops either.
+     */
+    fun crisp(contrast: Double) {
+        val peak = pixels.max()
+        if (contrast <= 0 || peak == 0) return
+        val k = contrast.coerceAtMost(1.0)
+        fun neighbours(p: Int, each: (Int) -> Unit) {
+            val px = p % size
+            val py = p / size
+            for (y in maxOf(0, py - 1)..minOf(size - 1, py + 1)) for (x in maxOf(0, px - 1)..minOf(size - 1, px + 1)) each(y * size + x)
+        }
+        val near = IntArray(pixels.size)
+        for (p in pixels.indices) if (pixels[p] > 0) neighbours(p) { q -> near[p] = maxOf(near[p], pixels[q]) }
+        val kept = BooleanArray(pixels.size) { pixels[it] > 0 && pixels[it] >= near[it] * CRISP_EDGE }
+        val target = IntArray(pixels.size)
+        val part = IntArray(pixels.size)
+        val seen = BooleanArray(pixels.size)
+        for (start in pixels.indices) {
+            if (!kept[start] || seen[start]) continue
+            var n = 0
+            var top = 0
+            part[n++] = start
+            seen[start] = true
+            var i = 0
+            while (i < n) {
+                val p = part[i++]
+                top = maxOf(top, pixels[p])
+                neighbours(p) { q ->
+                    if (kept[q] && !seen[q] && minOf(pixels[p], pixels[q]) >= maxOf(pixels[p], pixels[q]) * CRISP_EDGE) {
+                        seen[q] = true
+                        part[n++] = q
+                    }
+                }
+            }
+            val level = (peak * minOf(1.0, top / (peak * CRISP_FULL))).roundToInt()
+            for (j in 0 until n) if (near[part[j]] >= top * CRISP_TAIL) target[part[j]] = level
+        }
+        for (p in pixels.indices) pixels[p] = (pixels[p] + (target[p] - pixels[p]) * k).roundToInt()
+    }
+
     /** Multiplies every LED by [k] (0..1): for fades. */
     fun scale(k: Double) {
         if (k >= 1.0) return
@@ -129,4 +180,12 @@ class MatrixCanvas(val surface: MatrixSurface) {
 
     fun toFrame(): GlyphFrame = GlyphFrame(surface, pixels)
 
+    companion object {
+        /** In [crisp], the share of its brightest neighbour an LED needs to stay lit, and to belong to its part. */
+        const val CRISP_EDGE = 0.5
+        /** In [crisp], the share of its part's brightest an LED's brightest neighbour needs to stay lit. */
+        const val CRISP_TAIL = 0.25
+        /** In [crisp], a shape from this share of the frame's peak is lit fully; dimmer ones are fading. */
+        const val CRISP_FULL = 0.3
+    }
 }

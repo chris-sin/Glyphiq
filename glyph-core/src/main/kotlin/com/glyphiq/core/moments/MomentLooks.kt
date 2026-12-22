@@ -130,8 +130,9 @@ object MomentLooks {
         for (y in 0 until c.size) for (x in 0 until c.size) {
             if (hypot(x - c.center, y - c.center) <= r) c.light(x, y, scratch.get(x, y))
         }
-        if (r in 1.0..12.5) c.ring(r, 150, 1.0) // the iris's edge
-        if (m.flag("halo") && r >= 12.5) c.ring(11.8, (70 + 80 * breathe(t, 900)).roundToInt(), 1.0)
+        if (r in 1.0..12.5) c.ring(r, EMBLEM, 1.0) // the iris's edge, as bright as the centrepiece: whole and steady when crisp
+        // The open iris's edge becomes the halo, on the outline (a ring there would break up).
+        if (m.flag("halo") && r >= 12.5) c.rim((110 + 60 * breathe(t, 900)).roundToInt())
     }
 
     val breathe = look(
@@ -145,8 +146,8 @@ object MomentLooks {
         m.emblem?.draw(c, c.center, c.center, 0.95 + 0.08 * b, (70 + (EMBLEM - 70) * b).roundToInt())
         val halo = m.num("halo")
         if (halo > 0) {
-            c.ring(9.2 + 1.6 * b, (110 * halo * b).roundToInt(), 1.4)
-            c.ring(11.2 + 0.6 * b, (50 * halo * b).roundToInt(), 1.0)
+            c.ring(8.8 + 1.2 * b, (180 * halo * b).roundToInt(), 1.4) // a gap to the rim, so they stay two shapes
+            c.rim((120 * halo * b).roundToInt())
         }
     }
 
@@ -238,7 +239,8 @@ object MomentLooks {
         for (k in 0 until rings) {
             val q = window(p, 150L + k * 420, 1350L + k * 420)
             if (q <= 0 || q >= 1) continue
-            c.ring(from + (12 - from) * easeOut(q), (255 * (1 - q).pow(1.4)).roundToInt(), m.num("width") * (1 - q / 2))
+            // Each ring comes up gently: a wide ring at full at once would be a flash.
+            c.ring(from + (12 - from) * easeOut(q), (255 * minOf(1.0, q / 0.25) * (1 - q).pow(1.4)).roundToInt(), m.num("width") * (1 - q / 2))
         }
     }
 
@@ -253,7 +255,8 @@ object MomentLooks {
         val period = (m.num("glow") * 1000).toLong()
         val v = sin(PI * (t % period) / period).pow(2)
         val depth = m.num("depth").toInt()
-        for (k in 0 until depth) c.ring(11.6 - 1.2 * k, (255 * v * 0.5.pow(k)).roundToInt(), 1.4 - 0.15 * k)
+        // The glow fills inward ring by ring as it rises, and empties outward.
+        for (k in 0 until depth) c.rim((255 * (v * depth - k).coerceIn(0.0, 1.0)).roundToInt(), k)
         if (m.emblem != null) m.emblem.draw(c, c.center, c.center, 0.8, (EMBLEM * (0.4 + 0.6 * v)).roundToInt())
         else if (m.flag("core")) c.disc(2.6, (170 * v).roundToInt())
     }
@@ -276,7 +279,7 @@ object MomentLooks {
         }
         m.emblem?.draw(c, c.center, c.center, 0.8, EMBLEM)
         val bloom = window(p, run - 100, run + 700)
-        if (m.flag("bloom") && bloom > 0) c.ring(11.0, (255 * sin(PI * bloom)).roundToInt(), 1.6)
+        if (m.flag("bloom") && bloom > 0) c.rim((255 * sin(PI * bloom)).roundToInt(), 1)
     }
 
     val radar = look(
@@ -330,7 +333,7 @@ object MomentLooks {
             val behind = ((head - i) % count + count) % count
             val v = if (behind <= trail) 1 - behind / (trail + 1.0) else 0.0
             val (x, y) = c.pointAt(10.6, i.toDouble() / count)
-            c.disc(1.0, (40 + 200 * v).roundToInt(), x, y)
+            c.disc(1.0, if (v > 0) (40 + 200 * v).roundToInt() else m.shade(40), x, y) // unlit dots only when shaded
         }
         m.emblem?.draw(c, c.center, c.center, 0.8, EMBLEM)
     }

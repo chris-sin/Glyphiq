@@ -11,6 +11,7 @@ import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.NameLayouts
 import kotlin.math.PI
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import com.glyphiq.core.scene.NEVER
 
@@ -66,7 +67,7 @@ abstract class MomentLook(
 
     override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
         (if (named) own.filter { it.group == ParamGroup.TEXT } + SECOND_LINE else emptyList()) +
-        BRIGHTNESS + (if (hasCentre) listOf(centreParam(defaultCentre), MOTION) else emptyList()) +
+        BRIGHTNESS + CONTRAST + (if (hasCentre) listOf(centreParam(defaultCentre), MOTION) else emptyList()) +
         own.filter { it.group == ParamGroup.LOOK } +
         SPEED + PLAYS + own.filter { it.group == ParamGroup.TIMING }
 
@@ -81,7 +82,16 @@ abstract class MomentLook(
     abstract fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame)
 
     companion object {
-        val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.2f, 1f, 0.9f, group = ParamGroup.LOOK, unit = "%")
+        val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.2f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
+
+        /** 100% (the default): every lit LED equally bright, the rest dark ([MatrixCanvas.crisp]); lower brings back shading. */
+        val CONTRAST = EffectParam("contrast", "Contrast", 0f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
+
+        /** Finishes a look's frame drawn on [canvas]: its contrast, then [brightness] (a fade included). */
+        fun finish(canvas: MatrixCanvas, values: EffectValues, brightness: Double) {
+            canvas.crisp(values[CONTRAST.key].toDouble())
+            canvas.scale(values[BRIGHTNESS.key] * brightness)
+        }
         val MOTION = EffectParam.choice("motion", "Centrepiece moves", listOf("Auto", "Still", "Rock", "Pulse", "Bounce"), group = ParamGroup.LOOK)
         val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
         val PLAYS = EffectParam("plays", "Plays", 1f, 5f, 1f, 1f, group = ParamGroup.TIMING, unit = "×")
@@ -106,6 +116,9 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
     /** A setting's value, or [default] if this look doesn't have it. */
     fun num(key: String, default: Float = 0f): Float = if (look.params.any { it.key == key }) values[key] else default
     fun flag(key: String, default: Boolean = false): Boolean = num(key, if (default) 1f else 0f) >= 0.5f
+
+    /** [brightness] for a part only shading shows (a track, unlit dots): none at full contrast. */
+    fun shade(brightness: Int): Int = (brightness * (1 - num(MomentLook.CONTRAST.key))).roundToInt()
 
     val names = NameLayouts(
         moment.first,
@@ -182,7 +195,6 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
 
     private val frame = MomentFrame(look, values, moment)
     private val speed = values[MomentLook.SPEED.key].toDouble()
-    private val brightness = values[MomentLook.BRIGHTNESS.key].toDouble()
     private var endAt = NEVER
 
     private val playMs: Long = (look.passMs(frame) * values[MomentLook.PLAYS.key] / speed).toLong().coerceIn(MIN_MS, MAX_NOTIFY_MS)
@@ -212,7 +224,7 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
         } else {
             minOf(t / 300.0, if (endAt == NEVER) 1.0 else 1 - (t - endAt).toDouble() / FADE_OUT_MS)
         }.coerceIn(0.0, 1.0)
-        canvas.scale(brightness * fade)
+        MomentLook.finish(canvas, values, fade)
     }
 
     companion object {

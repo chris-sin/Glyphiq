@@ -70,7 +70,7 @@ class NameLayouts(
     fun card(canvas: MatrixCanvas, t: Long, emblem: Emblem?, pulse: Double, edge: Boolean, brightness: Int, emblemBrightness: Int) {
         emblem?.draw(canvas, canvas.center, 6.2, 0.62, emblemBrightness)
         stacked(canvas, t, emblem != null, brightness)
-        if (edge) canvas.ring(11.8, (40 + 70 * pulse).roundToInt(), 1.0)
+        if (edge) canvas.rim((110 + 70 * pulse).roundToInt()) // solid when crisp; the pulse shows in shading
     }
 
     /** Everything gliding across under the emblem, in large ([scale] 2) or small letters. */
@@ -95,7 +95,7 @@ class NameLayouts(
         canvas.text(shown, ((canvas.size - w) / 2.0).roundToInt(), ((canvas.size - PixelFont.HEIGHT * scale) / 2.0).roundToInt(), brightness, scale = scale)
         if (!halo) return
         val breathe = 0.5 + 0.5 * sin(2 * PI * t / 3000.0)
-        canvas.ring(11.3, (50 + 30 * breathe + 110 * pulse).roundToInt(), 1.6)
+        canvas.rim((90 + 30 * breathe + 110 * pulse).roundToInt()) // solid when crisp; breath and pulse show in shading
     }
 
     /** Top to bottom, as read: emblem, first, second, then round again, flowing down, [gap] rows apart. */
