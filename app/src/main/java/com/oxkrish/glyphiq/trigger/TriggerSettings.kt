@@ -138,8 +138,12 @@ class TriggerSettings(context: Context) {
             ?: MomentLooks.legacyCall.getOrNull(prefs.getInt("call_look", -1)) ?: MomentLooks.default(MomentKind.CALL)
         set(v) = prefs.edit { putString("call_look_id", v.id) }
 
-    /** Whether the Call lights page has explained Nothing's own call lights (once). */
-    var callNoteSeen by prefs.boolean("call_note_seen")
+    /**
+     * Whether the Call lights page has explained Nothing's own call lights (once): the ringtone's
+     * lights, and other calling apps' ringtones. A new key, so users who saw the first note (the
+     * ringtone only, `call_note_seen`) see it once more.
+     */
+    var callNoteSeen by prefs.boolean("call_apps_note_seen")
 
     /** Names read right to left (for right-to-left languages); left to right by default. */
     var callRtl by prefs.boolean("call_rtl")

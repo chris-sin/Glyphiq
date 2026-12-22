@@ -1,8 +1,14 @@
 package com.oxkrish.glyphiq.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,11 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
+import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.ReadingDirectionRow
 import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
@@ -25,14 +33,17 @@ import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
 import com.oxkrish.glyphiq.ui.components.settingsTarget
+import com.oxkrish.glyphiq.ui.components.startSafely
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 
 /**
  * Call lights (Home → System): who is calling, on the back of the phone while it rings. The name
  * comes from the ringing call's notification (any calling app), so it needs notification access.
- * The ringtone's own Glyph lights are system lights and cover ours; the page keeps the step that
- * turns them off (the ringtone picker's "Keep Glyph lights off") at the top.
+ * Nothing's lights are system lights and cover ours, so the page keeps two steps at the top: the
+ * phone's ringtone ("Keep Glyph lights off"), and other calling apps' own ringtones, which Nothing
+ * covers with its default light unless they are Nothing ringtones (checked with WhatsApp on the
+ * Phone (3), 2026-12-22).
  */
 @Composable
 fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Call lights", onBack, CallLightsHelp) {
@@ -79,13 +90,8 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 s.calls = it
             }
         }
-        // Always shown: without this step Nothing's ringtone lights cover the caller's name.
-        NothingFirstPanel(
-            "Turn off your ringtone's Glyph lights",
-            "Nothing plays your ringtone's own lights when a call comes in, and they cover Glyphiq's. In " +
-                "Settings, open Sound, choose your ringtone, and turn on Keep Glyph lights off.",
-            "Open sound settings",
-        ) { android.content.Intent(android.provider.Settings.ACTION_SOUND_SETTINGS) }
+        // Always shown: no readable setting says whether either step is done.
+        RingtoneStepsPanel()
 
         MomentLookSettings(looks, moment, surface, Modifier.settingsTarget(pane)) { looks.pick(it) { l -> s.callLook = l } }
 
@@ -131,13 +137,67 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     NothingOnceNote(
         "Call lights",
         "Glyphiq shows who's calling on the back while the phone rings, from the phone app and calling " +
-            "apps like WhatsApp. It reads the name from the call's notification, so it needs notification " +
-            "access.\n\nOne step is needed: your ringtone plays its own Glyph lights, and they cover " +
-            "Glyphiq's. In Settings, open Sound, choose your ringtone and turn on Keep Glyph lights off. " +
-            "The page keeps this step at the top.",
+            "apps like WhatsApp.\n\nNothing's own lights come first, so two settings decide whether you " +
+            "see it:\n\n• Phone calls: turn on Keep Glyph lights off for your ringtone.\n• WhatsApp and " +
+            "other calling apps: in the app, pick one of Nothing's ringtones for calls. With any other " +
+            "sound, Nothing plays its own default light over Glyphiq's.\n\nBoth steps stay at the top of " +
+            "this page.",
         seen = s.callNoteSeen,
     ) { s.callNoteSeen = true }
 }
+
+/**
+ * The two settings outside Glyphiq that decide whether a call light shows. Calling apps that rang
+ * since Glyphiq started (`Recent.callApps`, memory only) are named, with a button to open the
+ * first; otherwise WhatsApp's, when it's installed.
+ */
+@Composable
+private fun RingtoneStepsPanel() {
+    val context = LocalContext.current
+    val apps = rememberOnResume {
+        val pm = context.packageManager
+        (GlyphNotificationListener.Recent.callApps().ifEmpty { listOf(WHATSAPP) })
+            .mapNotNull { pkg ->
+                val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
+                val launch = pm.getLaunchIntentForPackage(pkg)
+                if (label == null || launch == null) null else Triple(pkg, label, launch)
+            }
+    }
+    val rang = GlyphNotificationListener.Recent.callApps().isNotEmpty() && apps.isNotEmpty()
+    GroupPanel {
+        RingtoneStep(
+            "Phone calls",
+            "Nothing plays your ringtone's own Glyph lights, and they cover Glyphiq's. In Settings › Sound, " +
+                "choose your ringtone and turn on Keep Glyph lights off.",
+            "Open sound settings",
+        ) { context.startSafely(Intent(Settings.ACTION_SOUND_SETTINGS)) }
+        TileDivider()
+        val names = apps.joinToString(", ") { it.second }
+        RingtoneStep(
+            "WhatsApp and other calling apps",
+            (if (rang) "$names rang recently. " else "") +
+                "These apps play their own ringtone. Unless it's one of Nothing's, Nothing lights its default " +
+                "Glyph light over Glyphiq's. In the app, choose a Nothing ringtone for calls (WhatsApp: " +
+                "Settings › Notifications › Calls › Ringtone).",
+            apps.firstOrNull()?.let { "Open ${it.second}" },
+        ) { apps.firstOrNull()?.let { context.startSafely(it.third) } }
+    }
+}
+
+@Composable
+private fun RingtoneStep(title: String, text: String, button: String?, onClick: () -> Unit) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        NoteText(text)
+        if (button != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = onClick) { Text(button) }
+            }
+        }
+    }
+}
+
+private const val WHATSAPP = "com.whatsapp"
 
 private val CallLightsHelp = Help(
     "Call lights",
@@ -149,8 +209,12 @@ private val CallLightsHelp = Help(
         "centrepiece (receiver, the calling app's icon, a heart...) and how it moves, and the speed. The Name " +
         "group sets what the name shows and which way it reads.",
     "Your ringtone's lights" to "Nothing plays the ringtone's own Glyph lights on a call, and they're system " +
-        "lights, so they cover Glyphiq's. In Settings → Sound, choose your ringtone and turn on Keep Glyph " +
+        "lights, so they cover Glyphiq's. In Settings › Sound, choose your ringtone and turn on Keep Glyph " +
         "lights off; then Glyphiq's call light shows. Glyph Toys you have open cover it too.",
+    "WhatsApp and other apps" to "Calling apps play their own ringtone. If it isn't one of Nothing's, Nothing " +
+        "lights its default Glyph light for as long as it rings, over Glyphiq's. In the app's settings, pick a " +
+        "Nothing ringtone for calls (WhatsApp: Settings › Notifications › Calls › Ringtone). Nothing doesn't " +
+        "play a ringtone's own pattern for other apps' calls, so with Call lights off the back stays dark.",
     "Privacy" to "The name only goes to the matrix: it isn't stored, logged or sent anywhere. Looks under " +
         "Centrepiece and Rings and edges show no name at all, and First name only keeps surnames off the back.",
 )

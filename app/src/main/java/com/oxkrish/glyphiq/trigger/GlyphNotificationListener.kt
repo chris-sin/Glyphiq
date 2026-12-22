@@ -2,6 +2,7 @@ package com.oxkrish.glyphiq.trigger
 
 import android.app.Notification
 import android.app.Person
+import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
@@ -10,6 +11,7 @@ import android.os.Parcelable
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import android.telecom.TelecomManager
 import android.util.Log
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
@@ -49,7 +51,7 @@ class GlyphNotificationListener : NotificationListenerService() {
         val s = TriggerSettings(this)
         if (sbn.packageName == packageName) return
         val n = sbn.notification
-        if (n.category == Notification.CATEGORY_CALL) {
+        if (isCall(n)) {
             call(sbn, rankingMap, s)
             return
         }
@@ -103,7 +105,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.notification.category == Notification.CATEGORY_CALL) TriggerPlayer.endCall(sbn.key)
+        if (isCall(sbn.notification)) TriggerPlayer.endCall(sbn.key)
         reminders.remove(sbn.key)
     }
 
@@ -178,6 +180,11 @@ class GlyphNotificationListener : NotificationListenerService() {
         return !rankingMap.getRanking(sbn.key, ranking) || ranking.matchesInterruptionFilter()
     }
 
+    /** A calling app's notification: the call category, or Android's call style (some apps set only that). */
+    private fun isCall(n: Notification) = n.category == Notification.CATEGORY_CALL ||
+        n.extras?.containsKey(Notification.EXTRA_CALL_TYPE) == true ||
+        n.extras?.getString(Notification.EXTRA_TEMPLATE) == Notification.CallStyle::class.java.name
+
     private fun isMessaging(n: Notification) =
         n.category == Notification.CATEGORY_MESSAGE || n.extras?.containsKey(Notification.EXTRA_MESSAGES) == true
 
@@ -223,13 +230,21 @@ class GlyphNotificationListener : NotificationListenerService() {
         val n = sbn.notification
         val e = n.extras
         val type = e?.getInt(Notification.EXTRA_CALL_TYPE, 0) ?: 0
-        // Call style says it outright; older ones ring with a full-screen intent.
-        val ringing = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null
+        // Call style says it outright; older ones ring with a full-screen intent, or a sound that repeats.
+        val insistent = n.flags and Notification.FLAG_INSISTENT != 0
+        val ringing = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null || insistent
+        // Its shape only (never who), so a calling app that doesn't light up can be told apart.
+        Log.d(TAG, "Call notification: category ${n.category}, type $type, full screen ${n.fullScreenIntent != null}, " +
+            "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!ringing) "not ringing" else if (!s.calls) "call lights off" else "ringing")
+        if (ringing) Recent.noteCallApp(this, sbn.packageName)
         if (!ringing || !s.calls) {
             TriggerPlayer.endCall(sbn.key)
             return
         }
-        if (!passesDnd(sbn, rankingMap)) return
+        if (!passesDnd(sbn, rankingMap)) {
+            Log.d(TAG, "Call light skipped: do not disturb")
+            return
+        }
         val person = e?.getParcelable(Notification.EXTRA_CALL_PERSON, Person::class.java)?.name
         val full = (person ?: e?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
         val (first, second) = s.callLines(full)
@@ -270,6 +285,26 @@ class GlyphNotificationListener : NotificationListenerService() {
     object Recent {
         private val apps = LinkedHashSet<String>()
         private val names = LinkedHashSet<String>()
+        private val callApps = LinkedHashSet<String>()
+
+        /**
+         * A calling app other than the phone's own rang: it plays its own ringtone, which Nothing
+         * covers with its default light unless it is one of Nothing's (see Call lights).
+         */
+        @Synchronized
+        fun noteCallApp(context: Context, pkg: String) {
+            val phone = runCatching { context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage }.getOrNull()
+            if (pkg == phone || pkg in SYSTEM_CALLERS) return
+            callApps.remove(pkg)
+            callApps.add(pkg)
+            if (callApps.size > 5) callApps.remove(callApps.first())
+        }
+
+        /** Calling apps (not the phone app) that rang since Glyphiq started, most recent first; memory only. */
+        @Synchronized
+        fun callApps(): List<String> = callApps.toList().asReversed()
+
+        private val SYSTEM_CALLERS = setOf("com.android.server.telecom", "com.android.phone", "android")
 
         @Synchronized
         fun noteApp(pkg: String) {
