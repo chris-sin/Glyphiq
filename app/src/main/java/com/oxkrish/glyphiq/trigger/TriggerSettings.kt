@@ -7,10 +7,15 @@ import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.prefs.int
 import com.oxkrish.glyphiq.prefs.pref
 import com.oxkrish.glyphiq.prefs.stringSet
+import com.glyphiq.core.events.PhoneEvent
+import com.glyphiq.core.events.VolumeLook
+import com.glyphiq.core.events.VolumeLooks
+import com.glyphiq.core.input.ShakeDetector
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scenes.ChargingScene
 import java.util.Calendar
 
@@ -170,9 +175,28 @@ class TriggerSettings(context: Context) {
     /** The look for a notification: the person's own, else the app's, else the default. */
     fun lookFor(pkg: String, person: String?): MomentLook = person?.let(::personLook) ?: appLook(pkg) ?: notifyLook
 
+    /** Event lights: each event's switch (keys `event_<id>`, off until switched on), look and settings. */
+    fun lights(e: PhoneEvent): Boolean = prefs.getBoolean(eventKey(e), false)
+    fun setLights(e: PhoneEvent, on: Boolean) = prefs.edit { putBoolean(eventKey(e), on) }
+    fun eventLook(e: PhoneEvent): MomentLook = byId(eventLookId(e)) ?: e.defaultLook ?: MomentLooks.iris
+    fun volumeLook(): VolumeLook = VolumeLooks.byId(eventLookId(PhoneEvent.VOLUME)) ?: VolumeLooks.ring
+    fun setEventLook(e: PhoneEvent, look: Tunable) = prefs.edit { putString(eventKey(e) + "_look", look.id) }
+    private fun eventLookId(e: PhoneEvent) = prefs.getString(eventKey(e) + "_look", null)
+    /** An event's settings for [look], kept per event and look (`event_<event>_fx_<look>`). */
+    fun eventValues(e: PhoneEvent, look: Tunable): EffectValues = EffectValues.decoded(look, prefs.getString(eventFx(e, look), null))
+    fun setEventValues(e: PhoneEvent, look: Tunable, values: EffectValues) = prefs.edit { putString(eventFx(e, look), values.encoded()) }
+    private fun eventFx(e: PhoneEvent, look: Tunable) = eventKey(e) + "_fx_" + look.id
+    private fun eventKey(e: PhoneEvent) = "event_${e.id}"
+
+    /** The Volume page's one-time note on when its light starts has been read. */
+    var volumeNoteSeen by prefs.boolean("volume_note_seen")
+
+    /** How firm a shake must be: index into [ShakeDetector.LEVELS]. */
+    var shakeLevel by prefs.int("shake_level", 1)
+
     /**
-     * A look's settings for calls or notifications (each kind keeps its own, per look: keys
-     * `call_fx_<id>`, `notify_fx_<id>`). Orbit on calls picks up the old page-wide gliding switch.
+     * A look's settings, kept per look and kind: calls (`call_fx_<id>`), notifications
+     * (`notify_fx_<id>`). Orbit on calls picks up the old page-wide gliding switch.
      */
     fun momentValues(kind: MomentKind, look: MomentLook): EffectValues {
         val stored = prefs.getString(fxKey(kind, look), null)
@@ -181,7 +205,8 @@ class TriggerSettings(context: Context) {
         return if (stored == null && oldGlide) v.with("glide", 1f) else v
     }
 
-    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) = prefs.edit { putString(fxKey(kind, look), values.encoded()) }
+    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) =
+        prefs.edit { putString(fxKey(kind, look), values.encoded()) }
 
     private fun fxKey(kind: MomentKind, look: MomentLook) = (if (kind == MomentKind.CALL) "call_fx_" else "notify_fx_") + look.id
 
@@ -218,6 +243,10 @@ class TriggerSettings(context: Context) {
     }
 
     val anyBattery: Boolean get() = charging || low || charged
+    val anyEvent: Boolean get() = PhoneEvent.entries.any(::lights)
+
+    /** Whether something must listen for broadcasts (see [Triggers.sync]). */
+    val needsHost: Boolean get() = anyBattery || anyEvent
 
     /** True when the schedule keeps lights dark now (people marked "always" aside). */
     fun inQuietHours(nowMs: Long = System.currentTimeMillis()): Boolean = when (scheduleMode) {
@@ -261,6 +290,7 @@ class TriggerSettings(context: Context) {
         const val SCHEDULE_ONLY = 2
         const val ALL_DAYS = 0x7F
         const val REMIND_FOR_MS = 30 * 60_000L
+
 
         private const val LOOK_INDEX = "person_look_"
         private const val LOOK_ID = "person_look_id_"

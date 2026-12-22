@@ -12,19 +12,19 @@ import com.oxkrish.glyphiq.glyph.enterForeground
 import com.oxkrish.glyphiq.glyph.foregroundNotification
 
 /**
- * Keeps the battery triggers listening when there's no notification access to do it (Android
+ * Keeps the battery and event lights listening when there's no notification access to do it (Android
  * keeps a notification listener running by itself; anything else needs a foreground service).
- * It only registers two battery broadcasts: no polling, no wake lock.
+ * It only registers broadcasts: no polling, no wake lock.
  */
 class TriggerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = foregroundNotification(CHANNEL, MainActivity.DESTINATION_BATTERY_LIGHTS)
-            .setContentTitle("Battery lights on")
+            .setContentTitle("Glyph lights listening")
             .setContentText("Giving notification access to Glyphiq removes this notification")
             .build()
         // Foreground first, even when stopping: see enterForeground.
-        if (!enterForeground(NOTIFICATION_ID, notification, TAG) || !TriggerSettings(this).anyBattery || GlyphNotificationListener.connected) {
+        if (!enterForeground(NOTIFICATION_ID, notification, TAG) || !TriggerSettings(this).needsHost || GlyphNotificationListener.connected) {
             stopSelf()
             return START_NOT_STICKY
         }

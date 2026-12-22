@@ -339,13 +339,14 @@ fun FeatureCard(
     icon: @Composable () -> Unit,
 ) {
     GroupPanel(modifier, onClick = onClick) {
-        Column(Modifier.fillMaxSize().heightIn(min = 136.dp).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp)) {
+        // Compact (the Glyph app's are 136 dp) so Home's Tools stay in reach with every lights tile above them.
+        Column(Modifier.fillMaxSize().heightIn(min = 108.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.weight(1f))
                 if (checked != null) Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled)
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
             TitleBlock(title, summary, subtitleStyle = MaterialTheme.typography.bodySmall, gap = 2.dp)
         }
     }

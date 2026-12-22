@@ -14,6 +14,8 @@ import com.oxkrish.glyphiq.ringtone.ComposerNotices
 import androidx.compose.runtime.Composable
 import com.oxkrish.glyphiq.ui.BatteryLightsScreen
 import com.oxkrish.glyphiq.ui.CallLightsScreen
+import com.oxkrish.glyphiq.ui.events.EventGroup
+import com.oxkrish.glyphiq.ui.events.EventGroupScreen
 import com.oxkrish.glyphiq.ui.NotificationLightsScreen
 import com.oxkrish.glyphiq.ui.HomeTab
 import androidx.activity.BackEventCompat
@@ -235,6 +237,8 @@ class MainActivity : ComponentActivity() {
                         Destination.DEVELOPER -> DeveloperScreen(glyph, onBack = home)
                         Destination.SETTINGS -> SettingsScreen(settings, onBack = home)
                         Destination.BATTERY_LIGHTS -> BatteryLightsScreen(glyph, onBack = home)
+                        Destination.SCREEN_LIGHTS -> EventGroupScreen(glyph, EventGroup.SCREEN, onBack = home)
+                        Destination.HAND_LIGHTS -> EventGroupScreen(glyph, EventGroup.HANDS, onBack = home)
                         Destination.NOTIFICATION_LIGHTS -> NotificationLightsScreen(glyph, onBack = home)
                         Destination.CALL_LIGHTS -> CallLightsScreen(glyph, onBack = home)
                     }

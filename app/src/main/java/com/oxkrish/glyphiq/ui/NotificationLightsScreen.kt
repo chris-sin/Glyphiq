@@ -155,7 +155,7 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
         }
         InfoNote(
             listOf(
-                "Who it's from comes first: a person's own look wins over the app's, and people you let " +
+                "Who it's from comes first: a person's own effect wins over the app's, and people you let " +
                     "through light up in quiet hours too. Do Not Disturb is always respected.",
                 "A burst of messages from one chat lights once. Lights play for a few seconds; a Glyph Toy " +
                     "you have open, and Nothing's own lights, go first.",
@@ -223,7 +223,7 @@ private fun ShowsPanel(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            NoteText("Only the looks under Names show text; other apps' titles (headlines, subjects) are never shown as who.")
+            NoteText("Only the effects under Names show text; other apps' titles (headlines, subjects) are never shown as who.")
         }
         TileDivider()
         ReadingDirectionRow(rtl, onRtl)
@@ -231,7 +231,7 @@ private fun ShowsPanel(
 }
 
 /** Nothing's Glyph app, which holds its Essential Notifications rules. */
-private const val NOTHING_GLYPH_APP = "com.nothing.glyph"
+internal const val NOTHING_GLYPH_APP = "com.nothing.glyph"
 
 private val NotificationLightsHelp = Help(
     "Notification lights",
@@ -244,11 +244,11 @@ private val NotificationLightsHelp = Help(
         "Group chats: type the chat's name, or pick it under Recent chats.",
     "Who wins" to "A person's own light wins over the app's, and the app's over the default. People you let " +
         "through light up in quiet hours too.",
-    "Looks" to "The same looks as Call lights: Names (who it's from, typed, orbiting, in a marquee...), " +
+    "Light effects" to "The same effects as Call lights: Names (who it's from, typed, orbiting, in a marquee...), " +
         "Centrepiece (the app's icon or a heart, bell, bubble... breathing, beating or circled by moons) and Rings " +
         "and edges. ‹ › flips through them; See all shows every one moving.",
-    "Make it yours" to "Each look keeps its own settings: shape, text, brightness, the centrepiece and how it " +
-        "moves, speed and how many times it plays. An app's or person's own look uses that look's settings. What " +
+    "Make it yours" to "Each effect keeps its own settings: shape, text, brightness, the centrepiece and how it " +
+        "moves, speed and how many times it plays. An app's or person's own effect uses that effect's settings. What " +
         "it shows picks the text: who it's from, the app, your own words, or the start of the message.",
     "Schedule" to "Quiet hours keep it dark at set times; Only during lights up only then. Pick the days; a " +
         "night belongs to the day it starts. Do Not Disturb is always respected.",

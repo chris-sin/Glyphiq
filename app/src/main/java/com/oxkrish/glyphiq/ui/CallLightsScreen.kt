@@ -34,6 +34,10 @@ import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 import com.oxkrish.glyphiq.ui.components.startSafely
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.glyphiq.core.events.PhoneEvent
+import com.oxkrish.glyphiq.ui.events.eventLooks
+import com.oxkrish.glyphiq.ui.events.setLights
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 
@@ -62,16 +66,21 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
         val (first, second) = s.callLines(sample)
         Moment(MomentKind.CALL, first, second, icon, rtl)
     }
-    val make = { momentPreview(looks.look, looks.values, moment) }
+    // "In a call" (an event light) shares the page: the segments pick which one the preview and picker show.
+    val during = remember { eventLooks(s, PhoneEvent.IN_CALL) }
+    var duringOn by remember { mutableStateOf(s.lights(PhoneEvent.IN_CALL)) }
+    var showDuring by rememberSaveable { mutableStateOf(false) }
+    val make = if (showDuring) during::preview else ({ momentPreview(looks.look, looks.values, moment) })
 
     TriggerPage(
-        glyph, "Call lights",
+        glyph, if (showDuring) PhoneEvent.IN_CALL.title else "Call lights",
         when {
+            showDuring -> if (duringOn) "On · while you're on a call" else "Off · Try it plays it once"
             !access -> "Needs notification access"
             on -> "On · plays while a call rings"
             else -> "Off"
         },
-        listOf(looks.look, looks.values, moment), make,
+        listOf(showDuring, looks.look, looks.values, moment, during.look, during.values), make,
     ) { pane ->
         if (!access) {
             NotificationAccessPanel(
@@ -88,38 +97,51 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
             ) {
                 on = it
                 s.calls = it
+                showDuring = false
+            }
+            TileDivider()
+            SwitchRow(PhoneEvent.IN_CALL.title, "While you're on a call, also with apps like WhatsApp", duringOn) {
+                duringOn = it
+                showDuring = true
+                setLights(context, s, PhoneEvent.IN_CALL, it)
             }
         }
         // Always shown: no readable setting says whether either step is done.
         RingtoneStepsPanel()
 
-        MomentLookSettings(looks, moment, surface, Modifier.settingsTarget(pane)) { looks.pick(it) { l -> s.callLook = l } }
-
-        SectionLabel("Name")
-        GroupPanel {
-            SwitchRow(
-                title = "First name only",
-                summary = "Keep surnames off the back of your phone",
-                checked = firstName,
-            ) {
-                firstName = it
-                s.callFirstName = it
-            }
-            TileDivider()
-            ReadingDirectionRow(rtl) {
-                rtl = it
-                s.callRtl = it
-            }
-            TileDivider()
-            Column(Modifier.padding(16.dp)) {
-                OutlinedTextField(
-                    value = sample,
-                    onValueChange = { sample = it.take(40) },
-                    label = { Text("Name in the preview") },
-                    supportingText = { Text("Only for trying looks; calls show the caller's name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        LightTabs(listOf(false, true), showDuring, { if (it) PhoneEvent.IN_CALL.title else RINGING }, Modifier.settingsTarget(pane)) {
+            showDuring = it
+        }
+        if (showDuring) {
+            during.Settings(surface, PhoneEvent.IN_CALL.title)
+        } else {
+            MomentLookSettings(looks, moment, surface, title = RINGING) { looks.pick(it) { l -> s.callLook = l } }
+            SectionLabel("Name")
+            GroupPanel {
+                SwitchRow(
+                    title = "First name only",
+                    summary = "Keep surnames off the back of your phone",
+                    checked = firstName,
+                ) {
+                    firstName = it
+                    s.callFirstName = it
+                }
+                TileDivider()
+                ReadingDirectionRow(rtl) {
+                    rtl = it
+                    s.callRtl = it
+                }
+                TileDivider()
+                Column(Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = sample,
+                        onValueChange = { sample = it.take(40) },
+                        label = { Text("Name in the preview") },
+                        supportingText = { Text("Only for trying effects; calls show the caller's name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -203,9 +225,9 @@ private val CallLightsHelp = Help(
     "Call lights",
     "What it is" to "While your phone rings, the back shows who's calling, with a centrepiece like a rocking " +
         "receiver. It works for the phone app and calling apps like WhatsApp, Telegram or Signal, with Glyphiq closed.",
-    "Getting started" to "Allow notification access, switch Call lights on and pick a look: ‹ › flips through " +
+    "Getting started" to "Allow notification access, switch Call lights on and pick a light effect: ‹ › flips through " +
         "them, See all shows every one moving. Try it plays a short call on the back with the name in the preview.",
-    "Make it yours" to "Each look has its own settings, kept per look: its shape, the text, brightness, the " +
+    "Make it yours" to "Each effect keeps its own settings: its shape, the text, brightness, the " +
         "centrepiece (receiver, the calling app's icon, a heart...) and how it moves, and the speed. The Name " +
         "group sets what the name shows and which way it reads.",
     "Your ringtone's lights" to "Nothing plays the ringtone's own Glyph lights on a call, and they're system " +
@@ -215,6 +237,8 @@ private val CallLightsHelp = Help(
         "lights its default Glyph light for as long as it rings, over Glyphiq's. In the app's settings, pick a " +
         "Nothing ringtone for calls (WhatsApp: Settings › Notifications › Calls › Ringtone). Nothing doesn't " +
         "play a ringtone's own pattern for other apps' calls, so with Call lights off the back stays dark.",
-    "Privacy" to "The name only goes to the matrix: it isn't stored, logged or sent anywhere. Looks under " +
+    "Privacy" to "The name only goes to the matrix: it isn't stored, logged or sent anywhere. Effects under " +
         "Centrepiece and Rings and edges show no name at all, and First name only keeps surnames off the back.",
 )
+
+private const val RINGING = "Ringing"

@@ -360,11 +360,17 @@ object MomentLooks {
         }
     }
 
+    // ------------------------------------------------------------------ playful (their own file)
+
+    val hourglass get() = PlayfulLooks.hourglass
+    val vinyl get() = PlayfulLooks.vinyl
+
     /** Every look, in picker order. */
     val all: List<MomentLook> = listOf(
         orbit, card, scroll, initials, waterfall, typewriter, marquee, spotlight, rain,
         iris, breathe, heartbeat, orbiters, sparkle,
         ripple, glow, comet, radar, dots, wave,
+        hourglass, vinyl,
     ).sortedBy { it.group.ordinal }
 
     fun byId(id: String): MomentLook? = all.firstOrNull { it.id == id }
@@ -389,7 +395,7 @@ object MomentLooks {
     private fun beat(m: MomentFrame) = (60_000 / m.num("bpm", 72f)).toLong()
     private fun lapMs(m: MomentFrame) = (m.num("laps", 1.5f) / 1.5 * 1700).toLong()
 
-    private fun look(
+    internal fun look(
         id: String, title: String, description: String, section: MomentSection,
         vararg own: EffectParam,
         named: Boolean = false, centre: Boolean = true, defaultCentre: Centre = Centre.AUTO,

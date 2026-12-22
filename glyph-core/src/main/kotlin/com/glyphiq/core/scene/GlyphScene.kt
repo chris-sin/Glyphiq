@@ -55,6 +55,9 @@ sealed interface GlyphEvent {
         val active: Boolean = true,
     ) : GlyphEvent
 
+    /** A level, 0..1 (the volume while its buttons are pressed). */
+    data class Level(override val timeMs: Long, val level: Float) : GlyphEvent
+
     /** What the scene shows is over (a call stopped ringing): it fades out and ends. */
     data class End(override val timeMs: Long) : GlyphEvent
 }

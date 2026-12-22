@@ -184,6 +184,43 @@ object GlyphiqIcons {
         }.build()
     }
 
+    /** Screen lights: a phone, its screen lit by a small spark. */
+    val Phone: ImageVector by lazy {
+        ImageVector.Builder("GlyphiqPhone", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = StrokeJoin.Round, strokeLineCap = StrokeCap.Round) {
+                moveTo(8.5f, 2.8f); lineTo(15.5f, 2.8f)
+                arcTo(2f, 2f, 0f, false, true, 17.5f, 4.8f); lineTo(17.5f, 19.2f)
+                arcTo(2f, 2f, 0f, false, true, 15.5f, 21.2f); lineTo(8.5f, 21.2f)
+                arcTo(2f, 2f, 0f, false, true, 6.5f, 19.2f); lineTo(6.5f, 4.8f)
+                arcTo(2f, 2f, 0f, false, true, 8.5f, 2.8f); close()
+                moveTo(10.8f, 18.4f); lineTo(13.2f, 18.4f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                val (cx, cy, r) = Triple(12f, 10.5f, 3.6f)
+                val w = r * 0.22f
+                moveTo(cx, cy - r)
+                quadTo(cx + w, cy - w, cx + r, cy)
+                quadTo(cx + w, cy + w, cx, cy + r)
+                quadTo(cx - w, cy + w, cx - r, cy)
+                quadTo(cx - w, cy - w, cx, cy - r)
+                close()
+            }
+        }.build()
+    }
+
+    /** Volume and torch: a speaker sending out two sound waves. */
+    val Volume: ImageVector by lazy {
+        ImageVector.Builder("GlyphiqVolume", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineJoin = StrokeJoin.Round, strokeLineCap = StrokeCap.Round) {
+                moveTo(3.5f, 9.5f); lineTo(7f, 9.5f); lineTo(11.5f, 5.5f); lineTo(11.5f, 18.5f); lineTo(7f, 14.5f); lineTo(3.5f, 14.5f); close()
+                for (r in listOf(3.5f, 7f)) {
+                    moveTo(12f + r * cos(-0.9f), 12f + r * sin(-0.9f))
+                    arcTo(r, r, 0f, false, true, 12f + r * cos(0.9f), 12f + r * sin(0.9f))
+                }
+            }
+        }.build()
+    }
+
     /** Canvas: a dotted circle with a pen stroke across it, drawing on the matrix. */
     val Canvas: ImageVector by lazy {
         ImageVector.Builder("GlyphiqCanvas", 24.dp, 24.dp, 24f, 24f).apply {

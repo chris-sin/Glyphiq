@@ -31,6 +31,8 @@ class Moment(
     val rtl: Boolean = false,
     /** Whether [second] is part of the name (a surname gives an initial); an app's name isn't. */
     val secondIsName: Boolean = kind == MomentKind.CALL,
+    /** The centrepiece Auto stands for, for a phone event (null = by [kind]). */
+    val emblem: Centre? = null,
 )
 
 /** The sections of the looks' picker, in order. */
@@ -38,6 +40,7 @@ enum class MomentSection(val label: String) {
     NAMES("Names"),
     CENTRE("Centrepiece"),
     EDGES("Rings and edges"),
+    PLAYFUL("Playful"),
 }
 
 /**
@@ -98,7 +101,7 @@ abstract class MomentLook(
         val SECOND_LINE = EffectParam.toggle("second", "Second line (surname or app)", true, ParamGroup.TEXT)
 
         fun centreParam(default: Centre) =
-            EffectParam.choice("centre", "Centrepiece", Centre.entries.map { it.label }, default.ordinal, ParamGroup.LOOK)
+            EffectParam.choice("centre", "Centrepiece", Centre.picks.map { it.label }, default.ordinal, ParamGroup.LOOK)
 
         /** Settings only notifications use (a call rings as long as it rings). */
         val NOTIFICATION_ONLY = setOf(PLAYS.key)
@@ -131,11 +134,11 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
     /** The centrepiece shape after Auto and a missing icon are resolved; null = none. */
     val centre: Centre? = run {
         if (!look.hasCentre) return@run null
-        val chosen = Centre.entries[num("centre", Centre.AUTO.ordinal.toFloat()).toInt().coerceIn(0, Centre.entries.size - 1)]
-        val fallback = if (call) Centre.RECEIVER else Centre.BUBBLE
+        val chosen = Centre.picks[num("centre", Centre.AUTO.ordinal.toFloat()).toInt().coerceIn(0, Centre.picks.size - 1)]
+        val fallback = moment.emblem ?: if (call) Centre.RECEIVER else Centre.BUBBLE
         when {
             chosen == Centre.NONE -> null
-            chosen == Centre.AUTO -> if (call) Centre.RECEIVER else if (moment.icon != null) Centre.ICON else fallback
+            chosen == Centre.AUTO -> if (moment.emblem == null && !call && moment.icon != null) Centre.ICON else fallback
             chosen == Centre.ICON && moment.icon == null -> fallback
             else -> chosen
         }

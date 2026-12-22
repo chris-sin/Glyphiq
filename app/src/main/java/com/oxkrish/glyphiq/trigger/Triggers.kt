@@ -21,8 +21,6 @@ import com.oxkrish.glyphiq.glyph.MatrixOwners
 import com.oxkrish.glyphiq.toy.BatteryInfo
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
-import com.glyphiq.core.moments.MomentKind
-import com.glyphiq.core.moments.MomentScene
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.BatteryAlertScene
@@ -80,27 +78,30 @@ object TriggerPlayer {
 
     fun cancelWaiting() = handler.removeCallbacksAndMessages(WAITING)
 
-    // Handler thread only: the call being shown (its notification key) and its light.
-    private var callKey: String? = null
-    private var callMake: LightMaker? = null
+    // Handler thread only: the held light's key (a call's notification key, an event's id), its maker and its scene once playing.
+    private var heldKey: String? = null
+    private var heldMake: LightMaker? = null
+    private var held: OneShotScene? = null
 
-    /** True while a call light is queued or playing. */
+    /** True while a held light (a ringing call, the torch on...) is queued or playing. */
     @Volatile
-    var inCall = false
+    var holding = false
         private set
 
     /**
-     * Shows a call at once, cutting short any other light (they wait behind it), until [endCall]
-     * with the same [key]. Showing the same call again does nothing.
+     * Shows a light at once, cutting short any other (they wait behind it), for as long as
+     * something lasts: until [release] with the same [key], or its own end. Holding the same key
+     * again does nothing.
      */
-    fun playCall(context: Context, key: String, make: LightMaker) {
+    fun hold(context: Context, key: String, make: LightMaker) {
         val app = context.applicationContext
         handler.post {
-            if (callKey == key) return@post
-            callMake?.let { queue.remove(it) }
-            callKey = key
-            callMake = make
-            inCall = true
+            if (heldKey == key) return@post
+            heldMake?.let { queue.remove(it) }
+            heldKey = key
+            heldMake = make
+            held = null
+            holding = true
             queue.addFirst(make)
             val f = connect(app)
             if (scene != null) {
@@ -113,14 +114,24 @@ object TriggerPlayer {
         }
     }
 
-    /** The call with [key] stopped ringing: its light fades out (or is dropped if it hasn't started). */
-    fun endCall(key: String) = handler.post {
-        if (callKey != key) return@post
-        callMake?.let { queue.remove(it) }
-        (scene as? MomentScene)?.takeIf { it.moment.kind == MomentKind.CALL }?.onEvent(GlyphEvent.End(SystemClock.uptimeMillis() - startedAt))
-        callKey = null
-        callMake = null
-        inCall = false
+    /** Sends the held light with [key] an event made for its scene time (the volume's new level). */
+    fun send(key: String, event: (Long) -> GlyphEvent) = handler.post {
+        if (heldKey == key) held?.onEvent(event(SystemClock.uptimeMillis() - startedAt))
+    }
+
+    /** What [key] held is over: its light fades out (or is dropped if it hasn't started). */
+    fun release(key: String) = handler.post {
+        if (heldKey != key) return@post
+        heldMake?.let { queue.remove(it) }
+        held?.onEvent(GlyphEvent.End(SystemClock.uptimeMillis() - startedAt))
+        unhold()
+    }
+
+    private fun unhold() {
+        heldKey = null
+        heldMake = null
+        held = null
+        holding = false
     }
 
     private fun connect(app: Context): MatrixFeed {
@@ -157,6 +168,7 @@ object TriggerPlayer {
             Log.e(TAG, "Could not build a light", e)
             null
         } ?: return next()
+        if (make === heldMake) held = scene
         startedAt = SystemClock.uptimeMillis()
         MatrixOverlay.begin()
         handler.post(tick)
@@ -178,11 +190,7 @@ object TriggerPlayer {
     }
 
     private fun finish() {
-        if ((scene as? MomentScene)?.moment?.kind == MomentKind.CALL) {
-            callKey = null
-            callMake = null
-            inCall = false
-        }
+        if (scene === held) unhold()
         scene = null
         // Under it, the live visualizer or an animation sends its next frame; else hand the matrix back.
         if (!MatrixOwners.background) feed?.release()
@@ -198,7 +206,7 @@ object TriggerPlayer {
     }
 }
 
-/** Watches the battery for the battery triggers while any host is up. */
+/** Watches the battery for the battery triggers, and phone events ([EventMonitor]), while any host is up. */
 object TriggerMonitor {
     /**
      * How long Nothing's own charging light holds the matrix after plugging in: its battery toy
@@ -286,6 +294,7 @@ object TriggerMonitor {
         }
         ContextCompat.registerReceiver(app, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         registered = app
+        EventMonitor.attach(app)
     }
 
     @Synchronized
@@ -294,6 +303,7 @@ object TriggerMonitor {
         if (hosts.isNotEmpty()) return
         registered?.let { runCatching { it.unregisterReceiver(receiver) } }
         registered = null
+        EventMonitor.detach()
         wasCharging = null // the sticky broadcast on the next attach isn't a plug-in
     }
 }
@@ -304,12 +314,12 @@ object Triggers {
         .isNotificationListenerAccessGranted(ComponentName(context, GlyphNotificationListener::class.java))
 
     /**
-     * Keeps exactly one host for the battery triggers: none when they're all off, the listener
-     * when it's connected, else [TriggerService].
+     * Keeps exactly one host for the battery and event lights: none when they're all off, the
+     * listener when it's connected, else [TriggerService].
      */
     fun sync(context: Context) {
         val s = TriggerSettings(context)
-        val needService = s.anyBattery && !GlyphNotificationListener.connected
+        val needService = s.needsHost && !GlyphNotificationListener.connected
         if (needService) TriggerService.start(context) else TriggerService.stop(context)
     }
 

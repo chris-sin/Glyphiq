@@ -11,10 +11,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * What sits in the middle of a moment light. [AUTO] is the receiver for calls and the app's icon
- * for notifications (a speech bubble when the app has no usable icon).
+ * What sits in the middle of a moment light. [AUTO] is the receiver for calls, the app's icon for
+ * notifications (a speech bubble when the app has no usable icon) and the event's own symbol for
+ * phone events. Only [picks] are offered; the event symbols come after NONE so saved indices stay.
  */
-enum class Centre(val label: String) {
+enum class Centre(val label: String, val pickable: Boolean = true) {
     AUTO("Auto"),
     ICON("App icon"),
     RECEIVER("Receiver"),
@@ -24,6 +25,16 @@ enum class Centre(val label: String) {
     ENVELOPE("Envelope"),
     STAR("Star"),
     NONE("None"),
+    LOCK("Lock", false),
+    UNLOCK("Unlock", false),
+    SHAKE("Shake", false),
+    TORCH("Torch", false),
+    ALARM("Alarm", false),
+    SPEAKER("Speaker", false);
+
+    companion object {
+        val picks = entries.filter { it.pickable }
+    }
 }
 
 /**
@@ -68,6 +79,12 @@ object Centrepieces {
         Centre.HEART -> heart(u, v)
         Centre.ENVELOPE -> envelope(u, v)
         Centre.STAR -> star(u, v)
+        Centre.LOCK -> lock(u, v, open = false)
+        Centre.UNLOCK -> lock(u, v, open = true)
+        Centre.SHAKE -> shake(u, v)
+        Centre.TORCH -> torch(u, v)
+        Centre.ALARM -> alarm(u, v)
+        Centre.SPEAKER -> speaker(u, v)
         else -> false
     }
 
@@ -134,6 +151,53 @@ object Centrepieces {
         val f = abs(k - 0.5) * 2 // 1 at a point, 0 between
         return r <= 2.7 + (6.2 - 2.7) * f * f
     }
+
+    /** A padlock: body with a keyhole, and a shackle (raised on one side when [open]). */
+    private fun lock(u: Double, v: Double, open: Boolean): Boolean {
+        val body = rounded(u, v - 2.8, 4.2, 2.8, 0.8) && !(hypot(u, v - 2.2) <= 0.9 || (abs(u) <= 0.4 && v in 2.2..4.0))
+        val cy = if (open) -2.6 else -1.0
+        val arc = v <= cy && abs(hypot(u, v - cy) - 2.6) <= 0.45
+        val leg = abs(abs(u) - 2.6) <= 0.45 && v in cy..0.0 && (!open || u < 0 || v <= cy + 0.6)
+        return body || arc || leg
+    }
+
+    /** A phone outline with motion arcs on both sides. */
+    private fun shake(u: Double, v: Double): Boolean {
+        val outline = rounded(u, v, 2.6, 4.8, 0.8) && !rounded(u, v, 1.7, 3.9, 0.4)
+        val a = abs(atan2(v, abs(u)))
+        val arcs = abs(u) > 3.2 && a <= PI / 5 && (abs(hypot(u, v) - 4.6) <= 0.45 || abs(hypot(u, v) - 6.1) <= 0.45)
+        return outline || arcs
+    }
+
+    /** A bright bulb with eight rays. */
+    private fun torch(u: Double, v: Double): Boolean {
+        val r = hypot(u, v)
+        if (r <= 2.4) return true
+        val k = atan2(v, u) / (PI / 4)
+        return r in 3.6..6.0 && abs(k - Math.round(k)) * r * PI / 4 <= 0.5
+    }
+
+    /** An alarm clock: face, hands and two bells on top. */
+    private fun alarm(u: Double, v: Double): Boolean {
+        val cy = 0.8
+        val face = abs(hypot(u, v - cy) - 4.4) <= 0.6
+        val hands = segment(u, v, 0.0, cy, 0.0, cy - 2.8) <= 0.45 || segment(u, v, 0.0, cy, 2.0, cy + 1.0) <= 0.45
+        val bells = v <= -3.6 && (hypot(u - 3.9, v + 4.4) <= 1.5 || hypot(u + 3.9, v + 4.4) <= 1.5)
+        return face || hands || bells
+    }
+
+    /** A speaker with two sound waves. */
+    private fun speaker(u: Double, v: Double): Boolean {
+        val box = u in -5.6..-3.4 && abs(v) <= 1.6
+        val cone = u in -3.4..-0.6 && abs(v) <= 1.6 + (u + 3.4) * 1.1
+        val r = hypot(u + 0.6, v)
+        val waves = u > 0 && abs(atan2(v, u + 0.6)) <= PI / 4 && (abs(r - 2.9) <= 0.5 || abs(r - 5.0) <= 0.5)
+        return box || cone || waves
+    }
+
+    /** Inside a box of half sizes [w], [h] with corners rounded by [r]. */
+    private fun rounded(u: Double, v: Double, w: Double, h: Double, r: Double) =
+        hypot(max(abs(u) - (w - r), 0.0), max(abs(v) - (h - r), 0.0)) <= r
 
     private fun segment(px: Double, py: Double, ax: Double, ay: Double, bx: Double, by: Double): Double {
         val dx = bx - ax

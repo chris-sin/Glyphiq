@@ -50,6 +50,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val s = TriggerSettings(this)
         if (sbn.packageName == packageName) return
+        EventMonitor.onNotification(sbn, posted = true)
         val n = sbn.notification
         if (isCall(n)) {
             call(sbn, rankingMap, s)
@@ -60,7 +61,7 @@ class GlyphNotificationListener : NotificationListenerService() {
             Recent.noteApp(sbn.packageName)
             Recent.noteNames(namesIn(n), isMessaging(n))
         }
-        if (!s.notify || TriggerPlayer.inCall) return skip(if (s.notify) "in a call" else "lights off")
+        if (!s.notify || TriggerPlayer.holding) return skip(if (s.notify) "a held light" else "lights off")
         if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return skip("ongoing or summary")
 
         // Updates of a notification already shown (progress, edits) don't light up again.
@@ -105,7 +106,8 @@ class GlyphNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (isCall(sbn.notification)) TriggerPlayer.endCall(sbn.key)
+        if (isCall(sbn.notification)) TriggerPlayer.release(sbn.key)
+        EventMonitor.onNotification(sbn, posted = false)
         reminders.remove(sbn.key)
     }
 
@@ -163,7 +165,7 @@ class GlyphNotificationListener : NotificationListenerService() {
             val active = runCatching { activeNotifications.map { it.key }.toSet() }.getOrNull()
             if (active != null) waiting.keys.retainAll(active)
             if (waiting.isEmpty()) return
-            if (!TriggerPlayer.inCall) {
+            if (!TriggerPlayer.holding) {
                 val due = waiting.values.toList().takeLast(3).filter { !s.inQuietHours(now) || it.always }
                 due.forEach { TriggerPlayer.play(ctx, it.make) }
                 Log.d(TAG, "Reminder: ${due.size} of ${waiting.size} waiting")
@@ -238,7 +240,7 @@ class GlyphNotificationListener : NotificationListenerService() {
             "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!ringing) "not ringing" else if (!s.calls) "call lights off" else "ringing")
         if (ringing) Recent.noteCallApp(this, sbn.packageName)
         if (!ringing || !s.calls) {
-            TriggerPlayer.endCall(sbn.key)
+            TriggerPlayer.release(sbn.key)
             return
         }
         if (!passesDnd(sbn, rankingMap)) {
@@ -249,7 +251,7 @@ class GlyphNotificationListener : NotificationListenerService() {
         val full = (person ?: e?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
         val (first, second) = s.callLines(full)
         val look = s.callLook
-        TriggerPlayer.playCall(this, sbn.key, momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
+        TriggerPlayer.hold(this, sbn.key, momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
         Log.d(TAG, "Call light")
     }
 

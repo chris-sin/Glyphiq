@@ -1,0 +1,143 @@
+package com.glyphiq.core.events
+
+import com.glyphiq.core.moments.Centre
+import com.glyphiq.core.moments.Centrepieces
+import com.glyphiq.core.moments.MomentLook
+import com.glyphiq.core.render.BigDigits
+import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.arc
+import com.glyphiq.core.render.hourglass
+import com.glyphiq.core.render.pointAt
+import com.glyphiq.core.render.turnsAt
+import com.glyphiq.core.render.vinyl
+import com.glyphiq.core.ringtone.EffectParam
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.ParamGroup
+import com.glyphiq.core.ringtone.Tunable
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * A way to show the volume ([VolumeScene]): draws [level] (0..1) at [timeMs], the part not yet
+ * reached at `dim`, which Contrast takes to nothing: at full contrast (the default) only the
+ * level lights. A [Tunable], with the moment looks' Brightness and Contrast, so the shared
+ * picker and settings card serve it.
+ */
+class VolumeLook(
+    override val id: String,
+    override val title: String,
+    override val description: String,
+    own: List<EffectParam> = emptyList(),
+    private val paint: MatrixCanvas.(level: Double, timeMs: Long, v: EffectValues, dim: Int) -> Unit,
+) : Tunable {
+    override val defaultText: String? = null
+    override val section = "Volume"
+    override val params = own + MomentLook.BRIGHTNESS + MomentLook.CONTRAST
+
+    fun draw(canvas: MatrixCanvas, level: Double, timeMs: Long, v: EffectValues) {
+        val dim = (TRACK * (1 - v[MomentLook.CONTRAST.key])).roundToInt()
+        canvas.paint(level.coerceIn(0.0, 1.0), timeMs, v, dim)
+        MomentLook.finish(canvas, v, 1.0)
+    }
+
+    private companion object {
+        /** The part not yet reached, at no contrast. */
+        const val TRACK = 28
+    }
+}
+
+/** The volume looks, Glyphiq's own. Ids are saved: never rename them. */
+object VolumeLooks {
+    private val SPEAKER = EffectParam.toggle("speaker", "Speaker in the middle", true, ParamGroup.LOOK)
+
+    private fun MatrixCanvas.speaker(v: EffectValues, scale: Double = 0.95, cx: Double = center) {
+        if (v.flag(SPEAKER.key)) Centrepieces.draw(this, Centre.SPEAKER, null, cx, center, scale, 0.0, 230)
+    }
+
+    val ring = VolumeLook("ring", "Ring", "The edge fills clockwise from the top, a speaker in the middle", listOf(SPEAKER)) { level, _, v, dim ->
+        arc(center - 1.4, level, 255, dim, 2.0)
+        speaker(v)
+    }
+
+    val dial = VolumeLook(
+        "dial", "Dial", "A gauge round the edge with an open bottom, and the level in numbers",
+        listOf(EffectParam.toggle("number", "Number", true, ParamGroup.LOOK)),
+    ) { level, _, v, dim ->
+        // The gauge runs from 7:30 clockwise over the top to 4:30, leaving the bottom quarter open.
+        for (y in 0 until size) for (x in 0 until size) {
+            val cover = ringCoverage(x, y, center - 1.4, 2.0)
+            if (cover <= 0) continue
+            val g = ((turnsAt(x, y) - 0.625 + 1) % 1) / 0.75
+            if (g > 1) continue
+            light(x, y, ((if (g <= level) 255 else dim) * cover).roundToInt())
+        }
+        if (v.flag("number")) BigDigits.draw(this, (level * 100).roundToInt().toString(), (center - 3).toInt())
+    }
+
+    val steps = VolumeLook("steps", "Steps", "A staircase of bars, rising left to right as it gets louder") { level, _, _, dim ->
+        val bars = 7
+        val bottom = (center + 7).toInt()
+        for (i in 0 until bars) {
+            val x = (center - 9).toInt() + i * 3
+            val h = 3 + i * 2
+            // The bar the level is in fills from the bottom, so every lit LED is fully lit.
+            val lit = ((level * bars - i).coerceIn(0.0, 1.0) * h).roundToInt()
+            rect(x, bottom - h + 1, 2, h - lit, dim)
+            rect(x, bottom - lit + 1, 2, lit, 255)
+        }
+    }
+
+    val fill = VolumeLook("fill", "Fill", "The circle fills like a glass, its surface gently rippling") { level, t, _, dim ->
+        val surfaceAt = { x: Int -> size - 0.5 - level * size + 0.6 * sin(x * 0.55 + t * 0.005) }
+        for (y in 0 until size) for (x in 0 until size) {
+            val d = y - surfaceAt(x)
+            light(x, y, if (d >= 1) 200 else if (d > -0.5) 255 else dim) // the surface line brightest
+        }
+    }
+
+    val dots = VolumeLook("dots", "Dots", "Sixteen dots in a ring light up one by one", listOf(SPEAKER)) { level, _, v, dim ->
+        val n = 16
+        val lit = (level * n).roundToInt()
+        for (i in 0 until n) {
+            val (x, y) = pointAt(center - 2.5, i.toDouble() / n)
+            disc(0.9, if (i < lit) 255 else dim, x, y)
+        }
+        speaker(v, 0.8)
+    }
+
+    val waves = VolumeLook("waves", "Waves", "A speaker on the left sends out more sound waves the louder it is") { level, _, _, dim ->
+        val cx = center - 5
+        Centrepieces.draw(this, Centre.SPEAKER, null, cx, center, 0.8, 0.0, 230)
+        val radii = listOf(5.5, 8.5, 11.5)
+        val reach = level * radii.size
+        for (y in 0 until size) for (x in 0 until size) {
+            // Only the right-hand side; a wave grows from the middle outward as it fills.
+            val off = abs(atan2(y - center, x - cx)) / (PI * 0.3)
+            if (off > 1) continue
+            radii.forEachIndexed { i, r ->
+                val cover = (1.4 - abs(hypot(x - cx, y - center) - r)).coerceIn(0.0, 1.0)
+                if (cover > 0) light(x, y, ((if (off <= (reach - i).coerceIn(0.0, 1.0)) 255 else dim) * cover).roundToInt())
+            }
+        }
+    }
+
+    val hourglass = VolumeLook(
+        "hourglass", "Hourglass", "Sand piles up in an hourglass as it gets louder, grains glinting as they fall",
+    ) { level, t, _, dim ->
+        hourglass(1 - level, level, t, falling = level in 0.001..0.999, glass = 110, topSand = dim * 3) // the glass is the object, the top sand what is not reached
+    }
+
+    val vinyl = VolumeLook(
+        "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in",
+    ) { level, t, _, dim ->
+        vinyl(t / 1000.0 * 0.6, level, dim * 2, level, t)
+    }
+
+    val all: List<VolumeLook> = listOf(ring, dial, steps, fill, dots, waves, hourglass, vinyl)
+
+    fun byId(id: String?): VolumeLook? = all.firstOrNull { it.id == id }
+}

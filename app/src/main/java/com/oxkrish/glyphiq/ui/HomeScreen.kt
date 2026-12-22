@@ -74,10 +74,12 @@ import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.LiveDot
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.oxkrish.glyphiq.ui.events.EventGroup
 import com.oxkrish.glyphiq.ui.theme.NothingRed
 
 /** Where the app is. Home holds the two tabs; each card opens one of the others. */
-enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS }
+enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS, SCREEN_LIGHTS, HAND_LIGHTS }
 
 /** Home's two tabs, as in Nothing's Glyph app: the matrix's features, and sounds (ringtones and notification sounds). */
 enum class HomeTab { GLYPH, SOUNDS }
@@ -134,7 +136,6 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
     val connected = glyph.connected
     val liveSettings = remember { LiveSettings(context) }
     val triggers = remember { TriggerSettings(context) }
-    val cardIcon = Modifier.size(26.dp)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = FloatingTabsClearance),
@@ -240,8 +241,9 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                     },
                 ) { Icon(GlyphiqIcons.Battery, null, cardIcon) }
             },
-            null,
+            { EventGroupCard(EventGroup.SCREEN, Destination.SCREEN_LIGHTS, GlyphiqIcons.Phone, triggers, onNavigate, it) },
         )
+        CardPair({ EventGroupCard(EventGroup.HANDS, Destination.HAND_LIGHTS, GlyphiqIcons.Volume, triggers, onNavigate, it) }, null)
 
         Spacer(Modifier.size(12.dp))
         SectionLabel("Tools")
@@ -339,9 +341,9 @@ private val HomeHelp = Help(
     "Designs" to "Your own pictures and animations: draw one, import a picture, a GIF or a design file " +
         "someone shared, then show it on the back.",
     "Canvas" to "Draw dot by dot and watch it appear on the back as you go. Save keeps it in Designs.",
-    "Call, notification and battery lights" to "Short lights when something happens, with Glyphiq closed: " +
-        "who's calling while it rings, a notification from an app, person or group you picked, plugging in, " +
-        "a low battery or a full charge.",
+    "Lights for moments" to "Short lights when something happens, with Glyphiq closed: who's calling and " +
+        "being on a call, a notification from an app, person or group you picked, plugging in, a low battery " +
+        "or a full charge, unlocking and locking, an alarm, the volume, the torch and a shake.",
     "Sounds" to "The second tab (bottom right) makes ringtones and notification sounds whose lights " +
         "play on the matrix: pick Notifications or Ringtones at the top. Start from a song (pick a light effect) or a video (its picture becomes the lights).",
     "Quick switches" to "The switches on the Music visualizer and Live animation cards turn them on and off " +
@@ -385,6 +387,9 @@ private fun ToyCircles(enabled: Map<GlyphiqToys, Boolean>) {
 
 private const val MAX_CIRCLES = 5
 
+/** The icons of Home's cards: 26 dp, as the Glyph app's. */
+private val cardIcon = Modifier.size(26.dp)
+
 /** Two half-width [FeatureCard]s side by side, as tall as the taller one; without [second], half the row stays empty. */
 /**
  * A card for one [mode] of the shared player (Live animation, Designs): its switch starts or stops
@@ -421,6 +426,32 @@ private fun ShowCard(
         },
         icon = icon,
     )
+}
+
+/** A group of event lights ([EventGroup]): its switch turns all its events on or off, as Battery lights' does. */
+@Composable
+private fun EventGroupCard(
+    group: EventGroup,
+    page: Destination,
+    icon: ImageVector,
+    triggers: TriggerSettings,
+    onNavigate: (Destination) -> Unit,
+    modifier: Modifier,
+) {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(group.on(triggers)) }
+    FeatureCard(
+        title = group.title,
+        summary = if (on) "On · " + group.summary.replaceFirstChar { it.lowercase() } else group.summary,
+        onClick = { onNavigate(page) },
+        modifier = modifier,
+        checked = on,
+        onCheckedChange = { checked ->
+            group.events.forEach { triggers.setLights(it, checked) }
+            on = checked
+            Triggers.sync(context)
+        },
+    ) { Icon(icon, null, cardIcon) }
 }
 
 @Composable

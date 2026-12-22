@@ -85,7 +85,7 @@ internal fun PeoplePanel(people: List<String>, s: TriggerSettings, onChange: (Li
             val always = remember(p, version) { s.personAlways(p) }
             NavTile(
                 title = p,
-                summary = listOfNotNull("Look: " + (look?.title ?: "Default"), if (always) "Also in quiet hours" else null).joinToString(" · "),
+                summary = listOfNotNull("Effect: " + (look?.title ?: "Default"), if (always) "Also in quiet hours" else null).joinToString(" · "),
                 onClick = { editing = p },
                 leading = { Initial(p) },
             )
