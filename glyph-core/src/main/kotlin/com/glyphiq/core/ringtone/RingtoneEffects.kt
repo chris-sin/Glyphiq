@@ -57,6 +57,26 @@ interface Tunable {
 }
 
 /**
+ * Whether [query] finds this in the picker's search: every word of it (any case, accents ignored)
+ * starts a word of the title, section or description, or appears inside the title. Blank finds all.
+ */
+fun Tunable.matches(query: String): Boolean {
+    val words = searchWords(query)
+    if (words.isEmpty()) return true
+    val title = fold(title)
+    val text = searchWords("$title $section $description")
+    return words.all { w -> w in title || text.any { it.startsWith(w) } }
+}
+
+private val MARKS = Regex("\\p{M}+")
+private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+
+private fun fold(s: String): String =
+    java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(MARKS, "")
+
+private fun searchWords(s: String): List<String> = fold(s).split(NOT_WORD).filter { it.isNotEmpty() }
+
+/**
  * One adjustable setting of an effect. [step] 1 means whole numbers. With [options] it is a choice
  * (value = index into the labels), shown as chips; a [toggle] is a switch (0 off, 1 on). [unit]
  * is shown after the value ("%" shows 0..1 as a percentage).

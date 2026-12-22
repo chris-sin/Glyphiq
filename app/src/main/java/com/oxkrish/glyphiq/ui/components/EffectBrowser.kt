@@ -78,6 +78,7 @@ import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.ringtone.LiveLights
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.Tunable
+import com.glyphiq.core.ringtone.matches
 import androidx.compose.material3.AssistChip
 import kotlinx.coroutines.launch
 
@@ -424,13 +425,23 @@ fun <T : Tunable> EffectBrowserSheet(
     // Stable per effect, so a recomposition never restarts a tile's animation. Text tiles show the current text.
     val defaults = remember(values.text) { all.associate { it.id to (saved?.invoke(it) ?: it.defaults(values)) } }
     val valuesOf = { e: T -> if (e.id == current.id) values else defaults.getValue(e.id) }
+    // Search: the list follows the query once typing pauses.
+    var query by remember { mutableStateOf("") }
+    val searched = rememberDebounced(query)
+    val shown = remember(all, searched) { all.filter { it.matches(searched) } }
     // Sections: a heading per category, then its effects. Rows = headings and effects, in order.
-    val sections = remember(all) { all.groupBy { it.section } }
-    val rows = remember(all) { sections.flatMap { (section, items) -> listOf<Any>(Heading(section)) + items } }
-    val headingRow = remember(all) { sections.keys.associateWith { rows.indexOf(Heading(it)) } }
-    val selectedRow = rows.indexOfFirst { it is Tunable && it.id == current.id }.coerceAtLeast(0)
+    val sections = remember(shown) { shown.groupBy { Heading(it.section) } }
+    val rows = remember(sections) { sections.flatMap { (heading, items) -> listOf<Any>(heading) + items } }
+    val selectedRow = remember { rows.indexOfFirst { it is Tunable && it.id == current.id }.coerceAtLeast(0) }
 
     var jumpTo: suspend (Int) -> Unit = {}
+    var toTop: suspend () -> Unit = {}
+    // A new search starts at the top of what it found (not on opening: that shows the current pick).
+    var searchedBefore by remember { mutableStateOf(false) }
+    LaunchedEffect(searched) {
+        if (searchedBefore) toTop()
+        searchedBefore = true
+    }
     val live = settings.livePreviews && previews.music
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -441,23 +452,30 @@ fun <T : Tunable> EffectBrowserSheet(
                 }
             }
             if (previews.music) GroupPanel { LivePreviewsRow(hub, live) { settings.livePreviews = it } }
+            SearchField(query, { query = it }, "Search ${title.lowercase()}")
             // Jump to a section.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                for ((section, items) in sections) {
+                for ((heading, items) in sections) {
                     AssistChip(
-                        onClick = { scope.launch { jumpTo(headingRow.getValue(section)) } },
-                        label = { Text("$section ${items.size}") },
+                        onClick = { scope.launch { jumpTo(rows.indexOf(heading)) } },
+                        label = { Text("${heading.label} ${items.size}") },
                     )
                 }
             }
         }
         // The list keeps every scroll and fling: a fast swipe never closes the sheet (drag the handle for that).
-        Box(Modifier.fillMaxWidth().weight(1f, fill = false).nestedScroll(KeepScrolls)) {
+        // It fills the sheet, so the sheet keeps its height while a search narrows the list.
+        Box(Modifier.fillMaxWidth().weight(1f).nestedScroll(KeepScrolls)) {
+            if (rows.isEmpty()) {
+                NoteText("Nothing matches \u201c${searched.trim()}\u201d. Try another word, like beat, ring or retro.", Modifier.padding(horizontal = 20.dp, vertical = 24.dp))
+                return@Box
+            }
             val padding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp)
             when (settings.pickerView) {
                 PickerView.GRID -> {
                     val state = rememberLazyGridState(initialFirstVisibleItemIndex = selectedRow)
                     jumpTo = { state.animateScrollToItem(it) }
+                    toTop = { state.scrollToItem(0) }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(100.dp),
                         state = state,
@@ -468,7 +486,7 @@ fun <T : Tunable> EffectBrowserSheet(
                         items(rows, key = ::rowKey, span = { if (it is Heading) GridItemSpan(maxLineSpan) else GridItemSpan(1) }) { row ->
                             @Suppress("UNCHECKED_CAST")
                             when (row) {
-                                is Heading -> SectionHeading(row.label, sections.getValue(row.label).size)
+                                is Heading -> SectionHeading(row.label, sections.getValue(row).size)
                                 else -> (row as T).let { GridTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
                             }
                         }
@@ -477,11 +495,12 @@ fun <T : Tunable> EffectBrowserSheet(
                 PickerView.LIST -> {
                     val state = rememberLazyListState(initialFirstVisibleItemIndex = selectedRow)
                     jumpTo = { state.animateScrollToItem(it) }
+                    toTop = { state.scrollToItem(0) }
                     LazyColumn(state = state, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(rows, key = ::rowKey) { row ->
                             @Suppress("UNCHECKED_CAST")
                             when (row) {
-                                is Heading -> SectionHeading(row.label, sections.getValue(row.label).size)
+                                is Heading -> SectionHeading(row.label, sections.getValue(row).size)
                                 else -> (row as T).let { ListTile(hub, previews, it, valuesOf(it), live, it.id == current.id) { pick(it) } }
                             }
                         }

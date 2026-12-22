@@ -1,5 +1,8 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.ui.components.SearchField
+import com.oxkrish.glyphiq.ui.components.rememberDebounced
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Intent
@@ -29,7 +32,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,7 +171,8 @@ private fun AppSheet(
     fun set(pkgs: Collection<String>, light: Boolean) {
         if (allApps) onExcept(if (light) except - pkgs.toSet() else except + pkgs) else onApps(if (light) apps + pkgs else apps - pkgs.toSet())
     }
-    val shown = installed.filter { query.isBlank() || it.label.contains(query.trim(), ignoreCase = true) }
+    val searched = rememberDebounced(query)
+    val shown = remember(installed, searched) { installed.filter { searched.isBlank() || it.label.contains(searched.trim(), ignoreCase = true) } }
     val byPkg = shown.associateBy { it.pkg }
     val recentShown = recent.mapNotNull { byPkg[it] }.take(8)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
@@ -178,13 +181,7 @@ private fun AppSheet(
                 LocalAppSettings.current.title(if (allApps) "Apps to leave out" else "Apps that light up"),
                 style = MaterialTheme.typography.titleLarge,
             )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search apps") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            SearchField(query, { query = it }, "Search apps")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${shown.count { lit(it.pkg) }} of ${shown.size} light up",
