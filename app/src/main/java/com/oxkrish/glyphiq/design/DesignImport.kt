@@ -12,8 +12,6 @@ import com.glyphiq.core.design.DesignFormat
 import com.glyphiq.core.design.DesignFormatException
 import com.glyphiq.core.design.DesignMeta
 import com.glyphiq.core.design.GlyphDesign
-import com.glyphiq.core.ringtone.VideoCrop
-import com.glyphiq.core.ringtone.VideoSampler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -74,7 +72,7 @@ object DesignImport {
             if (scale < 1f) decoder.setTargetSize(max(1, (info.size.width * scale).toInt()), max(1, (info.size.height * scale).toInt()))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
-        return sample(bitmap, n)
+        return bitmap.cells(n)
     }
 
     /** A GIF stepped through at [GIF_STEP_MS] (core merges the repeats), up to [GIF_MAX_MS]. */
@@ -94,21 +92,9 @@ object DesignImport {
             bitmap.eraseColor(0)
             movie.setTime(t)
             movie.draw(canvas, 0f, 0f)
-            sample(bitmap, n)
+            bitmap.cells(n)
         }
         return Imported.Picture(title, cells, times.map { if (length == 0) 100 else GIF_STEP_MS })
-    }
-
-    /** The picture's centre circle as n × n cells; see-through parts are dark. */
-    private fun sample(bitmap: Bitmap, n: Int): FloatArray {
-        val w = bitmap.width
-        val px = IntArray(w * bitmap.height).also { bitmap.getPixels(it, 0, w, 0, 0, w, bitmap.height) }
-        return VideoSampler(w, bitmap.height, 0, VideoCrop(), n).sample { x, y ->
-            val c = px[y * w + x]
-            val a = c ushr 24
-            val luma = (299 * (c shr 16 and 255) + 587 * (c shr 8 and 255) + 114 * (c and 255)) / 1000
-            luma * a / 255
-        }
     }
 
     private fun nameOf(context: Context, uri: Uri): String =

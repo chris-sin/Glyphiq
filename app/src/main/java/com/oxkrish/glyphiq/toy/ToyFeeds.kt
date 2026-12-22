@@ -3,6 +3,7 @@ package com.oxkrish.glyphiq.toy
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.MediaMetadata
@@ -87,19 +88,28 @@ object BatteryInfo {
  * same access as notification lights); without it the scene shows nothing playing. Titles are
  * shown on the matrix only, never logged.
  */
-class MediaFeed(context: Context, private val send: SendEvent) : ToyFeed {
+class MediaFeed(
+    context: Context,
+    private val send: SendEvent,
+    /** Gets the playing song's cover art when it changes (null when there is none); on the main thread. */
+    private val cover: ((Bitmap?) -> Unit)? = null,
+) : ToyFeed {
     private val app = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val sessions = app.getSystemService(MediaSessionManager::class.java)
     private val listener = ComponentName(app, GlyphNotificationListener::class.java)
     private var controller: MediaController? = null
     private val changed = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
-    private val poll = object : Runnable {
-        override fun run() {
-            push()
-            handler.postDelayed(this, 1000)
-        }
+
+    /** Changes arrive as callbacks; the clock ticks once a second only while something plays. */
+    private val callback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = push()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = push()
+        override fun onSessionDestroyed() = pick(runCatching { sessions?.getActiveSessions(listener) }.getOrNull())
     }
+    private val tick = Runnable { push() }
+    private var art: Bitmap? = null
+    private var artSent = false
 
     init {
         try {
@@ -107,23 +117,28 @@ class MediaFeed(context: Context, private val send: SendEvent) : ToyFeed {
             pick(sessions?.getActiveSessions(listener))
         } catch (e: SecurityException) {
             Log.i(TAG, "No notification access: now playing stays empty")
+            push()
         }
-        poll.run()
     }
 
     private fun pick(list: List<MediaController>?) {
-        controller = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull()
+        controller?.unregisterCallback(callback)
+        controller = (list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull())
+            ?.also { it.registerCallback(callback, handler) }
         push()
     }
 
     private fun push() {
+        handler.removeCallbacks(tick)
         val c = controller
         val state = c?.playbackState
         if (c == null || state == null || state.state == PlaybackState.STATE_NONE || state.state == PlaybackState.STATE_STOPPED) {
             send { t -> GlyphEvent.Media(t, 0, 0, playing = false, active = false) }
+            sendArt(null)
             return
         }
         val playing = state.state == PlaybackState.STATE_PLAYING
+        if (playing) handler.postDelayed(tick, 1000)
         var pos = state.position
         if (playing && state.lastPositionUpdateTime > 0) {
             pos += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
@@ -132,18 +147,26 @@ class MediaFeed(context: Context, private val send: SendEvent) : ToyFeed {
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         send { t -> GlyphEvent.Media(t, pos.coerceAtLeast(0), duration.coerceAtLeast(0), playing, title) }
+        sendArt(meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART))
+    }
+
+    private fun sendArt(bitmap: Bitmap?) {
+        if (cover == null || (artSent && bitmap === art)) return
+        art = bitmap
+        artSent = true
+        cover.invoke(bitmap)
     }
 
     /** Play or pause what's playing (the toy's long press). */
     fun togglePlay() {
         val c = controller ?: return
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
-        handler.postDelayed({ push() }, 300)
     }
 
     override fun stop() {
-        handler.removeCallbacks(poll)
+        handler.removeCallbacks(tick)
         runCatching { sessions?.removeOnActiveSessionsChangedListener(changed) }
+        controller?.unregisterCallback(callback)
         controller = null
     }
 

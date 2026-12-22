@@ -30,6 +30,8 @@ import com.glyphiq.core.ringtone.RingtoneImport
 import com.glyphiq.core.ringtone.RingtoneLength
 import com.glyphiq.core.ringtone.RingtoneWriter
 import com.glyphiq.core.ringtone.TrackGenerator
+import com.glyphiq.core.ringtone.Cover
+import com.oxkrish.glyphiq.live.Covers
 import com.glyphiq.core.ringtone.TrimRange
 import com.glyphiq.core.ringtone.VideoCrop
 import com.glyphiq.core.ringtone.VideoLights
@@ -189,6 +191,8 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     }
 
     private var source: Source? = null
+    /** The input file's embedded cover, for the album-art effects (memory only). */
+    private var cover: Cover? = null
     private var player: ClipPlayer? = null
     private var ticker: Job? = null
     private var generateJob: Job? = null
@@ -223,7 +227,9 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
             Log.w(TAG, "Trim preview unavailable", e)
             null
         }
+        val art = withContext(Dispatchers.IO) { Covers.embedded(context, uri) }
         resetAll()
+        cover = art
         video = videoInfo
         trimInput = TrimInput(uri, name, overview.durationMs, overview.peaks)
         trimRange = TrimRange.initial(overview.durationMs, use.startMs)
@@ -477,7 +483,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
             try {
                 track = withContext(Dispatchers.Default) {
                     if (frames != null) VideoLights.track(frames.cells, frames.timesMs, analysis.frameCount, s, vv)
-                    else TrackGenerator.generate(analysis, s, e, v)
+                    else TrackGenerator.generate(analysis, s, e, v.withCover(cover))
                 }
                 showAt(positionMs, force = true)
             } catch (c: CancellationException) {

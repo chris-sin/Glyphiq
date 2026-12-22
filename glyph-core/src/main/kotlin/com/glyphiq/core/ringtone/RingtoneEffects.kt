@@ -105,6 +105,8 @@ class EffectValues(
     private val effect: Tunable,
     private val values: Map<String, Float> = emptyMap(),
     text: String? = null,
+    /** The picture album-art effects show (the playing song's cover); never saved. Null = their built-in one. */
+    val cover: Cover? = null,
 ) {
     /** The text a text effect shows (as typed, at most [MAX_TEXT] characters); empty for others. */
     val text: String = (text ?: effect.defaultText ?: "").take(MAX_TEXT)
@@ -125,14 +127,17 @@ class EffectValues(
         val p = param(key)
         if (value.isNaN()) return this
         val clamped = value.coerceIn(p.min, p.max).let { if (p.step > 0f) p.min + Math.round((it - p.min) / p.step) * p.step else it }
-        return EffectValues(effect, values + (key to clamped.coerceIn(p.min, p.max)), text)
+        return EffectValues(effect, values + (key to clamped.coerceIn(p.min, p.max)), text, cover)
     }
 
     /** Back to the default settings, keeping the text. */
-    fun cleared(): EffectValues = EffectValues(effect, emptyMap(), text)
+    fun cleared(): EffectValues = EffectValues(effect, emptyMap(), text, cover)
 
     /** A copy showing [text] (only meaningful for text effects). */
-    fun withText(text: String): EffectValues = EffectValues(effect, values, text)
+    fun withText(text: String): EffectValues = EffectValues(effect, values, text, cover)
+
+    /** A copy showing [cover] as its album art (only album-art effects use it). */
+    fun withCover(cover: Cover?): EffectValues = EffectValues(effect, values, text, cover)
 
     fun toMap(): Map<String, Float> = effect.params.associate { it.key to get(it.key) }
 
@@ -196,6 +201,7 @@ class Grid(val n: Int) {
 /** The sections of the effect picker, in order. */
 enum class EffectCategory(val label: String) {
     MUSIC("Music"),
+    COVER("Album art"),
     MOTION("Motion"),
     EYES("Eyes"),
     TEXT("Text"),
@@ -773,7 +779,7 @@ object RingtoneEffects {
     )
 
     /** Every effect, grouped by [EffectCategory] in its order. */
-    val all: List<RingtoneEffect> = (ZoneLayouts.all + MotionEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
+    val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
 }

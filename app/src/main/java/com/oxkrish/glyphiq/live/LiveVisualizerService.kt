@@ -23,7 +23,10 @@ import com.oxkrish.glyphiq.live.LiveVisualizer.Status
 import com.oxkrish.glyphiq.live.LiveVisualizer.TAG
 import com.glyphiq.core.ringtone.AudioFeatures
 import com.glyphiq.core.ringtone.LiveAudioAnalyzer
+import com.glyphiq.core.ringtone.Cover
+import com.glyphiq.core.ringtone.EffectCategory
 import com.glyphiq.core.ringtone.LiveLights
+import com.oxkrish.glyphiq.toy.MediaFeed
 
 /**
  * Runs the live visualizer in the background: a foreground service, so Android keeps it alive
@@ -62,6 +65,9 @@ class LiveVisualizerService : Service() {
     private var statsAt = 0L
     private lateinit var feed: MatrixFeed
     private var lights: LiveLights? = null
+    /** The playing song's cover, followed only while an album-art effect is picked. */
+    private var coverFeed: MediaFeed? = null
+    private var cover: Cover? = null
 
     private var playing = false
     private var fadingSince = 0L
@@ -137,6 +143,7 @@ class LiveVisualizerService : Service() {
         runCatching { audio.unregisterAudioPlaybackCallback(playbackCallback) }
         handler.removeCallbacksAndMessages(null)
         tap.close()
+        followCovers(false)
         feed.close()
         clearPreview()
         LiveVisualizer.update(Status(State.OFF))
@@ -274,13 +281,28 @@ class LiveVisualizerService : Service() {
     private fun rebuildLights() {
         val s = feed.surface ?: return
         lights = try {
-            LiveLights(s, settings.effect, settings.values)
+            followCovers(settings.effect.category == EffectCategory.COVER)
+            LiveLights(s, settings.effect, settings.values.withCover(cover))
         } catch (e: Exception) {
             Log.e(TAG, "Could not create the effect", e)
             null
         }
         if (LiveVisualizer.status.value.state == State.PROBLEM && feed.surface != null) {
             publish(Status(if (playing) State.PLAYING else State.WAITING))
+        }
+    }
+
+    /** Starts or stops following the cover art; each new cover rebuilds the lights with it. */
+    private fun followCovers(on: Boolean) {
+        if (on == (coverFeed != null)) return
+        coverFeed?.stop()
+        cover = null
+        coverFeed = if (!on) null else MediaFeed(this, send = {}) { bitmap ->
+            handler.post {
+                if (coverFeed == null) return@post
+                cover = bitmap?.let { runCatching { Covers.of(it) }.getOrNull() }
+                rebuildLights()
+            }
         }
     }
 

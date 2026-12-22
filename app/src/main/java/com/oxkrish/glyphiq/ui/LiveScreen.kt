@@ -8,6 +8,9 @@ import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 import com.oxkrish.glyphiq.ui.components.Help
 import android.Manifest
+import com.glyphiq.core.ringtone.EffectCategory
+import com.oxkrish.glyphiq.trigger.Triggers
+import com.oxkrish.glyphiq.ui.components.openNotificationAccess
 import com.oxkrish.glyphiq.ui.components.notificationsAllowed
 import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
 import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
@@ -65,6 +68,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
     val audioOk = rememberOnResume { LiveVisualizer.hasAudioPermission(context) }
     val notifyOk = rememberOnResume { context.notificationsAllowed() }
     val batteryOk = rememberOnResume { LiveVisualizer.isUnrestricted(context) }
+    val coverOk = rememberOnResume { Triggers.hasNotificationAccess(context) }
     // Audio (with notifications in the same dialog): Allow only asks, Start asks and then starts.
     // The microphone has no "Always": "Ask every time" is the one-time grant that lapses, so the hint
     // over app info steers away from it.
@@ -118,6 +122,9 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
             Missing(Icons.Filled.Settings, "Run unrestricted", "Stops battery optimisation from pausing the visualizer. It already sleeps when nothing is playing.") {
                 context.requestUnrestricted()
             }.takeIf { !batteryOk },
+            Missing(Icons.Filled.Notifications, "Notification access", "Lets album art effects show the cover of what's playing. Without it they draw a sun.") {
+                context.openNotificationAccess()
+            }.takeIf { !coverOk && effect.category == EffectCategory.COVER },
         )
         if (missing.isNotEmpty()) {
             SectionLabel("Allow to get started")

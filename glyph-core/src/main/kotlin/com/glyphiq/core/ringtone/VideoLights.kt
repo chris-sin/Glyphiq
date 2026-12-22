@@ -174,19 +174,7 @@ object VideoLights : Tunable {
             for (i in x.indices) x[i] = ((x[i] - lo) / range).coerceIn(0f, 1f)
         }
 
-        /** Edge strength (Sobel), scaled so a sharp black-to-white edge is full brightness. */
-        private fun outline(x: FloatArray): FloatArray {
-            fun at(cx: Int, cy: Int) = x[cy.coerceIn(0, n - 1) * n + cx.coerceIn(0, n - 1)]
-            return FloatArray(n * n) { i ->
-                val cx = i % n
-                val cy = i / n
-                val gx = at(cx + 1, cy - 1) + 2 * at(cx + 1, cy) + at(cx + 1, cy + 1) -
-                    at(cx - 1, cy - 1) - 2 * at(cx - 1, cy) - at(cx - 1, cy + 1)
-                val gy = at(cx - 1, cy + 1) + 2 * at(cx, cy + 1) + at(cx + 1, cy + 1) -
-                    at(cx - 1, cy - 1) - 2 * at(cx, cy - 1) - at(cx + 1, cy - 1)
-                (sqrt(gx * gx + gy * gy) / 2.5f).coerceIn(0f, 1f)
-            }
-        }
+        private fun outline(x: FloatArray): FloatArray = pictureEdges(x, n)
 
         private companion object {
             /** How fast auto levels follow a new scene: about half a second at 60 fps. */
@@ -226,5 +214,19 @@ object VideoLights : Tunable {
         }
         onProgress(1f)
         return GlyphTrack(surface.channelCount, out)
+    }
+}
+
+/** Edge strength (Sobel) of an n × n picture, scaled so a sharp black-to-white edge is full brightness. Shared by video lights and album art. */
+internal fun pictureEdges(x: FloatArray, n: Int): FloatArray {
+    fun at(cx: Int, cy: Int) = x[cy.coerceIn(0, n - 1) * n + cx.coerceIn(0, n - 1)]
+    return FloatArray(n * n) { i ->
+        val cx = i % n
+        val cy = i / n
+        val gx = at(cx + 1, cy - 1) + 2 * at(cx + 1, cy) + at(cx + 1, cy + 1) -
+            at(cx - 1, cy - 1) - 2 * at(cx - 1, cy) - at(cx - 1, cy + 1)
+        val gy = at(cx - 1, cy + 1) + 2 * at(cx, cy + 1) + at(cx + 1, cy + 1) -
+            at(cx - 1, cy - 1) - 2 * at(cx, cy - 1) - at(cx + 1, cy - 1)
+        (sqrt(gx * gx + gy * gy) / 2.5f).coerceIn(0f, 1f)
     }
 }
