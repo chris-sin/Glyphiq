@@ -1,6 +1,7 @@
 package com.glyphiq.core.scene
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.scenes.Bits
 
 /**
  * One thing the user can change about a Glyph Toy: a choice among [choices], or an on/off
@@ -69,14 +70,29 @@ abstract class ToyScene : MatrixScene() {
         setOption(key, (option(key) + 1) % options.first { it.key == key }.count)
     }
 
+    /**
+     * True while the toy waits for its first nod since it was opened ([reset]): then the toy and its
+     * instructions ([Bits.tiltHint]: TILT / OR / SHAKE, filling the matrix) take turns, [TURN_MS] each.
+     * Once the toy has been played it must turn false for good (until [reset]), so the instructions
+     * never interrupt a game, a pause or the next round.
+     */
+    protected open val waitsForFirstNod: Boolean get() = false
+
     final override fun draw(canvas: MatrixCanvas, timeMs: Long) {
-        paint(canvas, timeMs)
+        if (waitsForFirstNod && timeMs % (2 * TURN_MS) >= TURN_MS) {
+            Bits.tiltHint(canvas, 220)
+        } else {
+            paint(canvas, timeMs)
+        }
         canvas.scale(LEVELS[option(BRIGHTNESS.key)])
     }
 
     protected abstract fun paint(canvas: MatrixCanvas, timeMs: Long)
 
     companion object {
+        /** How long the toy and its instructions each show, in turn, while it waits for the first nod. */
+        const val TURN_MS = 2000L
+
         val BRIGHTNESS = ToyOption("brightness", "Brightness", listOf("Soft", "Medium", "Full"), default = 2)
         private val LEVELS = doubleArrayOf(0.45, 0.7, 1.0)
     }

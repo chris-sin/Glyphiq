@@ -46,6 +46,9 @@ class DashScene(private val autoplay: Boolean = false) : GameScene() {
 
     override fun wants(event: GlyphEvent) = event is GlyphEvent.Press || event is GlyphEvent.LongPress
 
+    /** Before the first game since the toy was opened (a crash also comes back to READY, but then rounds > 0). */
+    override val waitsForFirstNod get() = mode == Mode.READY && rounds == 0
+
     override fun reset() {
         mode = idle
         super.reset()
@@ -165,10 +168,8 @@ class DashScene(private val autoplay: Boolean = false) : GameScene() {
             canvas.rect(px, ground - p.h, p.w, p.h, brightness = 190)
         }
         if (mode == Mode.READY) {
-            // A post waiting ahead, and an arrow bobbing up over the runner: "nod to jump".
+            // A post waiting ahead: nothing moves until the first nod.
             canvas.rect(16, ground - 2, 1, 2, brightness = 190)
-            val bob = if ((timeMs / 500) % 2 == 0L) 0 else -1
-            canvas.sprite(ARROW, RUNNER_X - 1, ground - RUNNER_H - ARROW.size - 2 + bob, brightness = 150)
         }
         if (!blink) {
             val top = ground - RUNNER_H - y.roundToInt()
@@ -209,6 +210,5 @@ class DashScene(private val autoplay: Boolean = false) : GameScene() {
         private val LEGS_A = listOf("#.#")
         private val LEGS_B = listOf(".#.")
         private val LEGS_AIR = listOf("#.#")
-        private val ARROW = listOf("..#..", ".###.", "#.#.#", "..#..", "..#..")
     }
 }

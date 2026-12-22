@@ -27,14 +27,29 @@ class DashSceneTest {
         assertTrue(frames.distinctBy { (0 until surface.channelCount).map(it::get) }.size > 100)
     }
 
+    private fun same(a: GlyphFrame, b: GlyphFrame) = (0 until surface.channelCount).all { a[it] == b[it] }
+
     @Test
-    fun `the game waits for the first nod`() {
-        val frames = play(10_000, step = 250)
-        // Standing still: only the arrow bobs (a 1 s cycle), so frames 2 s apart match.
-        for (i in 8 until frames.size) {
-            for (c in 0 until surface.channelCount) assertEquals("moved at ${i * 250} ms", frames[i - 8][c], frames[i][c])
+    fun `the game waits for the first nod, with instructions every other 2 s`() {
+        val frames = play(12_000, step = 200)
+        // Standing still, the game and the moving instructions take turns: the picture repeats every 4 s.
+        for (i in 20 until frames.size) {
+            for (c in 0 until surface.channelCount) assertEquals("moved at ${i * 200} ms", frames[i - 20][c], frames[i][c])
         }
-        assertTrue(frames.none(::showsScore))
+        // Both turns are still pictures (the game standing, then TILT / OR / SHAKE), and they differ.
+        assertTrue("game turn moved", same(frames[1], frames[9]))
+        assertTrue("instructions moved", same(frames[11], frames[19]))
+        assertTrue("no instructions", !same(frames[1], frames[11]))
+    }
+
+    @Test
+    fun `no instructions once the game has been played`() {
+        val frames = play(30_000, listOf(GlyphEvent.Press(1000)))
+        val crash = frames.indexOfFirst(::showsScore)
+        assertTrue("never crashed", crash > 0)
+        // Waiting again after the crash: a still picture, never the instructions.
+        val tail = frames.takeLast(150) // the last 5 s
+        assertTrue("instructions came back", tail.all { same(it, tail.first()) })
     }
 
     @Test

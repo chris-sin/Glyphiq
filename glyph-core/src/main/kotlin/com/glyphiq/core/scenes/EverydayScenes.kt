@@ -37,7 +37,13 @@ internal object Bits {
     val PLAY = listOf("#..", "##.", "###", "##.", "#..")
     val PAUSE = listOf("#.#", "#.#", "#.#", "#.#", "#.#")
     val NOTE = listOf("..#####", "..#...#", "..#...#", "..#...#", "###.###", "###.###")
-    val UP = listOf("..#..", ".###.", "#.#.#", "..#..", "..#..")
+
+    /** How to start a toy that waits for a nod, filling the matrix: TILT / OR / SHAKE. */
+    fun tiltHint(canvas: MatrixCanvas, brightness: Int) {
+        canvas.textCentered("TILT", 5, brightness)
+        canvas.textCentered("OR", 10, (brightness * 0.45).roundToInt())
+        canvas.textCentered("SHAKE", 15, brightness)
+    }
 
     /** A number counting up to [to] as [p] goes 0..1, slowing at the end. */
     fun countUp(to: Int, p: Double): Int = (to * easeOut(p)).roundToInt()
@@ -453,6 +459,11 @@ class FocusTimerScene : ToyScene() {
     /** Wall time if the app sends it, else scene time. */
     private fun now(t: Long): Long = wall?.let { it + (t - wallT) } ?: t
 
+    /** Started, paused or reset since the toy was opened (or a saved timer was restored). */
+    private var touched = false
+
+    override val waitsForFirstNod get() = !touched && !running
+
     override fun onEvent(event: GlyphEvent) {
         when (event) {
             is GlyphEvent.Clock -> {
@@ -460,6 +471,7 @@ class FocusTimerScene : ToyScene() {
                 wallT = event.timeMs
             }
             is GlyphEvent.Press -> {
+                touched = true
                 val n = now(event.timeMs)
                 if (running) {
                     remaining = (endsAt - n).coerceAtLeast(0)
@@ -470,6 +482,7 @@ class FocusTimerScene : ToyScene() {
                 }
             }
             is GlyphEvent.LongPress -> {
+                touched = true
                 onBreak = false
                 running = false
                 remaining = -1
@@ -496,6 +509,7 @@ class FocusTimerScene : ToyScene() {
         if (p.size != 3) return
         onBreak = p[0] == 1L
         running = p[1] == 1L
+        touched = true
         if (running) endsAt = p[2] else remaining = p[2]
         needsWall = running
     }
@@ -559,8 +573,6 @@ class FocusTimerScene : ToyScene() {
             }
         }
         if (label) canvas.textCentered(if (onBreak) "REST" else "WORK", 13, if (running) 170 else 110)
-        // Paused: a bobbing arrow says "nod to start".
-        if (!running) Bits.centred(canvas, Bits.UP, 18, (60 + 120 * breathe(timeMs, 1200)).roundToInt())
     }
 
     companion object {

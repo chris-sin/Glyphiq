@@ -50,6 +50,8 @@ class DiceScene : ToyScene() {
 
     private val rollMs get() = if (option("roll") == 0) 1000L else 380L
 
+    override val waitsForFirstNod get() = rolledAt == NEVER
+
     override fun onEvent(event: GlyphEvent) {
         when (event) {
             is GlyphEvent.Press -> if (rolledAt == NEVER || event.timeMs - rolledAt > rollMs) roll(event.timeMs)
@@ -157,6 +159,8 @@ class CoinScene : ToyScene() {
     private var heads = true
     private var streak = 0
 
+    override val waitsForFirstNod get() = flippedAt == NEVER
+
     override fun onEvent(event: GlyphEvent) {
         if (event is GlyphEvent.Press && (flippedAt == NEVER || event.timeMs - flippedAt > FLIP_MS)) {
             flippedAt = event.timeMs
@@ -176,10 +180,8 @@ class CoinScene : ToyScene() {
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         if (flippedAt == NEVER) {
-            // Waiting: a slow wobble hints that it turns, and an arrow says "nod".
-            val w = 0.75 + 0.25 * cos(timeMs / 700.0)
-            coin(canvas, w, -1.0, true, 170)
-            Bits.centred(canvas, Bits.UP, 20, (40 + 80 * breathe(timeMs, 1400)).roundToInt())
+            // Waiting: a slow wobble hints that it turns.
+            coin(canvas, 0.75 + 0.25 * cos(timeMs / 700.0), -1.0, true, 170)
             return
         }
         val since = timeMs - flippedAt
