@@ -2,6 +2,13 @@
 
 package com.oxkrish.glyphiq.ui
 
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.Icons
+import com.oxkrish.glyphiq.ui.components.IconBadge
+import com.oxkrish.glyphiq.ui.components.AllowRow
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.notificationsAllowed
+import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
@@ -77,6 +84,8 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     val surface = glyph.matrix
     val pane = rememberPinnedPreviewState()
     val editsText = !rotate && effect.defaultText != null
+    val notifyOk = rememberOnResume { context.notificationsAllowed() }
+    val askNotifications = rememberNotificationsRequest()
 
     val spec = remember(effect, values, rotate, rotateSeconds) { ShowSettings.spec(effect, values, rotate, rotateSeconds) }
     val title = if (rotate) "Shuffle" else effect.title
@@ -112,6 +121,20 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
             )
         },
     ) {
+        // As on the Music visualizer: say what Android still has to allow (it plays without, but then
+        // there's no notification to stop it from, which the notes below promise).
+        if (!notifyOk) {
+            SectionLabel("Allow")
+            GroupPanel {
+                AllowRow(
+                    "Notifications",
+                    "A quiet notification with a Stop button while it plays, so you can stop it from anywhere.",
+                    leading = { IconBadge(Icons.Filled.Notifications) },
+                    onAllow = askNotifications,
+                )
+            }
+        }
+
         // The light effect comes first, as on every other lights screen (the card has its own title).
         EffectPickerCard(effect, values, heard = null, surface = surface) {
             if (rotate) {

@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.ui.components.openNotificationAccess
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -357,5 +358,5 @@ internal fun WordList(description: String, placeholder: String, items: List<Stri
 @Composable
 internal fun NotificationAccessPanel(why: String) {
     val context = LocalContext.current
-    GroupPanel { AllowRow("Notification access", why) { context.startSafely(Triggers.accessIntent()) } }
+    GroupPanel { AllowRow("Notification access", why) { context.openNotificationAccess() } }
 }

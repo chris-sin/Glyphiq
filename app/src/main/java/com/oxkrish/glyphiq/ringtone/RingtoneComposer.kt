@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ringtone
 
+import com.oxkrish.glyphiq.ui.components.settingsHint
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -602,11 +603,16 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     /** What the user is making, from the Sounds tab's half: sets the first trim and the main Save button. */
     var use by mutableStateOf(RingtoneUse.RINGTONE)
 
+    /** A "Set as" waiting for "Modify system settings": finished (or explained) when the app comes back. */
+    private var pendingSetAs: RingtoneUse? = null
+
     fun setAs(use: RingtoneUse) {
         val uri = savedUri ?: return
         if (!RingtoneStore.canSetRingtone(context)) {
             if (RingtoneStore.requestWriteSettings(context)) {
-                notify("Allow \"Modify system settings\" for Glyphiq, then tap \"${use.action}\" again.")
+                pendingSetAs = use
+                // Over Android's page, in its own words (a toast shows two lines at most).
+                context.settingsHint("Turn on Allow modifying system settings")
             } else {
                 notify("This phone has no \"Modify system settings\" screen. Choose it in Settings › Sound instead.", Notice.Kind.ERROR)
             }
@@ -618,6 +624,17 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         } catch (e: Exception) {
             Log.e(TAG, "Setting the default ${use.name.lowercase()} sound failed", e)
             notify("Could not set it. Choose it in Settings › Sound instead.", Notice.Kind.ERROR)
+        }
+    }
+
+    /** Back from Android's "Modify system settings" page: finish the "Set as", or say why it wasn't. */
+    fun onResume() {
+        val use = pendingSetAs ?: return
+        pendingSetAs = null
+        if (RingtoneStore.canSetRingtone(context)) {
+            setAs(use)
+        } else {
+            notify("Not set: Glyphiq needs \"Modify system settings\" to change your sounds. Turn it on, then try again.", Notice.Kind.ERROR)
         }
     }
 

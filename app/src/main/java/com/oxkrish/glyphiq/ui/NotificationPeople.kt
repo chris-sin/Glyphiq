@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
@@ -189,10 +190,10 @@ private fun ContactsSuggestRow() {
     val context = LocalContext.current
     val ok = rememberOnResume { hasContacts(context) }
     // Android's dialog pauses the screen, so the answer is read again on resume.
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val ask = rememberPermissionRequest(Manifest.permission.READ_CONTACTS, "Tap Permissions › Contacts › Allow")
     if (ok) return
     TileDivider()
-    AllowRow("Suggest names as I type", "Searches your contacts as you type") { ask.launch(Manifest.permission.READ_CONTACTS) }
+    AllowRow("Suggest names as I type", "Searches your contacts as you type") { ask() }
 }
 
 /** A person's own look, whether they break through quiet hours, and remove. */

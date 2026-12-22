@@ -8,14 +8,14 @@ import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 import com.oxkrish.glyphiq.ui.components.Help
 import android.Manifest
+import com.oxkrish.glyphiq.ui.components.notificationsAllowed
+import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
+import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
@@ -65,31 +65,20 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
     val audioOk = rememberOnResume { LiveVisualizer.hasAudioPermission(context) }
     val notifyOk = rememberOnResume { context.notificationsAllowed() }
     val batteryOk = rememberOnResume { LiveVisualizer.isUnrestricted(context) }
-    var startAfterGrant by remember { mutableStateOf(false) }
-
-    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (startAfterGrant && result[Manifest.permission.RECORD_AUDIO] == true) LiveVisualizer.start(context)
-        startAfterGrant = false
+    // Audio (with notifications in the same dialog): Allow only asks, Start asks and then starts.
+    // The microphone has no "Always": "Ask every time" is the one-time grant that lapses, so the hint
+    // over app info steers away from it.
+    val notifications = listOf(Manifest.permission.POST_NOTIFICATIONS)
+    val askAudio = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO, MIC_HINT, also = notifications)
+    val askAudioThenStart = rememberPermissionRequest(Manifest.permission.RECORD_AUDIO, MIC_HINT, also = notifications) {
+        LiveVisualizer.start(context)
     }
-    fun askPermissions(thenStart: Boolean) {
-        val wanted = listOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
-        val activity = context as? Activity
-        // Android stops showing its dialog after the user declined twice: send them to the app's settings.
-        val blocked = wanted.any { p ->
-            settings.prefs.getBoolean("asked_$p", false) && activity?.shouldShowRequestPermissionRationale(p) == false &&
-                androidx.core.content.ContextCompat.checkSelfPermission(context, p) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        if (blocked) {
-            context.openAppSettings()
-            return
-        }
-        settings.prefs.edit { wanted.forEach { putBoolean("asked_$it", true) } }
-        startAfterGrant = thenStart
-        permissions.launch(wanted.toTypedArray())
-    }
+    val askNotifications = rememberNotificationsRequest()
 
     val supported = glyph.connected
-    val running = status.running
+    // Without audio access the service can't run (a refused start leaves a PROBLEM behind): offer
+    // Start, which asks, rather than a Stop that does nothing useful.
+    val running = status.running && audioOk
 
     // Preview and on/off stay pinned (shrinking to a mini player) while the settings scroll, as in the composer.
     val surface = glyph.matrix
@@ -114,18 +103,17 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
                 supported = supported,
                 onStart = {
                     glyph.setMirroring(false)
-                    if (audioOk) LiveVisualizer.start(context) else askPermissions(thenStart = true)
+                    askAudioThenStart()
                 },
                 onStop = { LiveVisualizer.stop(context) },
             )
         },
     ) {
         // What Android has to allow: only what's still missing. Once all is granted the section goes.
-        val ask = { askPermissions(thenStart = false) }
         val missing = listOfNotNull(
-            Missing(Icons.Filled.Info, "Audio access", "Lets Android hand Glyphiq a rough spectrum of what's playing. Nothing is recorded or stored.", ask)
+            Missing(Icons.Filled.Info, "Audio access", "Lets Android hand Glyphiq a rough spectrum of what's playing. Nothing is recorded or stored.", askAudio)
                 .takeIf { !audioOk },
-            Missing(Icons.Filled.Notifications, "Notification", "A quiet notification with a Stop button while it runs. Android requires one for background work.", ask)
+            Missing(Icons.Filled.Notifications, "Notifications", "A quiet notification with a Stop button while it runs, so you can stop it from anywhere.", askNotifications)
                 .takeIf { !notifyOk },
             Missing(Icons.Filled.Settings, "Run unrestricted", "Stops battery optimisation from pausing the visualizer. It already sleeps when nothing is playing.") {
                 context.requestUnrestricted()
@@ -201,11 +189,8 @@ private fun statusText(status: LiveVisualizer.Status, supported: Boolean): Strin
 /** Something Android still has to allow: what it is for, and how to ask. */
 private class Missing(val icon: ImageVector, val title: String, val why: String, val allow: () -> Unit)
 
-private fun Context.notificationsAllowed(): Boolean =
-    getSystemService(android.app.NotificationManager::class.java)?.areNotificationsEnabled() == true
-
 /** Android's one-tap "Allow / Deny" dialog for running unrestricted; falls back to the settings list. */
-@SuppressLint("BatteryLife") // sideloaded app; the user asks for this explicitly
+@SuppressLint("BatteryLife") // the user taps "Run unrestricted"; Google Play restricts this dialog to apps that need it
 private fun Context.requestUnrestricted() {
     val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
     try {
@@ -215,6 +200,5 @@ private fun Context.requestUnrestricted() {
     }
 }
 
-private fun Context.openAppSettings() {
-    runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) }
-}
+/** Over app info, in its own words; a toast shows two lines at most. */
+private const val MIC_HINT = "Tap Permissions › Microphone › Allow only while using the app"

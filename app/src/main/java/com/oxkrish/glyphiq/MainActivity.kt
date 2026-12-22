@@ -251,6 +251,12 @@ class MainActivity : ComponentActivity() {
         BackgroundModes.resumeAll(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Back from a settings page the app opened (e.g. "Modify system settings" for "Set as").
+        if (composerLazy.isInitialized()) composer.onResume()
+    }
+
     /** The user is leaving (Home, Recents): a "Later" icon and name change is applied now. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

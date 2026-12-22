@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.ui.components.openNotificationAccess
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oxkrish.glyphiq.ui.components.SubScreen
@@ -144,7 +145,7 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
         }
         if (toy == GlyphiqToys.NOW_PLAYING && !access) {
             TileDivider()
-            AllowRow("Notification access", "Needed to see what's playing") { context.startSafely(Triggers.accessIntent()) }
+            AllowRow("Notification access", "Needed to see what's playing") { context.openNotificationAccess() }
         }
         val options = scene?.options.orEmpty()
         if (options.isNotEmpty()) {

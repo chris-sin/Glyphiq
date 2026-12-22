@@ -303,8 +303,6 @@ object Triggers {
     fun hasNotificationAccess(context: Context): Boolean = context.getSystemService(NotificationManager::class.java)
         .isNotificationListenerAccessGranted(ComponentName(context, GlyphNotificationListener::class.java))
 
-    fun accessIntent(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-
     /**
      * Keeps exactly one host for the battery triggers: none when they're all off, the listener
      * when it's connected, else [TriggerService].
