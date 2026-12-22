@@ -9,6 +9,8 @@ kotlin {
 }
 
 dependencies {
+    // JSON tree API only (no compiler plugin): the open design format.
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }
 

@@ -1,5 +1,7 @@
 package com.glyphiq.core.show
 
+import com.glyphiq.core.design.DesignScene
+import com.glyphiq.core.design.GlyphDesign
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.DemoGroove
@@ -8,6 +10,7 @@ import com.glyphiq.core.ringtone.FPS
 import com.glyphiq.core.ringtone.LiveLights
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.scene.GlyphEvent
+import com.glyphiq.core.scene.GlyphScene
 import com.glyphiq.core.scenes.PulseScene
 import com.glyphiq.core.scenes.Scenes
 import kotlin.math.roundToInt
@@ -28,6 +31,9 @@ sealed interface ShowSpec {
      * self-playing demo. [sceneId] is a [com.glyphiq.core.scenes.Scenes] id.
      */
     data class Scene(val sceneId: String) : ShowSpec
+
+    /** A user's design, looping. */
+    data class Design(val design: GlyphDesign) : ShowSpec
 
     /** [items] in turn, each for [holdSeconds], crossfading into the next over a second. */
     data class Cycle(val items: List<ShowSpec>, val holdSeconds: Int) : ShowSpec {
@@ -70,12 +76,14 @@ class ShowPlayer(private val surface: MatrixSurface, spec: ShowSpec, private val
                 scene.render(surface, timeMs).toHardware(GlyphBrightness.SDK_MAX)
             }
         }
-        is ShowSpec.Scene -> {
-            val scene = Scenes.create(spec.sceneId)
-            var frame = 0L
-            Source { scene.render(surface, frame++ * 1000 / FPS).toHardware(GlyphBrightness.SDK_MAX) }
-        }
+        is ShowSpec.Scene -> scene(Scenes.create(spec.sceneId))
+        is ShowSpec.Design -> scene(DesignScene(spec.design))
         is ShowSpec.Cycle -> cycle(spec)
+    }
+
+    private fun scene(scene: GlyphScene): Source {
+        var frame = 0L
+        return Source { scene.render(surface, frame++ * 1000 / FPS).toHardware(GlyphBrightness.SDK_MAX) }
     }
 
     /** Each item for its hold; over the last [FADE] frames of a hold, the next one fades in. */
