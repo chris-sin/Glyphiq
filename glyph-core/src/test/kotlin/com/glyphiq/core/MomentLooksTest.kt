@@ -83,6 +83,20 @@ class MomentLooksTest {
     }
 
     @Test
+    fun `Orbit without Glide never moves, whatever the name's length`() {
+        val look = MomentLooks.orbit
+        val still = look.defaults().with("motion", 1f) // centrepiece Still, so only the text could move
+        for (name in listOf("Jo" to "Li", "Alexandra" to "Fernandes-Lopez", "Ann" to "Van der Berg")) {
+            val m = Moment(MomentKind.CALL, name.first, name.second)
+            val s = MomentScene(look, still, m)
+            val a = s.render(surface, 2000).toIntArray()
+            for (t in listOf(3000L, 5500L, 9000L)) assertTrue("$name stays still", a.contentEquals(s.render(surface, t).toIntArray()))
+            val g = MomentScene(look, still.with("glide", 1f), m)
+            assertTrue("$name glides when asked", !g.render(surface, 2000).toIntArray().contentEquals(g.render(surface, 3000).toIntArray()))
+        }
+    }
+
+    @Test
     fun `old saved looks map to the same looks`() {
         assertEquals(listOf("ripple", "glow", "comet", "iris", "scroll", "orbit", "card", "initials", "waterfall"), MomentLooks.legacyNotify.map { it.id })
         assertEquals(listOf("orbit", "card", "scroll", "initials", "waterfall", "ripple"), MomentLooks.legacyCall.map { it.id })

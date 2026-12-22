@@ -66,9 +66,16 @@ class MomentPrintTest {
         // A made-up icon: a filled square with a hole, as an app's small icon would arrive.
         val icon = IntArray(625) { i -> val x = i % 25; val y = i / 25; if (x in 5..19 && y in 5..19 && !(x in 10..14 && y in 10..14)) 255 else 0 }
         val at = System.getenv("GLYPH_PRINT_AT")?.toLongOrNull() ?: 1200L
-        for (look in MomentLooks.all) {
+        // GLYPH_PRINT_NAME="First Second" (a caller) and GLYPH_PRINT_LOOK=<id> narrow it down.
+        val name = System.getenv("GLYPH_PRINT_NAME")?.split(" ", limit = 2)
+        val only = System.getenv("GLYPH_PRINT_LOOK")
+        for (look in MomentLooks.all.filter { only == null || it.id == only }) {
             for (kind in MomentKind.entries) {
-                val moment = Moment(kind, if (kind == MomentKind.CALL) "John" else "Mum", if (kind == MomentKind.CALL) "Doe" else "Messages", icon)
+                val moment = when {
+                    name != null -> Moment(kind, name[0], name.getOrElse(1) { "" }, icon)
+                    kind == MomentKind.CALL -> Moment(kind, "John", "Doe", icon)
+                    else -> Moment(kind, "Mum", "Messages", icon)
+                }
                 val s = MomentScene(look, look.defaults(), moment)
                 val f = s.render(surface, at).toIntArray()
                 println("${look.title} $kind ${s.durationMs} ms")

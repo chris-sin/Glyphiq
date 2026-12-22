@@ -41,7 +41,7 @@ class NameLayouts(
 
     // How long each look needs to show the text once (0 = it fits and stands still).
     private fun lineMs(text: String) = if (PixelFont.width(text) > LINE_FITS) (PixelFont.width(text) + 21) * LINE_MS else 0L
-    private fun arcMs(text: String) = if (glide || text.length > ARC_LETTERS) ((text.length + ARC_LETTERS + 1) * GLIDE_MS).toLong() else 0L
+    private fun arcMs(text: String) = if (glide && text.isNotEmpty()) ((text.length + ARC_LETTERS + 1) * GLIDE_MS).toLong() else 0L
     private fun scrollStepMs(scale: Int) = if (scale >= 2) 55L else 75L
 
     /** Orbit: both names once. */
@@ -199,14 +199,16 @@ class NameLayouts(
 
     /**
      * [text] on the [upper] or lower arc of the edge, letters upright, reading in one direction on
-     * either arc. Still and centred if it fits and [glide] is off; otherwise it glides through the
-     * arc like a ticker, in the reading direction.
+     * either arc. With [glide] it glides through the arc like a ticker, in the reading direction.
+     * Without, it never moves: centred, up to [ARC_STILL] letters, a longer one cut short with a dot.
      */
-    private fun arcText(canvas: MatrixCanvas, text: String, upper: Boolean, t: Long, brightness: Int) {
-        if (text.isEmpty()) return
+    private fun arcText(canvas: MatrixCanvas, full: String, upper: Boolean, t: Long, brightness: Int) {
+        if (full.isEmpty()) return
+        val text = if (glide || full.length <= ARC_STILL) full else full.take(ARC_STILL - 1).trimEnd() + "."
         val step = LETTER_GAP / ARC_R
         val n = text.length
-        val moving = glide || n > ARC_LETTERS
+        val moving = glide
+        val half = if (moving) ARC_LETTERS / 2.0 else ARC_STILL / 2.0
         val tape = if (moving) n + ARC_LETTERS + 1 else n
         val phase = if (moving) (t.toDouble() / GLIDE_MS) % tape else 0.0
         for (i in 0 until n) {
@@ -218,7 +220,7 @@ class NameLayouts(
                 i - (n - 1) / 2.0
             }
             if (rtl) slot = -slot
-            val fade = (ARC_LETTERS / 2.0 + 0.5 - abs(slot)).coerceIn(0.0, 1.0)
+            val fade = (half + 0.5 - abs(slot)).coerceIn(0.0, 1.0)
             if (fade <= 0) continue
             val a = if (upper) slot * step else PI - slot * step
             val x = canvas.center + ARC_R * sin(a)
@@ -250,7 +252,10 @@ class NameLayouts(
         private const val CURSOR_W = 4
         private const val DIM = 0.25
         private const val ARC_R = 9.9
+        /** Letters seen at once on a gliding arc. */
         private const val ARC_LETTERS = 5
+        /** The most letters an arc shows standing still. */
+        private const val ARC_STILL = 6
         private const val LETTER_GAP = 4.4
         private const val GLIDE_MS = 380.0
         private const val LINE_FITS = 17
