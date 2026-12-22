@@ -450,10 +450,11 @@ def step_intro():
     tap("Get started", scroll=False)
     wait_text("Glyph Matrix ready", 10, contains=True)
     nodes = dump()
-    for t in ("System", "Music visualizer", "Live animation", "Call lights", "Notification lights",
-              "Battery lights"):
+    for t in ("System", "Music visualizer", "Call lights", "Notification lights", "Battery lights"):
         expect(find(t, nodes), f"Home has no '{t}'")
+    # Tools sit below the lights: Glyph Toys, then Live animation.
     scroll_to("Glyph Toys")
+    scroll_to("Live animation")
     # Home's pulse plays only on screen: it reaches the matrix only with mirroring on (off by default).
 
 
