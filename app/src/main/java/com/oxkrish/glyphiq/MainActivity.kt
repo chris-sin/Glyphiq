@@ -54,6 +54,7 @@ import com.oxkrish.glyphiq.ringtone.RingtoneComposerScreen
 import com.oxkrish.glyphiq.ui.DeveloperMode
 import com.oxkrish.glyphiq.ui.DeveloperScreen
 import com.oxkrish.glyphiq.ui.Destination
+import com.oxkrish.glyphiq.ui.designs.CanvasScreen
 import com.oxkrish.glyphiq.ui.designs.DesignsScreen
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.HomeScreen
@@ -230,6 +231,7 @@ class MainActivity : ComponentActivity() {
                             onBack = home,
                         )
                         Destination.DESIGNS -> DesignsScreen(glyph, onBack = home)
+                        Destination.CANVAS -> CanvasScreen(glyph, onBack = home, onSaved = { go(Destination.DESIGNS) })
                         Destination.DEVELOPER -> DeveloperScreen(glyph, onBack = home)
                         Destination.SETTINGS -> SettingsScreen(settings, onBack = home)
                         Destination.BATTERY_LIGHTS -> BatteryLightsScreen(glyph, onBack = home)

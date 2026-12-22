@@ -77,7 +77,7 @@ import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.theme.NothingRed
 
 /** Where the app is. Home holds the two tabs; each card opens one of the others. */
-enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS }
+enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS }
 
 /** Home's two tabs, as in Nothing's Glyph app: the matrix's features, and sounds (ringtones and notification sounds). */
 enum class HomeTab { GLYPH, SOUNDS }
@@ -271,16 +271,25 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                 ) { Icon(GlyphiqIcons.Design, null, cardIcon) }
             },
         )
-        if (DeveloperMode.unlocked) CardPair(
+        CardPair(
             {
                 FeatureCard(
-                    title = "Developer options",
-                    summary = "Test patterns, levels, LED map",
-                    onClick = { onNavigate(Destination.DEVELOPER) },
+                    title = "Canvas",
+                    summary = "Draw on the back, live; keep it in Designs",
+                    onClick = { onNavigate(Destination.CANVAS) },
                     modifier = it,
-                ) { Icon(Icons.Outlined.Build, null, cardIcon) }
+                ) { Icon(GlyphiqIcons.Canvas, null, cardIcon) }
             },
-            null,
+            if (DeveloperMode.unlocked) {
+                {
+                    FeatureCard(
+                        title = "Developer options",
+                        summary = "Test patterns, levels, LED map",
+                        onClick = { onNavigate(Destination.DEVELOPER) },
+                        modifier = it,
+                    ) { Icon(Icons.Outlined.Build, null, cardIcon) }
+                }
+            } else null,
         )
 
         Spacer(Modifier.size(8.dp))
@@ -327,8 +336,9 @@ private val HomeHelp = Help(
         "Pick one and press Start; it stays on until you stop it or the sleep timer ends.",
     "Glyph Toys" to "Battery, clock, focus timer, now playing, dice, a coin and games, living in Nothing's Glyph " +
         "Toys. Add them in Nothing's Glyph Toys page, then press the Glyph Button on the back to reach them.",
-    "Designs" to "Your own pictures and animations: import a picture, a GIF or a design file someone shared, " +
-        "then show it on the back.",
+    "Designs" to "Your own pictures and animations: draw one, import a picture, a GIF or a design file " +
+        "someone shared, then show it on the back.",
+    "Canvas" to "Draw dot by dot and watch it appear on the back as you go. Save keeps it in Designs.",
     "Call, notification and battery lights" to "Short lights when something happens, with Glyphiq closed: " +
         "who's calling while it rings, a notification from an app, person or group you picked, plugging in, " +
         "a low battery or a full charge.",

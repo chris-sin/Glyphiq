@@ -184,6 +184,22 @@ object GlyphiqIcons {
         }.build()
     }
 
+    /** Canvas: a dotted circle with a pen stroke across it, drawing on the matrix. */
+    val Canvas: ImageVector by lazy {
+        ImageVector.Builder("GlyphiqCanvas", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                for (i in 0 until 12) {
+                    val a = 2 * PI.toFloat() * i / 12
+                    circle(12f + 9.5f * cos(a), 12f + 9.5f * sin(a), 1.1f)
+                }
+            }
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2.2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(7.5f, 16.5f)
+                lineTo(16.5f, 7.5f)
+            }
+        }.build()
+    }
+
     /** Undo and redo: a hooked arrow, back to the left or on to the right. */
     val Undo: ImageVector by lazy { hookArrow("GlyphiqUndo", mirror = false) }
     val Redo: ImageVector by lazy { hookArrow("GlyphiqRedo", mirror = true) }
