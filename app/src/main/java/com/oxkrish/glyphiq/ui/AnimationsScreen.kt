@@ -34,8 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.oxkrish.glyphiq.show.GlyphShow
 import com.oxkrish.glyphiq.show.ShowSettings
 import com.oxkrish.glyphiq.ui.components.ChipRow
 import com.oxkrish.glyphiq.ui.components.DefaultSlider
@@ -46,7 +44,6 @@ import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
 import com.oxkrish.glyphiq.ui.components.NoteText
-import com.oxkrish.glyphiq.ui.components.ServiceControls
 import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
@@ -71,8 +68,7 @@ private val SLEEP_CHOICES = listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 6
 fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Live animation", onBack, AnimationsHelp) {
     val context = LocalContext.current
     val settings = remember { ShowSettings(context) }
-    val running by GlyphShow.running.collectAsStateWithLifecycle()
-    val problem by GlyphShow.problem.collectAsStateWithLifecycle()
+    val running = rememberShowPlaying() == ShowMode.ANIMATION
     var effect by remember { mutableStateOf(settings.effect) }
     var values by remember { mutableStateOf(settings.values) }
     var tempo by remember { mutableFloatStateOf(settings.tempo) }
@@ -80,7 +76,6 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     var rotateSeconds by remember { mutableIntStateOf(settings.rotateSeconds) }
     var sleepMinutes by remember { mutableIntStateOf(settings.sleepMinutes) }
     var stopAt by remember { mutableLongStateOf(settings.stopAt) }
-    val supported = glyph.connected
     val surface = glyph.matrix
     val pane = rememberPinnedPreviewState()
     val editsText = !rotate && effect.defaultText != null
@@ -100,24 +95,10 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
         jump = if (editsText) SettingsJump.EDIT_TEXT else SettingsJump.SETTINGS,
         preview = { ShowMatrix(remember(spec, tempo) { ShowPlayer(surface, spec, tempo.toDouble()) }, surface, Modifier.fillMaxSize()) },
         controls = {
-            ServiceControls(
-                title = title,
-                status = problem ?: when {
-                    !supported -> NEEDS_PHONE
-                    running && stopAt > 0 -> "Playing on the back · stops in ${remaining(stopAt)}"
-                    running -> "Playing on the back"
-                    else -> "Not playing"
-                },
-                live = running,
-                problem = problem != null,
-                running = running,
-                supported = supported,
-                onStart = {
-                    glyph.setMirroring(false)
-                    GlyphShow.start(context)
-                    stopAt = settings.stopAt
-                },
-                onStop = { GlyphShow.stop(context) },
+            ShowControls(
+                glyph, ShowMode.ANIMATION, title,
+                playingNote = if (stopAt > 0) "stops in ${remaining(stopAt)}" else null,
+                onStarted = { stopAt = settings.stopAt },
             )
         },
     ) {
@@ -142,6 +123,7 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 settings.rotate = false
             }
             effect = it
+            settings.playsDesign = false
             settings.effect = it
             customised(it.defaults(values))
         }

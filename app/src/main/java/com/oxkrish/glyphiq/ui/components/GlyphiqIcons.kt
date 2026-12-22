@@ -173,6 +173,17 @@ object GlyphiqIcons {
         }.build()
     }
 
+    /** Designs: a heart drawn in dots, as a design is drawn on the matrix. */
+    val Design: ImageVector by lazy {
+        ImageVector.Builder("GlyphiqDesign", 24.dp, 24.dp, 24f, 24f).apply {
+            path(fill = SolidColor(Color.Black)) {
+                listOf(".X.X.", "XXXXX", "XXXXX", ".XXX.", "..X..").forEachIndexed { y, row ->
+                    row.forEachIndexed { x, c -> if (c == 'X') circle(4f + 4f * x, 4f + 4f * y, 1.6f) }
+                }
+            }
+        }.build()
+    }
+
     /** Music visualizer: level bars of different heights, like the lights following a song. */
     val Levels: ImageVector by lazy {
         ImageVector.Builder("GlyphiqLevels", 24.dp, 24.dp, 24f, 24f).apply {

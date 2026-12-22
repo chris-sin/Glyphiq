@@ -65,6 +65,7 @@ import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.oxkrish.glyphiq.show.GlyphShow
+import com.oxkrish.glyphiq.design.Designs
 import com.oxkrish.glyphiq.show.ShowSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.theme.NothingRed
 
 /** Where the app is. Home holds the two tabs; each card opens one of the others. */
-enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS }
+enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS }
 
 /** Home's two tabs, as in Nothing's Glyph app: the matrix's features, and sounds (ringtones and notification sounds). */
 enum class HomeTab { GLYPH, SOUNDS }
@@ -128,10 +129,10 @@ fun HomeScreen(
 private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) {
     val context = LocalContext.current
     val live by LiveVisualizer.status.collectAsStateWithLifecycle()
-    val showOn by GlyphShow.running.collectAsStateWithLifecycle()
+    val playing = rememberShowPlaying()
+    val showOn = playing != null
     val connected = glyph.connected
     val liveSettings = remember { LiveSettings(context) }
-    val showSettings = remember { ShowSettings(context) }
     val triggers = remember { TriggerSettings(context) }
     val cardIcon = Modifier.size(26.dp)
     Column(
@@ -187,17 +188,6 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
         CardPair(
             {
                 FeatureCard(
-                    title = "Live animation",
-                    summary = if (showOn) "On · ${showSettings.summary}" else "Your name or a pattern, looping until you stop it",
-                    onClick = { onNavigate(Destination.ANIMATIONS) },
-                    modifier = it,
-                    checked = showOn,
-                    toggleEnabled = connected,
-                    onCheckedChange = { on -> if (on) GlyphShow.start(context) else GlyphShow.stop(context) },
-                ) { Icon(GlyphiqIcons.Animation, null, cardIcon) }
-            },
-            {
-                FeatureCard(
                     title = "Call lights",
                     summary = if (callsOn) "On · shows who's calling" else "Shows who's calling",
                     onClick = { onNavigate(Destination.CALL_LIGHTS) },
@@ -214,8 +204,6 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                     },
                 ) { Icon(GlyphiqIcons.Call, null, cardIcon) }
             },
-        )
-        CardPair(
             {
                 FeatureCard(
                     title = "Notification lights",
@@ -234,6 +222,8 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                     },
                 ) { Icon(GlyphiqIcons.Bell, null, cardIcon) }
             },
+        )
+        CardPair(
             {
                 FeatureCard(
                     title = "Battery lights",
@@ -250,6 +240,7 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                     },
                 ) { Icon(GlyphiqIcons.Battery, null, cardIcon) }
             },
+            null,
         )
 
         Spacer(Modifier.size(12.dp))
@@ -265,19 +256,32 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                 toysOn = GlyphiqToys.entries.associateWith { it.isEnabled(context) }
             },
         ) { ToyCircles(toysOn) }
-        if (DeveloperMode.unlocked) {
-            CardPair(
-                {
-                    FeatureCard(
-                        title = "Developer options",
-                        summary = "Test patterns, levels, LED map",
-                        onClick = { onNavigate(Destination.DEVELOPER) },
-                        modifier = it,
-                    ) { Icon(Icons.Outlined.Build, null, cardIcon) }
-                },
-                null,
-            )
-        }
+        CardPair(
+            {
+                ShowCard(
+                    ShowMode.ANIMATION, playing, "Live animation", "Your name or a pattern, looping until you stop it",
+                    Destination.ANIMATIONS, connected, onNavigate, it, ready = { true },
+                ) { Icon(GlyphiqIcons.Animation, null, cardIcon) }
+            },
+            {
+                ShowCard(
+                    ShowMode.DESIGN, playing, "Designs", "Your pictures and GIFs on the back",
+                    Destination.DESIGNS, connected, onNavigate, it,
+                    ready = { ShowSettings(context).design?.let { Designs.exists(context, it) } == true },
+                ) { Icon(GlyphiqIcons.Design, null, cardIcon) }
+            },
+        )
+        if (DeveloperMode.unlocked) CardPair(
+            {
+                FeatureCard(
+                    title = "Developer options",
+                    summary = "Test patterns, levels, LED map",
+                    onClick = { onNavigate(Destination.DEVELOPER) },
+                    modifier = it,
+                ) { Icon(Icons.Outlined.Build, null, cardIcon) }
+            },
+            null,
+        )
 
         Spacer(Modifier.size(8.dp))
         InfoNote(
@@ -323,6 +327,8 @@ private val HomeHelp = Help(
         "Pick one and press Start; it stays on until you stop it or the sleep timer ends.",
     "Glyph Toys" to "Battery, clock, focus timer, now playing, dice, a coin and games, living in Nothing's Glyph " +
         "Toys. Add them in Nothing's Glyph Toys page, then press the Glyph Button on the back to reach them.",
+    "Designs" to "Your own pictures and animations: import a picture, a GIF or a design file someone shared, " +
+        "then show it on the back.",
     "Call, notification and battery lights" to "Short lights when something happens, with Glyphiq closed: " +
         "who's calling while it rings, a notification from an app, person or group you picked, plugging in, " +
         "a low battery or a full charge.",
@@ -370,6 +376,43 @@ private fun ToyCircles(enabled: Map<GlyphiqToys, Boolean>) {
 private const val MAX_CIRCLES = 5
 
 /** Two half-width [FeatureCard]s side by side, as tall as the taller one; without [second], half the row stays empty. */
+/**
+ * A card for one [mode] of the shared player (Live animation, Designs): its switch starts or stops
+ * it from Home; with nothing to play yet ([ready] false) it opens the [page] instead.
+ */
+@Composable
+private fun ShowCard(
+    mode: ShowMode,
+    playing: ShowMode?,
+    title: String,
+    idle: String,
+    page: Destination,
+    connected: Boolean,
+    onNavigate: (Destination) -> Unit,
+    modifier: Modifier,
+    ready: () -> Boolean,
+    icon: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val on = playing == mode
+    FeatureCard(
+        title = title,
+        summary = if (on) "On · ${remember(on) { ShowSettings(context).summary }}" else idle,
+        onClick = { onNavigate(page) },
+        modifier = modifier,
+        checked = on,
+        toggleEnabled = connected,
+        onCheckedChange = { start ->
+            when {
+                !start -> GlyphShow.stop(context)
+                !ready() -> onNavigate(page)
+                else -> GlyphShow.start(context, design = mode == ShowMode.DESIGN)
+            }
+        },
+        icon = icon,
+    )
+}
+
 @Composable
 private fun CardPair(first: @Composable (Modifier) -> Unit, second: (@Composable (Modifier) -> Unit)?) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

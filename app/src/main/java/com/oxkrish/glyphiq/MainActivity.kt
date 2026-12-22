@@ -54,6 +54,7 @@ import com.oxkrish.glyphiq.ringtone.RingtoneComposerScreen
 import com.oxkrish.glyphiq.ui.DeveloperMode
 import com.oxkrish.glyphiq.ui.DeveloperScreen
 import com.oxkrish.glyphiq.ui.Destination
+import com.oxkrish.glyphiq.ui.designs.DesignsScreen
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.HomeScreen
 import com.oxkrish.glyphiq.ui.ToysScreen
@@ -228,6 +229,7 @@ class MainActivity : ComponentActivity() {
                             onOpenManager = if (GlyphBackends.isNothingPhone) ::openToysManager else null,
                             onBack = home,
                         )
+                        Destination.DESIGNS -> DesignsScreen(glyph, onBack = home)
                         Destination.DEVELOPER -> DeveloperScreen(glyph, onBack = home)
                         Destination.SETTINGS -> SettingsScreen(settings, onBack = home)
                         Destination.BATTERY_LIGHTS -> BatteryLightsScreen(glyph, onBack = home)
@@ -299,6 +301,7 @@ class MainActivity : ComponentActivity() {
     private fun destinationOf(intent: Intent?): Destination? = when (intent?.getStringExtra(EXTRA_DESTINATION)) {
         DESTINATION_LIVE -> Destination.LIVE
         DESTINATION_ANIMATIONS -> Destination.ANIMATIONS
+        DESTINATION_DESIGNS -> Destination.DESIGNS
         DESTINATION_BATTERY_LIGHTS -> Destination.BATTERY_LIGHTS
         else -> null
     }
@@ -308,6 +311,7 @@ class MainActivity : ComponentActivity() {
         const val DESTINATION_LIVE = "live"
         private const val SPLASH_FADE_MS = 200L
         const val DESTINATION_ANIMATIONS = "animations"
+        const val DESTINATION_DESIGNS = "designs"
         const val DESTINATION_BATTERY_LIGHTS = "battery_lights"
     }
 

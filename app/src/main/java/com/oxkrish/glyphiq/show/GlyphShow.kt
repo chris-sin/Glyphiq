@@ -12,6 +12,8 @@ import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.prefs.float
 import com.oxkrish.glyphiq.prefs.int
 import com.oxkrish.glyphiq.prefs.long
+import com.oxkrish.glyphiq.prefs.string
+import com.oxkrish.glyphiq.design.Designs
 import com.oxkrish.glyphiq.live.LiveSettings
 import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.glyphiq.core.ringtone.DemoGroove
@@ -53,11 +55,16 @@ object GlyphShow {
         _running.value = value
     }
 
-    fun start(context: Context) {
+    /**
+     * Starts the player with the Live animation, or with the picked [design] (Designs). The sleep
+     * timer belongs to the Live animation.
+     */
+    fun start(context: Context, design: Boolean = false) {
         // One mode on the matrix at a time.
         if (LiveSettings(context).enabled || LiveVisualizer.ownsMatrix) LiveVisualizer.stop(context)
         ShowSettings(context).apply {
-            armSleepTimer()
+            playsDesign = design
+            if (design) stopAt = 0L else armSleepTimer()
             enabled = true
         }
         launch(context)
@@ -87,6 +94,7 @@ object GlyphShow {
 
 /** What the animations mode shows. Written by the screen; the service listens for changes. */
 class ShowSettings(context: Context) {
+    private val app = context.applicationContext
     val prefs: SharedPreferences = context.applicationContext.getSharedPreferences("glyph_show", Context.MODE_PRIVATE)
     private val choice = EffectPrefs(prefs, "effect", "values", "tomoe")
 
@@ -96,6 +104,10 @@ class ShowSettings(context: Context) {
     }
 
     var enabled by prefs.boolean("enabled")
+
+    /** The design picked on the Designs page (its id), and whether the player shows it instead of the animation. */
+    var design: String? by prefs.string(KEY_DESIGN)
+    var playsDesign by prefs.boolean(KEY_PLAYS_DESIGN)
 
     var effect: RingtoneEffect by choice::effect
     var values: EffectValues by choice::values
@@ -117,18 +129,25 @@ class ShowSettings(context: Context) {
     }
 
     /** The animation as core describes it. */
-    val spec: ShowSpec get() = spec(effect, values, rotate, rotateSeconds)
+    val spec: ShowSpec get() = playingDesign?.let(ShowSpec::Design) ?: spec(effect, values, rotate, rotateSeconds)
+
+    private val playingDesign get() = design?.takeIf { playsDesign }?.let { Designs.load(app, it) }
+
+    /** The notification's title: which page's player it is, and what plays. */
+    val heading: String get() = (if (playsDesign && design != null) "Designs" else "Live animation") + " · " + summary
 
     /** One line for the notification and the home tile. */
     val summary: String
-        get() = if (rotate) "Shuffle"
+        get() = playingDesign?.meta?.title?.ifEmpty { "Untitled" } ?: if (rotate) "Shuffle"
         else values.text.takeIf { effect.defaultText != null && it.isNotBlank() }?.let { "“${it.trim()}”" } ?: effect.title
 
     /** Keys whose change means a different animation. */
-    val specKeys: Set<String> get() = choice.keys + KEY_TEMPO + KEY_ROTATE + KEY_ROTATE_SECONDS
+    val specKeys: Set<String> get() = choice.keys + KEY_DESIGN + KEY_PLAYS_DESIGN + KEY_TEMPO + KEY_ROTATE + KEY_ROTATE_SECONDS
 
     companion object {
         internal const val KEY_STOP_AT = "stop_at"
+        private const val KEY_DESIGN = "design"
+        const val KEY_PLAYS_DESIGN = "plays_design"
         private const val KEY_TEMPO = "tempo"
         private const val KEY_ROTATE = "rotate"
         private const val KEY_ROTATE_SECONDS = "rotate_seconds"

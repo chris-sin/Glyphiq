@@ -268,6 +268,16 @@
             <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_coin_summary" />
             <meta-data android:name="com.nothing.glyph.toy.longpress" android:value="1" />
         </service>
+        <!-- Shares a design's file with the app the user picks. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
     </application>
 
 </manifest>

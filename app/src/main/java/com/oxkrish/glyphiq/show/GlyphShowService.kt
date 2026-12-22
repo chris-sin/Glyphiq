@@ -151,8 +151,8 @@ class GlyphShowService : Service() {
 
     private fun notification(): Notification {
         val stopAt = settings.stopAt
-        return foregroundNotification(CHANNEL, MainActivity.DESTINATION_ANIMATIONS, Intent(this, GlyphShowService::class.java).setAction(ACTION_STOP))
-            .setContentTitle("Live animation · ${settings.summary}")
+        return foregroundNotification(CHANNEL, if (settings.playsDesign) MainActivity.DESTINATION_DESIGNS else MainActivity.DESTINATION_ANIMATIONS, Intent(this, GlyphShowService::class.java).setAction(ACTION_STOP))
+            .setContentTitle(settings.heading)
             .setContentText(if (stopAt > 0L) "On the Glyph Matrix · sleep timer" else "Playing on the Glyph Matrix")
             .apply {
                 // A countdown to the sleep timer's end.
@@ -163,7 +163,7 @@ class GlyphShowService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.oxkrish.glyphiq.show.STOP"
-        private val CHANNEL = ForegroundChannel("glyph_show", "Live animation", "Shown while an animation plays on the Glyph Matrix")
+        private val CHANNEL = ForegroundChannel("glyph_show", "Live animation and designs", "Shown while an animation or a design plays on the Glyph Matrix")
         private const val NOTIFICATION_ID = 8
         private const val TICK_MS = 33L
         private const val STEPS_PER_TICK = 2
