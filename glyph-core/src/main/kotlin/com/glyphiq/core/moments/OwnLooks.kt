@@ -9,6 +9,9 @@ import com.glyphiq.core.events.PhoneEvent
  */
 object OwnLooks {
     fun of(e: PhoneEvent): List<MomentLook> = when (e) {
+        PhoneEvent.UNLOCK -> ScreenLooks.unlock
+        PhoneEvent.LOCK -> ScreenLooks.lock
+        PhoneEvent.ALARM -> ScreenLooks.alarm
         else -> emptyList()
     }
 

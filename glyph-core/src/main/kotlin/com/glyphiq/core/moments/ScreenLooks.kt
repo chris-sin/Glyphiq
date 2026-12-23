@@ -1,0 +1,490 @@
+package com.glyphiq.core.moments
+
+import com.glyphiq.core.moments.MomentLooks.look
+import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.arcStroke
+import com.glyphiq.core.render.area
+import com.glyphiq.core.render.bell
+import com.glyphiq.core.render.breathe
+import com.glyphiq.core.render.dot
+import com.glyphiq.core.render.easeOut
+import com.glyphiq.core.render.eye
+import com.glyphiq.core.render.moon
+import com.glyphiq.core.render.outline
+import com.glyphiq.core.render.padlock
+import com.glyphiq.core.render.pointOn
+import com.glyphiq.core.render.power
+import com.glyphiq.core.render.smooth
+import com.glyphiq.core.render.stroke
+import com.glyphiq.core.render.strokes
+import com.glyphiq.core.render.sun
+import com.glyphiq.core.render.turnsOf
+import com.glyphiq.core.render.unit
+import com.glyphiq.core.render.window
+import com.glyphiq.core.render.wrap
+import com.glyphiq.core.ringtone.EffectParam
+import com.glyphiq.core.ringtone.ParamGroup.LOOK
+import com.glyphiq.core.render.PixelFont
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * Screen lights' own looks: Unlock (opening, welcoming), Lock (closing, winding down) and Alarm
+ * and timer (held: loops while it rings, insistent but calm). Drawn in units (`render/Sketch.kt`,
+ * `render/Drawings.kt`); one brightness per part, shading through [MomentFrame.shade]. Glyphiq's
+ * own designs. Ids are saved: never rename one.
+ */
+internal object ScreenLooks {
+    private const val FULL = 255
+    private val WORDS = listOf("WAKE", "UP!", "RISE", "TIME")
+    private val STARS = listOf(4.0 to 5.0, 19.5 to 4.0, 21.0 to 11.0, 3.0 to 13.0, 18.5 to 15.5, 6.0 to 2.5, 16.0 to 7.0, 20.0 to 8.5)
+
+    private fun own(id: String, title: String, description: String, section: MomentSection, pass: Long, vararg params: EffectParam, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
+        look(id, title, description, section, *params, centre = false, pass = { pass }, draw = draw)
+
+    // ------------------------------------------------------------------ shared motions
+
+    /**
+     * Camera-shutter blades: an aperture [open] (0 = shut, 1 = gone) with [n] blades turning as it
+     * opens. The blades' edges and the aperture are lines; the blades themselves only shading.
+     */
+    private fun MatrixCanvas.shutter(open: Double, n: Int, m: MomentFrame) {
+        val a = 11.5 * open
+        val rot = open * 0.15
+        fun blade(u: Double, v: Double): Boolean {
+            val local = (wrap((turnsOf(u, v, 12.0, 12.0) - rot) * n, 1.0) - 0.5) * 2 * PI / n
+            return hypot(u - 12, v - 12) * cos(local) > a
+        }
+        area(m.shade(70)) { u, v -> blade(u, v) }
+        outline(FULL) { u, v -> !blade(u, v) }
+        val corner = (a / cos(PI / n)).coerceAtMost(11.5)
+        for (i in 0 until n) {
+            // Each blade's edge, from the aperture's corner to the rim; it shrinks away as the blades open.
+            val at = rot + (i + 0.5) / n
+            val (x0, y0) = pointOn(12.0, 12.0, corner, at)
+            val (x1, y1) = pointOn(12.0, 12.0, 11.5, at + 0.12 * (1 - open))
+            stroke(x0, y0, x1, y1, FULL)
+        }
+        rim(FULL)
+    }
+
+    /** A screen of scan lines squashed to [h] (1 = whole, 0 = a line) and [w] wide (1 = whole, 0 = a dot). */
+    private fun MatrixCanvas.screen(h: Double, w: Double) {
+        if (h > 0.06) area(FULL) { u, v -> abs(v - 12) <= 11 * h && ((v - 12) / h).roundToInt() % 2 == 0 && hypot((u - 12), (v - 12) / h) <= 11.5 }
+        else if (w > 0.05) stroke(12 - 11 * w, 12.0, 12 + 11 * w, 12.0, FULL)
+    }
+
+    /** The disc folded along its middle: the top half squashed to [top], the bottom to [bottom] (0..1). */
+    private fun MatrixCanvas.folded(top: Double, bottom: Double, m: MomentFrame) {
+        fun inside(u: Double, v: Double): Boolean {
+            val k = if (v < 12) top else bottom
+            if (k <= 0.02) return false
+            val y = 12 + (v - 12) / k
+            return hypot(u - 12, y - 12) <= 10.5
+        }
+        outline(FULL) { u, v -> inside(u, v) }
+        area(m.shade(60)) { u, v -> inside(u, v) }
+        val w = 10.5 * (0.3 + 0.7 * maxOf(top, bottom))
+        stroke(12 - w, 12.0, 12 + w, 12.0, FULL)
+    }
+
+    // ------------------------------------------------------------------ unlock
+
+    val shutterOpen = own(
+        "unlock-shutter", "Shutter", "Camera blades twist open from the middle", MomentSection.UNLOCK, 1800,
+        EffectParam("blades", "Blades", 5f, 8f, 6f, 1f),
+    ) { c, t, m -> c.shutter(easeOut(window(t, 200, 1400)), m.num("blades", 6f).toInt(), m) }
+
+    val padlockOpen = own(
+        "unlock-padlock", "Padlock", "The shackle pops up and swings open", MomentSection.UNLOCK, 2000,
+        EffectParam.toggle("keyhole", "Keyhole", true, LOOK),
+    ) { c, t, m ->
+        c.padlock(11.0, 2.2 * easeOut(window(t, 300, 700)), smooth(window(t, 700, 1300)), FULL, m.flag("keyhole"))
+        c.rim(m.shade(70))
+    }
+
+    val keyhole = own(
+        "keyhole", "Keyhole", "A key turns in the keyhole and light floods out of it", MomentSection.UNLOCK, 2200,
+        EffectParam.toggle("flood", "Light floods out", true, LOOK),
+    ) { c, t, m ->
+        val turn = smooth(window(t, 300, 900)) * 0.25
+        val flood = if (m.flag("flood")) easeOut(window(t, 1000, 1900)) * 12 else 0.0
+        fun hole(u: Double, v: Double) = hypot(u - 12, v - 9.5) <= 2.6 || (v in 9.5..16.0 && abs(u - 12) <= 1 + (v - 9.5) * 0.25)
+        c.outline(FULL) { u, v -> hole(u, v) }
+        val (kx, ky) = pointOn(12.0, 9.5, 2.0, turn)
+        c.stroke(12.0, 9.5, kx, ky, FULL, 1.2)
+        if (flood > 0) c.area(FULL) { u, v -> hypot(u - 12, v - 11) in flood - 1.2..flood }
+        c.area(m.shade(60)) { u, v -> hole(u, v) }
+    }
+
+    val sunrise = own(
+        "sunrise", "Sunrise", "The sun climbs over the horizon and fans out its rays", MomentSection.UNLOCK, 2400,
+        EffectParam("rays", "Rays", 6f, 12f, 8f, 1f),
+    ) { c, t, m ->
+        val rise = easeOut(window(t, 0, 1400))
+        val cy = 20 - 9 * rise
+        c.stroke(1.0, 17.0, 23.0, 17.0, FULL)
+        c.sun(12.0, cy, 3.5, m.num("rays", 8f).toInt(), 2.5 * smooth(window(t, 900, 1700)), t / 12000.0, FULL, horizon = 16.5)
+        c.area(m.shade(45)) { _, v -> v > 17.6 }
+    }
+
+    val lotus = own(
+        "lotus", "Lotus", "Petals fan open from the bottom like a lotus waking", MomentSection.UNLOCK, 2200,
+        EffectParam("petals", "Petals", 3f, 7f, 5f, 1f),
+    ) { c, t, m ->
+        val n = m.num("petals", 5f).toInt()
+        val open = easeOut(window(t, 100, 1500))
+        val spread = 0.06 + 0.32 * open
+        for (i in 0 until n) {
+            val a = if (n == 1) 0.0 else -spread + 2 * spread * i / (n - 1)
+            val len = 6.5 + 2.5 * (1 - abs(a) / 0.4)
+            c.outline(FULL) { u, v ->
+                val dx = u - 12; val dy = v - 18
+                val along = -dy * cos(2 * PI * a) + dx * sin(2 * PI * a)
+                val across = dx * cos(2 * PI * a) + dy * sin(2 * PI * a)
+                along in 0.0..len && abs(across) <= 1.8 * sin(PI * along / len)
+            }
+        }
+        c.stroke(5.0, 19.0, 19.0, 19.0, FULL)
+        c.area(m.shade(50)) { _, v -> v > 19.6 }
+    }
+
+    val curtainOpen = own(
+        "curtain-open", "Curtain", "Two curtains draw apart onto a bright ring", MomentSection.UNLOCK, 2000,
+        EffectParam.choice("direction", "Opens", listOf("Sideways", "Up and down"), 0, LOOK),
+    ) { c, t, m ->
+        val gap = 12.5 * easeOut(window(t, 300, 1400))
+        val upDown = m.num("direction") >= 0.5f
+        fun cloth(u: Double, v: Double) = abs(if (upDown) v - 12 else u - 12) >= gap
+        c.area(m.shade(70)) { u, v -> cloth(u, v) }
+        c.outline(FULL) { u, v -> cloth(u, v) }
+        c.dot(12.0, 12.0, 1.5 * smooth(window(t, 900, 1600)), FULL)
+        c.rim(FULL)
+    }
+
+    val boot = own(
+        "boot", "Boot", "Dots switch on along a spiral, then a ring closes round them", MomentSection.UNLOCK, 2200,
+        EffectParam("dots", "Dots", 12f, 40f, 24f, 1f),
+    ) { c, t, m ->
+        val n = m.num("dots", 24f).toInt()
+        for (i in 0 until n) {
+            val at = 100L + i * 1200L / n
+            if (t < at) continue
+            val (x, y) = pointOn(12.0, 12.0, 1.0 + 9.0 * i / n, i * 0.38196)
+            c.dot(x, y, 0.5, FULL)
+        }
+        c.arcStroke(12.0, 12.0, 11.0, 0.0, easeOut(window(t, 1300, 1900)), FULL)
+        c.rim(m.shade(60))
+    }
+
+    val waveHello = own(
+        "wave-hello", "Wave hello", "A hand waves hello", MomentSection.UNLOCK, 2200,
+        EffectParam("waves", "Waves", 1f, 3f, 2f, 1f),
+    ) { c, t, m ->
+        val waves = m.num("waves", 2f)
+        val q = window(t, 200, 1800)
+        val a = 0.35 * sin(2 * PI * waves * q) * (1 - q * 0.3)
+        val s = sin(a); val co = cos(a)
+        fun hand(u: Double, v: Double): Boolean {
+            val x = co * (u - 12) + s * (v - 19)
+            val y = -s * (u - 12) + co * (v - 19)
+            val palm = abs(x) <= 3.2 && y in -8.0..-2.0
+            val fingers = (0 until 4).any { k -> abs(x - (-2.4 + k * 1.6)) <= 0.6 && y in -12.5 + abs(k - 1.5) * 0.8..-7.5 }
+            val thumb = abs(x - 4.2 + (y + 4) * 0.6) <= 0.6 && y in -6.5..-3.0
+            val wrist = abs(x) <= 2.2 && y in -2.0..0.5
+            return palm || fingers || thumb || wrist
+        }
+        c.outline(FULL) { u, v -> hand(u, v) }
+        c.area(m.shade(60)) { u, v -> hand(u, v) }
+    }
+
+    val wakeEye = own(
+        "wake-eye", "Waking eye", "An eye opens, looks around and blinks", MomentSection.UNLOCK, 2400,
+        EffectParam.toggle("blink", "Blink", true, LOOK),
+    ) { c, t, m ->
+        var open = easeOut(window(t, 100, 800))
+        if (m.flag("blink") && t in 1700..1950) open *= abs(cos(PI * (t - 1700) / 250.0))
+        val look = sin(2 * PI * window(t, 800, 1700)) * 0.8
+        c.eye(12.0, 12.0, 9.0, open, look, FULL)
+        c.rim(m.shade(60))
+    }
+
+    val powerOn = own(
+        "power-on", "Power on", "The power symbol draws itself and a ring lights round it", MomentSection.UNLOCK, 2000,
+        EffectParam.toggle("ring", "Ring", true, LOOK),
+    ) { c, t, m ->
+        c.power(12.0, 13.0, 5.5, easeOut(window(t, 100, 800)), easeOut(window(t, 600, 1000)), FULL)
+        if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, 0.0, easeOut(window(t, 900, 1500)), FULL)
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 13) <= 4.2 }
+    }
+
+    // ------------------------------------------------------------------ lock
+
+    val shutterClose = own(
+        "lock-shutter", "Shutter", "Camera blades twist shut over the middle", MomentSection.LOCK, 1600,
+        EffectParam("blades", "Blades", 5f, 8f, 6f, 1f),
+    ) { c, t, m -> c.shutter(1 - easeOut(window(t, 100, 1000)), m.num("blades", 6f).toInt(), m) }
+
+    val padlockSnap = own(
+        "lock-padlock", "Padlock", "The open shackle swings round and snaps shut", MomentSection.LOCK, 1800,
+        EffectParam.toggle("keyhole", "Keyhole", true, LOOK),
+    ) { c, t, m ->
+        val shut = smooth(window(t, 200, 800))
+        val snap = easeOut(window(t, 800, 1000))
+        val jolt = if (t in 1000..1150) 0.5 * sin(PI * (t - 1000) / 150.0) else 0.0
+        c.padlock(11.0 + jolt, 2.2 * (1 - snap), 1 - shut, FULL, m.flag("keyhole"))
+        c.rim(m.shade(70))
+    }
+
+    val sunset = own(
+        "sunset", "Sunset", "The sun slips under the horizon and the stars come out", MomentSection.LOCK, 2400,
+        EffectParam.toggle("stars", "Stars", true, LOOK),
+    ) { c, t, m ->
+        val cy = 10 + 11 * smooth(window(t, 0, 1500))
+        c.stroke(1.0, 17.0, 23.0, 17.0, FULL)
+        c.sun(12.0, cy, 3.5, 0, 0.0, 0.0, FULL, horizon = 16.5)
+        if (m.flag("stars")) STARS.forEachIndexed { i, (x, y) -> if (t > 1200 + i * 120L) c.dot(x, y, 0.4, FULL) }
+        c.area(m.shade(45)) { _, v -> v > 17.6 }
+    }
+
+    val tvOff = own(
+        "tv-off", "TV off", "The picture squashes into a line, then a dot, like an old TV", MomentSection.LOCK, 1600,
+        EffectParam.toggle("dot", "Last dot", true, LOOK),
+    ) { c, t, m ->
+        val h = 1 - smooth(window(t, 250, 700))
+        val w = 1 - smooth(window(t, 700, 1000))
+        c.screen(h, w)
+        if (m.flag("dot") && t >= 950) c.dot(12.0, 12.0, 1.2, FULL)
+        c.rim(m.shade(60))
+    }
+
+    val goodnight = own(
+        "goodnight", "Goodnight", "A crescent moon while the stars go out one by one", MomentSection.LOCK, 2400,
+        EffectParam("stars", "Stars", 3f, 8f, 6f, 1f),
+    ) { c, t, m ->
+        c.moon(10.0, 12.0, 6.0, 3.2, FULL)
+        c.area(m.shade(60)) { u, v -> hypot(u - 10, v - 12) <= 6 }
+        val n = m.num("stars", 6f).toInt()
+        for (i in 0 until n) {
+            val (x, y) = STARS[i % STARS.size]
+            if (t < 900 + i * 220L) c.dot(x, y, 0.45, FULL)
+        }
+    }
+
+    val sleepyEye = own(
+        "sleepy-eye", "Sleepy eye", "An eye grows heavy and closes, then z's drift up", MomentSection.LOCK, 2400,
+        EffectParam.toggle("zzz", "Z's", true, LOOK),
+    ) { c, t, m ->
+        val open = 1 - smooth(window(t, 200, 1300)) + 0.25 * sin(PI * window(t, 500, 800))
+        c.eye(12.0, 13.0, 9.0, open.coerceIn(0.0, 1.0), 0.0, FULL)
+        if (m.flag("zzz") && t > 1300) for (i in 0 until 2) {
+            val q = ((t - 1300 + i * 500) % 1000) / 1000.0
+            c.text("Z", (c.unit * (15 + 3 * q)).roundToInt(), (c.unit * (8 - 5 * q)).roundToInt(), (FULL * sin(PI * q)).roundToInt())
+        }
+        c.rim(m.shade(60))
+    }
+
+    val spiralIn = own(
+        "spiral-in", "Spiral in", "Dots swirl into the middle and vanish", MomentSection.LOCK, 1800,
+        EffectParam("arms", "Arms", 1f, 4f, 3f, 1f),
+    ) { c, t, m ->
+        val arms = m.num("arms", 3f).toInt()
+        for (a in 0 until arms) for (k in 0 until 5) {
+            val q = window(t, k * 120L, 900L + k * 120L)
+            if (q >= 1) continue
+            val r = 1.5 + 9.5 * (1 - easeOut(q))
+            val (x, y) = pointOn(12.0, 12.0, r, a.toDouble() / arms + k * 0.04 + q * 0.6)
+            c.dot(x, y, 0.5 + 0.3 * (1 - q), FULL)
+        }
+        c.dot(12.0, 12.0, 1.4 * smooth(window(t, 700, 1300)), FULL)
+        c.rim(m.shade(60))
+    }
+
+    val fold = own(
+        "fold", "Fold", "The circle folds in half, then in half again, and is gone", MomentSection.LOCK, 1800,
+        EffectParam.toggle("crease", "Crease first", true, LOOK),
+    ) { c, t, m ->
+        val start = if (m.flag("crease")) 350L else 0L
+        c.folded(1 - smooth(window(t, start, start + 500)), 1 - smooth(window(t, start + 500, start + 1000)), m)
+    }
+
+    val shield = own(
+        "shield", "Shield", "A shield draws itself and a check mark seals it", MomentSection.LOCK, 2000,
+        EffectParam.toggle("check", "Check mark", true, LOOK),
+    ) { c, t, m ->
+        fun inside(u: Double, v: Double) = v in 4.0..20.0 && abs(u - 12) <= if (v < 12) 7.0 else 7.0 * (1 - ((v - 12) / 8.0).pow(1.6))
+        val reveal = easeOut(window(t, 0, 900))
+        c.outline(FULL) { u, v -> inside(u, v) && v <= 4 + 17 * reveal }
+        c.area(m.shade(60)) { u, v -> inside(u, v) }
+        if (m.flag("check")) {
+            val q = window(t, 900, 1400)
+            if (q > 0) c.strokes(listOf(8.5 to 12.0, 11.0 to 14.5, 11.0 + 4.5 * q to 14.5 - 5.5 * q), FULL, 1.2)
+        }
+    }
+
+    val powerDown = own(
+        "power-down", "Power down", "The power symbol unwinds and its line sinks away", MomentSection.LOCK, 1800,
+        EffectParam.toggle("ring", "Ring", true, LOOK),
+    ) { c, t, m ->
+        c.power(12.0, 13.0, 5.5, 1 - smooth(window(t, 300, 1100)), 1 - smooth(window(t, 900, 1300)), FULL)
+        if (t >= 1150) c.dot(12.0, 13.0, 1.0, FULL)
+        if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, smooth(window(t, 0, 800)), 1.0, FULL)
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 13) <= 4.2 }
+    }
+
+    // ------------------------------------------------------------------ alarm and timer (held: loops)
+
+    val bellSwing = own(
+        "bell-swing", "Bell", "A bell swings to and fro, sound waves rippling off each side", MomentSection.ALARM, 1200,
+        EffectParam.toggle("waves", "Sound waves", true, LOOK),
+    ) { c, t, m ->
+        val phase = sin(2 * PI * t / 1200.0)
+        c.bell(12.0, 4.0, 0.4 * phase, FULL, -0.25 * phase)
+        if (m.flag("waves")) {
+            val side = if (phase > 0) 1 else -1
+            val q = abs(phase)
+            if (q > 0.6) for (k in 0 until 2) c.arcStroke(12.0, 10.0, 8.5 + k * 1.8, if (side > 0) 0.18 else 0.68, if (side > 0) 0.32 else 0.82, FULL)
+        }
+        c.rim(m.shade(60))
+    }
+
+    val alarmClock = own(
+        "alarm-clock", "Alarm clock", "A twin-bell clock rattles on the spot", MomentSection.ALARM, 1000,
+        EffectParam("rattle", "Rattle", 0f, 1f, 0.6f, unit = "%"),
+    ) { c, t, m ->
+        val k = m.num("rattle", 0.6f)
+        val dx = k * 0.9 * (if ((t / 60) % 2 == 0L) 1 else -1)
+        val cx = 12 + dx
+        c.arcStroke(cx, 13.0, 6.5, 0.0, 1.0, FULL)
+        c.area(FULL) { u, v -> hypot(u - (cx - 5), v - 6) <= 2.3 && v < 6.8 || hypot(u - (cx + 5), v - 6) <= 2.3 && v < 6.8 }
+        c.stroke(cx, 13.0, cx, 9.0, FULL)
+        c.stroke(cx, 13.0, cx + 3, 14.5, FULL)
+        c.stroke(cx - 4, 19.0, cx - 5.5, 21.0, FULL); c.stroke(cx + 4, 19.0, cx + 5.5, 21.0, FULL)
+        c.area(m.shade(50)) { u, v -> hypot(u - cx, v - 13) <= 5.5 }
+    }
+
+    val beacon = own(
+        "beacon", "Beacon", "A siren light turns, its beam sweeping round", MomentSection.ALARM, 1400,
+        EffectParam("beams", "Beams", 1f, 2f, 1f, 1f),
+    ) { c, t, m ->
+        val beams = m.num("beams", 1f).toInt()
+        val turn = t / 1400.0
+        c.area(FULL) { u, v -> v in 10.0..16.0 && hypot(u - 12, v - 13) <= 3.5 && v > 13 - 3.5 }
+        c.stroke(7.0, 17.0, 17.0, 17.0, FULL, 1.4)
+        c.area(FULL) { u, v ->
+            val d = hypot(u - 12, v - 13)
+            d in 5.0..11.5 && (0 until beams).any { b -> abs(wrap(turnsOf(u, v, 12.0, 13.0) - turn - b.toDouble() / beams + 0.5, 1.0) - 0.5) < 0.05 + 0.02 * (d - 5) / 6.5 }
+        }
+        c.rim(m.shade(60))
+    }
+
+    val wakeSun = own(
+        "wake-sun", "Slow sunrise", "A sun rises slowly over and over, its rays brightening", MomentSection.ALARM, 4000,
+        EffectParam("rays", "Rays", 6f, 12f, 8f, 1f),
+    ) { c, t, m ->
+        val q = (t % 4000) / 4000.0
+        val cy = 20 - 10 * smooth(q * 1.4)
+        c.stroke(1.0, 17.0, 23.0, 17.0, FULL)
+        c.sun(12.0, cy, 3.5, m.num("rays", 8f).toInt(), 2.5 * smooth((q - 0.4) / 0.4), t / 12000.0, FULL, horizon = 16.5)
+        c.area(m.shade(45)) { _, v -> v > 17.6 }
+    }
+
+    val timerSweep = own(
+        "timer-sweep", "Timer", "A hand sweeps round the dial, the ring filling behind it", MomentSection.ALARM, 2000,
+        EffectParam.toggle("ticks", "Hour marks", true, LOOK),
+    ) { c, t, m ->
+        val q = (t % 2000) / 2000.0
+        c.arcStroke(12.0, 12.0, 11.0, 0.0, q, FULL)
+        c.arcStroke(12.0, 12.0, 11.0, q, 1.0, m.shade(60))
+        val (x, y) = pointOn(12.0, 12.0, 8.0, q)
+        c.stroke(12.0, 12.0, x, y, FULL, 1.1)
+        c.dot(12.0, 12.0, 1.0, FULL)
+        if (m.flag("ticks")) for (k in 0 until 12 step 3) {
+            val (ax, ay) = pointOn(12.0, 12.0, 8.3, k / 12.0)
+            c.dot(ax, ay, 0.5, FULL)
+        }
+    }
+
+    val kitchenTimer = own(
+        "kitchen-timer", "Kitchen timer", "A dial ticks round step by step", MomentSection.ALARM, 2400,
+        EffectParam("steps", "Steps", 4f, 12f, 8f, 1f),
+    ) { c, t, m ->
+        val n = m.num("steps", 8f).toInt()
+        val step = (t % 2400) * n / 2400
+        val at = step.toDouble() / n
+        c.arcStroke(12.0, 12.0, 8.5, 0.0, 1.0, FULL)
+        for (k in 0 until n) {
+            val (x, y) = pointOn(12.0, 12.0, 10.8, k.toDouble() / n)
+            c.dot(x, y, 0.5, if (k <= step) FULL else m.shade(80))
+        }
+        val (px, py) = pointOn(12.0, 12.0, 6.5, at)
+        c.stroke(12.0, 12.0, px, py, FULL, 1.2)
+        c.dot(12.0, 12.0, 1.2, FULL)
+    }
+
+    val edgePulse = own(
+        "edge-pulse", "Edge pulse", "The edge pulses twice a second, rings echoing inward", MomentSection.ALARM, 1000,
+        EffectParam("rings", "Rings", 1f, 3f, 2f, 1f),
+    ) { c, t, m ->
+        val n = m.num("rings", 2f).toInt()
+        for (k in 0 until n) {
+            val b = breathe(t - k * 120L, 500)
+            c.rim((FULL * (0.25 + 0.75 * b)).roundToInt(), inset = k * 2)
+        }
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 12 - n * 2 }
+    }
+
+    val bouncingWord = own(
+        "bouncing-word", "Bouncing word", "Its letters hop one after another", MomentSection.ALARM, 1600,
+        EffectParam.choice("word", "Word", WORDS, 0, LOOK),
+    ) { c, t, m ->
+        val word = WORDS[m.num("word").toInt().coerceIn(0, WORDS.size - 1)]
+        val w = PixelFont.width(word)
+        var x = ((c.size - w) / 2.0).roundToInt()
+        word.forEachIndexed { i, ch ->
+            val hop = abs(sin(PI * ((t % 1600) / 1600.0 * word.length - i).coerceIn(0.0, 1.0)))
+            c.text(ch.toString(), x, (c.unit * (10 - 3 * hop)).roundToInt(), FULL)
+            x += PixelFont.width(ch.toString()) + 1
+        }
+        c.stroke(4.0, 16.5, 20.0, 16.5, m.shade(70))
+    }
+
+    val soundWaves = own(
+        "sound-waves", "Sound waves", "A bell in the middle sends waves out to both sides", MomentSection.ALARM, 1200,
+        EffectParam("waves", "Waves", 2f, 4f, 3f, 1f),
+    ) { c, t, m ->
+        c.bell(12.0, 7.0, 0.0, FULL)
+        val n = m.num("waves", 3f).toInt()
+        for (k in 0 until n) {
+            val r = 7 + ((t % 1200) / 1200.0 + k.toDouble() / n) % 1.0 * 5
+            c.arcStroke(12.0, 12.0, r, 0.18, 0.32, FULL)
+            c.arcStroke(12.0, 12.0, r, 0.68, 0.82, FULL)
+        }
+        c.rim(m.shade(60))
+    }
+
+    val raysBurst = own(
+        "rays-burst", "Wake-up burst", "A sun whose rays burst out on every beat", MomentSection.ALARM, 1200,
+        EffectParam("rays", "Rays", 6f, 12f, 8f, 1f),
+    ) { c, t, m ->
+        val q = (t % 600) / 600.0
+        c.dot(12.0, 12.0, 3.2, FULL)
+        val n = m.num("rays", 8f).toInt()
+        for (i in 0 until n) {
+            val r0 = 4.5 + 4 * easeOut(q)
+            val (ax, ay) = pointOn(12.0, 12.0, r0, i.toDouble() / n)
+            val (bx, by) = pointOn(12.0, 12.0, r0 + 2.2, i.toDouble() / n)
+            c.stroke(ax, ay, bx, by, (FULL * (1 - q * 0.6)).roundToInt())
+        }
+        c.rim(m.shade(60))
+    }
+
+    val unlock = listOf(shutterOpen, padlockOpen, keyhole, sunrise, lotus, curtainOpen, boot, waveHello, wakeEye, powerOn)
+    val lock = listOf(shutterClose, padlockSnap, sunset, tvOff, goodnight, sleepyEye, spiralIn, fold, shield, powerDown)
+    val alarm = listOf(bellSwing, alarmClock, beacon, wakeSun, timerSweep, kitchenTimer, edgePulse, bouncingWord, soundWaves, raysBurst)
+}
