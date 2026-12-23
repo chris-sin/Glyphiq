@@ -4,6 +4,7 @@ import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.Transition
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.render.transition
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.ParamGroup
@@ -109,25 +110,28 @@ abstract class MomentLook(
     /** How fast the look's time runs (Speed). */
     open fun speed(values: EffectValues): Double = values[SPEED.key].toDouble()
 
-    /** Finishes a drawn frame before In and out: by default its contrast ([MatrixCanvas.crisp]); returns the brightness to apply. */
+    /** Finishes a drawn frame before In and out: by default its Contrast ([BaseSettings.sharpen]); returns the brightness to apply. */
     open fun finishFrame(canvas: MatrixCanvas, values: EffectValues): Double {
-        canvas.crisp(values[CONTRAST.key].toDouble())
+        BaseSettings.sharpen(canvas, values[CONTRAST.key])
         return values[BRIGHTNESS.key].toDouble()
     }
 
-    companion object {
-        val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.2f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
+    /** Settings saved before the 0..100 % Contrast: its old crisp amount carried over. */
+    override fun migrate(stored: Map<String, Float>) = BaseSettings.migrate(stored, BaseSettings.Sharpen.CRISP)
 
-        /** 100% (the default): every lit LED equally bright, the rest dark ([MatrixCanvas.crisp]); lower brings back shading. */
-        val CONTRAST = EffectParam("contrast", "Contrast", 0f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
+    companion object {
+        val BRIGHTNESS = BaseSettings.BRIGHTNESS
+
+        /** 100% (the default): every lit LED equally bright, the rest dark ([MatrixCanvas.crisp]); 50 % as drawn, lower softer. */
+        val CONTRAST = BaseSettings.contrast(1f)
 
         /** Finishes a look's frame drawn on [canvas]: its contrast, then [brightness] (a fade included). */
         fun finish(canvas: MatrixCanvas, values: EffectValues, brightness: Double) {
-            canvas.crisp(values[CONTRAST.key].toDouble())
+            BaseSettings.sharpen(canvas, values[CONTRAST.key])
             canvas.scale(values[BRIGHTNESS.key] * brightness)
         }
         val MOTION = EffectParam.choice("motion", "Centrepiece moves", listOf("Auto", "Still", "Rock", "Pulse", "Bounce"), group = ParamGroup.LOOK)
-        val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
+        val SPEED = BaseSettings.SPEED
         val PLAYS = EffectParam("plays", "Plays", 1f, 5f, 1f, 1f, group = ParamGroup.TIMING, unit = "×")
 
         /** In and out: a soft fade by default, as moment lights always had. */
@@ -155,7 +159,7 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
     fun flag(key: String, default: Boolean = false): Boolean = num(key, if (default) 1f else 0f) >= 0.5f
 
     /** [brightness] for a part only shading shows (a track, unlit dots): none at full contrast. */
-    fun shade(brightness: Int): Int = (brightness * (1 - num(MomentLook.CONTRAST.key))).roundToInt()
+    fun shade(brightness: Int): Int = (brightness * (1 - BaseSettings.crispness(num(MomentLook.CONTRAST.key, BaseSettings.AS_DRAWN)))).roundToInt()
 
     val names = NameLayouts(
         moment.first,

@@ -110,8 +110,8 @@ class LiveAudioTest {
                 }
                 lit = maxOf(lit, lights.next(analyzer.next()).count { it > 0 })
             }
-            // Brightness 0 may be dark; any other setting must show something.
-            if (p.key != "intensity" || value > 0f) assertTrue("${effect.id} ${p.key}=$value is dark", lit > 0)
+            // Every setting, at either end, must show something.
+            assertTrue("${effect.id} ${p.key}=$value is dark", lit > 0)
         }
     }
 

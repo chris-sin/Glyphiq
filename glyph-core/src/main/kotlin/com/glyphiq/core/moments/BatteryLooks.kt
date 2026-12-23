@@ -2,6 +2,7 @@ package com.glyphiq.core.moments
 
 import com.glyphiq.core.render.Transition
 import com.glyphiq.core.render.Transitions
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.ParamGroup
@@ -27,7 +28,7 @@ enum class BatteryLight(val id: String, val title: String, val section: MomentSe
 /**
  * One of a battery light's own looks drawn by a scene of its own (the charging looks and the
  * cells): draws the battery level it's given, with its [own] settings and the shared ones
- * ([BatteryLooks.SHARED]: Show the level, Brightness, Speed).
+ * ([BatteryLooks.SHARED]: Show the level, Brightness, Contrast, Speed).
  */
 class BatteryLook(
     override val id: String,
@@ -49,7 +50,7 @@ class BatteryLook(
 object BatteryLooks {
     /** Shown on every battery look: the number, then Brightness and Speed as on the moment looks. */
     val NUMBER = EffectParam.toggle("number", "Show the level", true, ParamGroup.LOOK)
-    internal val SHARED = listOf(NUMBER, MomentLook.BRIGHTNESS, MomentLook.SPEED)
+    internal val SHARED = listOf(NUMBER, MomentLook.BRIGHTNESS, BaseSettings.contrast(BaseSettings.AS_DRAWN), MomentLook.SPEED)
 
     /** In and out of the full animations, and of the looks that pick up from Nothing's light (quicker). */
     internal val ENDS = Transitions.params(Transition.FADE, 0.2f, Transition.FADE, 0.6f)

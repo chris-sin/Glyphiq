@@ -396,7 +396,7 @@ class RingtoneTest {
         assertEquals(3f, v.with("bladeCount", 2.6f)["bladeCount"])
         assertEquals(210f, v.with("response", 213f)["response"]) // 10 ms steps
         assertEquals(false, v.with("react", 0.2f).flag("react"))
-        assertEquals(v["intensity"], v.with("intensity", Float.NaN)["intensity"])
+        assertEquals(v["brightness"], v.with("brightness", Float.NaN)["brightness"])
         assertThrows(IllegalArgumentException::class.java) { v.with("nope", 1f) }
     }
 

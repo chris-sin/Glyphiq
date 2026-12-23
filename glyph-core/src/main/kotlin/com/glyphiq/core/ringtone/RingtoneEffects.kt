@@ -53,6 +53,13 @@ interface Tunable {
 
     fun defaults() = EffectValues(this)
 
+    /** The settings that act with [values]: those whose [EffectParam.needs] is met. What a settings card shows. */
+    fun shown(values: EffectValues): List<EffectParam> =
+        params.filter { p -> p.needs == null || (values.getOrNull(p.needs) ?: 0f) > p.needsOver }
+
+    /** Saved values in today's keys: settings saved before a change of keys or scales are carried over. */
+    fun migrate(stored: Map<String, Float>): Map<String, Float> = stored
+
     /** Defaults, but a text effect keeps the text of [previous] (switching style keeps the message). */
     fun defaults(previous: EffectValues?): EffectValues {
         val text = previous?.text
@@ -83,7 +90,9 @@ private fun searchWords(s: String): List<String> = fold(s).split(NOT_WORD).filte
 /**
  * One adjustable setting of an effect. [step] 1 means whole numbers. With [options] it is a choice
  * (value = index into the labels), shown as chips; a [toggle] is a switch (0 off, 1 on). [unit]
- * is shown after the value ("%" shows 0..1 as a percentage).
+ * is shown after the value ("%" shows 0..1 as a percentage). With [needs] it only acts, and so is
+ * only shown, while that setting is above [needsOver] (a time while its transition isn't None,
+ * music settings while "React to music" is on): see [Tunable.shown].
  */
 data class EffectParam(
     val key: String,
@@ -96,7 +105,12 @@ data class EffectParam(
     val group: ParamGroup = ParamGroup.SHAPE,
     val unit: String = "",
     val toggle: Boolean = false,
+    val needs: String? = null,
+    val needsOver: Float = 0f,
 ) {
+    /** This setting, acting only while [key] is above [over] (see [needs]). */
+    fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over)
+
     /** The value as shown next to its slider. */
     fun format(value: Float): String = when {
         options != null -> options[value.toInt().coerceIn(0, options.size - 1)]
@@ -174,11 +188,12 @@ class EffectValues(
         /** Values saved by [encoded]: unknown, outdated or broken entries are skipped. */
         fun decoded(effect: Tunable, stored: String?, text: String? = null): EffectValues {
             var v = EffectValues(effect, text = text?.takeIf { effect.defaultText != null })
+            val raw = LinkedHashMap<String, Float>()
             for (pair in stored.orEmpty().split(';')) {
                 val key = pair.substringBefore('=', "")
-                val value = pair.substringAfter('=', "").toFloatOrNull() ?: continue
-                if (effect.params.any { it.key == key }) v = v.with(key, value)
+                raw[key] = pair.substringAfter('=', "").toFloatOrNull() ?: continue
             }
+            for ((key, value) in effect.migrate(raw)) if (effect.params.any { it.key == key }) v = v.with(key, value)
             return v
         }
     }
@@ -258,11 +273,13 @@ abstract class RingtoneEffect(
 
     override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
         own.filter { it.group == ParamGroup.LOOK } + MusicSync.lookParams(look) +
-        MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC } + Transitions.params()
+        MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC }.map { it.needing(MusicSync.REACT.key, 0.5f) } + Transitions.params()
 
     init {
         require(params.map { it.key }.toSet().size == params.size) { "$id has two settings with the same key" }
     }
+
+    override fun migrate(stored: Map<String, Float>) = BaseSettings.migrate(stored, BaseSettings.Sharpen.CURVE)
 
     /** The full pipeline for one run of the effect: music sync, drawing, look. */
     fun renderer(grid: Grid, v: EffectValues): FrameRenderer {

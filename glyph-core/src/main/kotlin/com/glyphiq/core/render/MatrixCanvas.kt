@@ -4,6 +4,7 @@ import com.glyphiq.core.device.DeviceProfile.Companion.MAX_BRIGHTNESS
 import com.glyphiq.core.device.MatrixSurface
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -172,6 +173,12 @@ class MatrixCanvas(val surface: MatrixSurface) {
             for (j in 0 until n) if (near[part[j]] >= top * CRISP_TAIL) target[part[j]] = level
         }
         for (p in pixels.indices) pixels[p] = (pixels[p] + (target[p] - pixels[p]) * k).roundToInt()
+    }
+
+    /** Raises every LED to the power [gamma] of its share of full (under 1 lifts dim parts): Contrast below "as drawn". */
+    fun curve(gamma: Double) {
+        if (gamma == 1.0) return
+        for (i in pixels.indices) if (pixels[i] > 0) pixels[i] = (MAX_BRIGHTNESS * (pixels[i].toDouble() / MAX_BRIGHTNESS).pow(gamma)).roundToInt()
     }
 
     /** Multiplies every LED by [k] (0..1): for fades. */

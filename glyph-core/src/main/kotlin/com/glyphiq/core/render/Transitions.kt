@@ -68,9 +68,9 @@ object Transitions {
 
     fun params(inDefault: Transition = Transition.NONE, inS: Float = 0.4f, outDefault: Transition = Transition.NONE, outS: Float = 0.6f) = listOf(
         EffectParam.choice(IN, "In", labels, inDefault.ordinal, ParamGroup.TRANSITION),
-        EffectParam(IN_TIME, "In time", 0.15f, 2f, inS, 0.05f, group = ParamGroup.TRANSITION, unit = " s"),
+        EffectParam(IN_TIME, "In time", 0.15f, 2f, inS, 0.05f, group = ParamGroup.TRANSITION, unit = " s").needing(IN),
         EffectParam.choice(OUT, "Out", labels, outDefault.ordinal, ParamGroup.TRANSITION),
-        EffectParam(OUT_TIME, "Out time", 0.15f, 2f, outS, 0.05f, group = ParamGroup.TRANSITION, unit = " s"),
+        EffectParam(OUT_TIME, "Out time", 0.15f, 2f, outS, 0.05f, group = ParamGroup.TRANSITION, unit = " s").needing(OUT),
     )
 
     /**

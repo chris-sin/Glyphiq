@@ -43,9 +43,10 @@ object EyeEffects {
     private fun pupilStyle(default: Int = 0) = EffectParam.choice("pupilStyle", "Pupil", listOf("Solid", "Ring", "Hidden"), default, LOOK)
     private fun dilate(default: Float) = EffectParam("dilate", "Pupil reacts", 0f, 1f, default, group = MUSIC, unit = "%")
     private fun blink(default: Float) = EffectParam("blink", "Blink on beats", 0f, 1f, default, group = MUSIC, unit = "%")
-    private fun lidCurve() = EffectParam("lidCurve", "Lid curve", 0f, 1f, 0.5f, group = LOOK, unit = "%")
-    private fun lidStyle() = EffectParam.choice("lidStyle", "Lids close", listOf("Top and bottom", "From the sides"), 0, LOOK)
-    private fun blinkStyle() = EffectParam.choice("blinkStyle", "Blink", listOf("Lids", "Squash"), 0, LOOK)
+    // The lids only show while the eye blinks.
+    private fun lidCurve() = EffectParam("lidCurve", "Lid curve", 0f, 1f, 0.5f, group = LOOK, unit = "%").needing("blink")
+    private fun lidStyle() = EffectParam.choice("lidStyle", "Lids close", listOf("Top and bottom", "From the sides"), 0, LOOK).needing("blink")
+    private fun blinkStyle() = EffectParam.choice("blinkStyle", "Blink", listOf("Lids", "Squash"), 0, LOOK).needing("blink")
     private fun nerves() = EffectParam("nerves", "Nerves", 0f, 1f, 0f, group = MUSIC, unit = "%")
     private fun whirl(default: Float) = EffectParam("whirl", "Beat whirl", 0f, 1f, default, group = MUSIC, unit = "%")
 

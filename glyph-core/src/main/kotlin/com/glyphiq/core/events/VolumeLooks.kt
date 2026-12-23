@@ -10,6 +10,7 @@ import com.glyphiq.core.render.hourglass
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.turnsAt
 import com.glyphiq.core.render.vinyl
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.ParamGroup
@@ -32,17 +33,24 @@ class VolumeLook(
     override val title: String,
     override val description: String,
     own: List<EffectParam> = emptyList(),
+    /** Parts move on their own (a ripple, a spin): it gets Speed. */
+    moves: Boolean = false,
     private val paint: MatrixCanvas.(level: Double, timeMs: Long, v: EffectValues, dim: Int) -> Unit,
 ) : Tunable {
     override val defaultText: String? = null
     override val section = "Volume"
-    override val params = own + MomentLook.BRIGHTNESS + MomentLook.CONTRAST + MomentLook.TRANSITIONS
+    override val params = own + MomentLook.BRIGHTNESS + MomentLook.CONTRAST +
+        (if (moves) listOf(BaseSettings.SPEED) else emptyList()) + MomentLook.TRANSITIONS
 
     fun draw(canvas: MatrixCanvas, level: Double, timeMs: Long, v: EffectValues) {
-        val dim = (TRACK * (1 - v[MomentLook.CONTRAST.key])).roundToInt()
-        canvas.paint(level.coerceIn(0.0, 1.0), timeMs, v, dim)
+        val dim = (TRACK * (1 - BaseSettings.crispness(v[MomentLook.CONTRAST.key]))).roundToInt()
+        val t = (timeMs * (v.getOrNull(BaseSettings.SPEED.key) ?: 1f)).toLong()
+        canvas.paint(level.coerceIn(0.0, 1.0), t, v, dim)
         MomentLook.finish(canvas, v, 1.0)
     }
+
+    /** Settings saved before the 0..100 % Contrast: its old crisp amount carried over. */
+    override fun migrate(stored: Map<String, Float>) = BaseSettings.migrate(stored, BaseSettings.Sharpen.CRISP)
 
     private companion object {
         /** The part not yet reached, at no contrast. */
@@ -91,7 +99,7 @@ object VolumeLooks {
         }
     }
 
-    val fill = VolumeLook("fill", "Fill", "The circle fills like a glass, its surface gently rippling") { level, t, _, dim ->
+    val fill = VolumeLook("fill", "Fill", "The circle fills like a glass, its surface gently rippling", moves = true) { level, t, _, dim ->
         val surfaceAt = { x: Int -> size - 0.5 - level * size + 0.6 * sin(x * 0.55 + t * 0.005) }
         for (y in 0 until size) for (x in 0 until size) {
             val d = y - surfaceAt(x)
@@ -126,13 +134,13 @@ object VolumeLooks {
     }
 
     val hourglass = VolumeLook(
-        "hourglass", "Hourglass", "Sand piles up in an hourglass as it gets louder, grains glinting as they fall",
+        "hourglass", "Hourglass", "Sand piles up in an hourglass as it gets louder, grains glinting as they fall", moves = true,
     ) { level, t, _, dim ->
         hourglass(1 - level, level, t, falling = level in 0.001..0.999, glass = 110, topSand = dim * 3) // the glass is the object, the top sand what is not reached
     }
 
     val vinyl = VolumeLook(
-        "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in",
+        "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in", moves = true,
     ) { level, t, _, dim ->
         vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 3)
     }

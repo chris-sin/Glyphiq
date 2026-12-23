@@ -35,7 +35,7 @@ class SyncDefaults(
     val fadeMs: Float = 200f,
 )
 
-/** An effect's starting look settings. */
+/** An effect's starting look settings; [contrast] as the power curve it was tuned with ([BaseSettings.levelOfCurve]). */
 class LookDefaults(val brightness: Float = 1f, val contrast: Float = 1f, val glow: Float = 0f)
 
 /**
@@ -308,36 +308,36 @@ class MusicSync(v: EffectValues) {
         val FOLLOW = EffectParam.choice("follow", "Follow", Follow.entries.map { it.label }, 0, ParamGroup.MUSIC)
         val SENSITIVITY = EffectParam("sensitivity", "Sensitivity", 0f, 1f, 0.5f, group = ParamGroup.MUSIC, unit = "%")
         val FADE = EffectParam("response", "Fade", 50f, 800f, 200f, step = 10f, group = ParamGroup.MUSIC, unit = " ms")
-        val BRIGHTNESS = EffectParam("intensity", "Brightness", 0f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
-        val CONTRAST = EffectParam("contrast", "Contrast", 0.5f, 3.5f, 1f, group = ParamGroup.LOOK)
+        val BRIGHTNESS = BaseSettings.BRIGHTNESS
+        val CONTRAST = BaseSettings.CONTRAST
         val GLOW = EffectParam("glow", "Background glow", 0f, 0.3f, 0f, group = ParamGroup.LOOK, unit = "%")
 
         fun lookParams(d: LookDefaults) = listOf(
             BRIGHTNESS.copy(default = d.brightness),
-            CONTRAST.copy(default = d.contrast),
+            BaseSettings.contrast(BaseSettings.levelOfCurve(d.contrast)),
             GLOW.copy(default = d.glow),
         )
 
         fun syncParams(d: SyncDefaults) = listOf(
             REACT,
-            FOLLOW.copy(default = d.follow.ordinal.toFloat()),
-            SENSITIVITY.copy(default = d.sensitivity),
-            FADE.copy(default = d.fadeMs),
+            FOLLOW.copy(default = d.follow.ordinal.toFloat()).needing(REACT.key, 0.5f),
+            SENSITIVITY.copy(default = d.sensitivity).needing(REACT.key, 0.5f),
+            FADE.copy(default = d.fadeMs).needing(REACT.key, 0.5f),
         )
     }
 }
 
-/** The shared look stage after every effect: contrast (a power curve), background glow, brightness, then the [FlashGuard]. */
+/** The shared look stage after every effect: Contrast (as a curve, [BaseSettings.curve]), background glow, Brightness, then the [FlashGuard]. */
 internal class Look(v: EffectValues, grid: Grid) {
     private val brightness = v[MusicSync.BRIGHTNESS.key]
-    private val gamma = v[MusicSync.CONTRAST.key]
+    private val gamma = BaseSettings.curve(v[MusicSync.CONTRAST.key])
     private val glow = v[MusicSync.GLOW.key]
     private val guard = FlashGuard(grid.n)
 
     fun apply(out: FloatArray) {
         for (i in out.indices) {
             var x = out[i].coerceIn(0f, 1f)
-            if (gamma != 1f && x > 0f) x = x.pow(gamma)
+            x = BaseSettings.shape(x, gamma)
             out[i] = max(x, glow) * brightness
         }
         guard.apply(out)

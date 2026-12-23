@@ -12,6 +12,7 @@ import com.glyphiq.core.render.window
 import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.render.transition
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.scene.MatrixScene
@@ -38,6 +39,10 @@ internal class BatteryOptions(private val values: EffectValues?, ends: List<Effe
     fun flag(key: String, default: Boolean = true): Boolean = num(key, if (default) 1f else 0f) >= 0.5f
     val speed: Double = num("speed", 1f).toDouble()
     val brightness: Double = num("brightness", 1f).toDouble()
+    private val contrast: Float = num(BaseSettings.CONTRAST.key, BaseSettings.AS_DRAWN)
+
+    /** Contrast on a finished frame (as drawn by default, so a look without settings draws as before). */
+    fun sharpen(canvas: MatrixCanvas) = BaseSettings.sharpen(canvas, contrast)
 
     /** "Show the level": the number. */
     val number: Boolean = flag("number")
@@ -76,6 +81,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0, values: EffectV
             4 -> converge(canvas, t, lv, f)
             else -> orbit(canvas, t, lv, f)
         }
+        o.sharpen(canvas)
         canvas.transition(o.ends, t, baseMs - t, o.brightness)
     }
 
@@ -345,6 +351,7 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
             }
             if (o.number) canvas.textCentered(if (level >= 100) "FULL" else "$level%", 18, (200 * window(t, 1200, 1500)).roundToInt())
         }
+        o.sharpen(canvas)
         canvas.transition(o.ends, t, BASE_MS - t, o.brightness)
     }
 
