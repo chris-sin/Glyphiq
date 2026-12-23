@@ -3,6 +3,7 @@ package com.glyphiq.core
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.moments.BatteryLight
 import com.glyphiq.core.moments.BatteryLooks
+import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
@@ -52,6 +53,14 @@ class BatteryLooksTest {
             val tuned = BatteryLooks.scene(look, look.defaults(), 64)
             assertEquals(plain.durationMs, tuned.durationMs)
             for (t in 0L..plain.durationMs step 200) assertEquals(look.id, plain.render(surface, t), tuned.render(surface, t))
+        }
+    }
+
+    @Test
+    fun `the own moment looks stay calm`() {
+        for ((light, look) in own) if (look is MomentLook) for (level in listOf(5, 50, 100)) {
+            val scene = BatteryLooks.scene(look, look.defaults(), level)
+            assertCalm("${light.id} ${look.id} at $level%", ScenePlayer.record(scene, surface, scene.durationMs, 16))
         }
     }
 

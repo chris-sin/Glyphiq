@@ -18,9 +18,9 @@ enum class BatteryLight(val id: String, val title: String, val section: MomentSe
 
     /** Its own looks, the first being the default. */
     val own: List<Tunable> get() = when (this) {
-        CHARGING -> BatteryLooks.charging
-        LOW -> listOf(BatteryLooks.low)
-        CHARGED -> listOf(BatteryLooks.charged)
+        CHARGING -> BatteryLooks.charging + BatteryMoments.charging
+        LOW -> listOf(BatteryLooks.low) + BatteryMoments.low
+        CHARGED -> listOf(BatteryLooks.charged) + BatteryMoments.charged
     }
 }
 
