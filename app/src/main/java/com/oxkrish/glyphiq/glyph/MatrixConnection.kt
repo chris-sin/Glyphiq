@@ -22,6 +22,9 @@ internal fun DeviceProfile.matrixSdkTarget(): String? = when (id) {
     else -> null
 }
 
+/** Whether this phone has a Glyph Matrix the app can light (a Phone (3)). */
+internal fun isSupportedPhone(): Boolean = detectMatrixProfile() != null
+
 /**
  * Which of our profiles this phone is: by codename (Build.DEVICE, e.g. "Metroid" for Phone (3)),
  * falling back to the matrix size the SDK reports.

@@ -49,6 +49,9 @@ class AppSettings(context: Context) {
     /** The introduction has been seen (or skipped); Settings can show it again. */
     var introSeen by state(prefs.boolean("intro_seen"))
 
+    /** "Don't remind me again" on the note shown on phones without a supported Glyph Matrix. */
+    var phoneNoteOff by state(prefs.boolean("phone_note_off"))
+
     /** Effect browser tiles computed live (on the music) instead of recorded loops. */
     var livePreviews by state(prefs.boolean("live_previews"))
 

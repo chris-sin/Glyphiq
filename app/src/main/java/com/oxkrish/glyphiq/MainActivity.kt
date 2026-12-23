@@ -64,6 +64,7 @@ import com.oxkrish.glyphiq.ui.HomeTab
 import com.oxkrish.glyphiq.ui.LiveScreen
 import com.oxkrish.glyphiq.ui.NotificationLightsScreen
 import com.oxkrish.glyphiq.ui.OnboardingScreen
+import com.oxkrish.glyphiq.ui.PhoneNote
 import com.oxkrish.glyphiq.ui.SettingsScreen
 import com.oxkrish.glyphiq.ui.ToysScreen
 import com.oxkrish.glyphiq.ui.components.FloatingTabsHeight
@@ -162,6 +163,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
                         Screens(screen, homeScreen) { screen = it }
                     }
+                    PhoneNote(settings)
                 }
             }
         }
