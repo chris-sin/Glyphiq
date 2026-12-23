@@ -137,7 +137,40 @@ object VolumeLooks {
         vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 3)
     }
 
-    val all: List<VolumeLook> = listOf(ring, dial, steps, fill, dots, waves, hourglass, vinyl)
+    val fader = VolumeLook(
+        "fader", "Fader", "A mixing-desk fader: the knob slides along its track as it gets louder",
+        listOf(EffectParam.choice("direction", "Slides", listOf("Up", "Right"), 0, ParamGroup.LOOK)),
+    ) { level, _, v, dim ->
+        val across = v["direction"] >= 0.5f
+        val from = 4
+        val len = 17
+        val at = (level * (len - 1)).roundToInt()
+        // The track not reached (shading only), the part reached, then the knob.
+        fun bar(along: Int, l: Int, w: Int, b: Int) {
+            if (l <= 0) return
+            if (across) rect(from + along, 12 - w / 2, l, w, b) else rect(12 - w / 2, from + len - along - l, w, l, b)
+        }
+        bar(at + 1, len - at - 1, 1, dim)
+        bar(0, at, 1, 255)
+        if (across) rect(from + at - 1, 9, 3, 7, 255) else rect(9, from + len - 1 - at - 1, 7, 3, 255)
+    }
+
+    val number = VolumeLook(
+        "number", "Number", "The volume in big numbers, a bar beneath filling up",
+        listOf(EffectParam.toggle("bar", "Bar beneath", true, ParamGroup.LOOK)),
+    ) { level, _, v, dim ->
+        val bar = v.flag("bar")
+        val top = (center - BigDigits.HEIGHT / 2.0).roundToInt() - if (bar) 2 else 0
+        BigDigits.draw(this, (level * 100).roundToInt().toString(), top)
+        if (bar) {
+            val w = 15
+            val lit = (level * w).roundToInt()
+            rect(5, top + BigDigits.HEIGHT + 2, lit, 2, 255)
+            rect(5 + lit, top + BigDigits.HEIGHT + 2, w - lit, 2, dim)
+        }
+    }
+
+    val all: List<VolumeLook> = listOf(ring, dial, steps, fill, dots, waves, hourglass, vinyl, fader, number)
 
     fun byId(id: String?): VolumeLook? = all.firstOrNull { it.id == id }
 }

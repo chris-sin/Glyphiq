@@ -12,6 +12,8 @@ object OwnLooks {
         PhoneEvent.UNLOCK -> ScreenLooks.unlock
         PhoneEvent.LOCK -> ScreenLooks.lock
         PhoneEvent.ALARM -> ScreenLooks.alarm
+        PhoneEvent.TORCH -> DeviceLooks.torch
+        PhoneEvent.SHAKE -> DeviceLooks.shake
         else -> emptyList()
     }
 
