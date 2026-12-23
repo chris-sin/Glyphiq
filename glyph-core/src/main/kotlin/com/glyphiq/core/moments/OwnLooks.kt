@@ -14,6 +14,7 @@ object OwnLooks {
         PhoneEvent.ALARM -> ScreenLooks.alarm
         PhoneEvent.TORCH -> DeviceLooks.torch
         PhoneEvent.SHAKE -> DeviceLooks.shake
+        PhoneEvent.IN_CALL -> CallLooks.all
         else -> emptyList()
     }
 
