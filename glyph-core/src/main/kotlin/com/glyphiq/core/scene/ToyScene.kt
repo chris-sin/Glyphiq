@@ -4,8 +4,10 @@ import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.scenes.Bits
 
 /**
- * One thing the user can change about a Glyph Toy: a choice among [choices], or an on/off
- * switch when [choices] is empty (values 0 and 1). Values are indexes, so they store as ints.
+ * One thing the user can change about a Glyph Toy: a choice among [choices], an on/off switch
+ * when [choices] is empty (values 0 and 1), or a slider over [range] in [step]s, shown with
+ * [unit]. Values are whole numbers (indexes for choices), so they store as ints. With [needs]
+ * (an option's key and value) it only acts, and is only shown, while that option has that value.
  */
 class ToyOption(
     val key: String,
@@ -13,13 +15,33 @@ class ToyOption(
     val choices: List<String> = emptyList(),
     val default: Int = 0,
     val summary: String = "",
+    val range: IntRange? = null,
+    val step: Int = 1,
+    val unit: String = "",
+    val needs: Pair<String, Int>? = null,
 ) {
-    val isToggle: Boolean get() = choices.isEmpty()
-    val count: Int get() = if (isToggle) 2 else choices.size
+    val isSlider: Boolean get() = range != null
+    val isToggle: Boolean get() = choices.isEmpty() && range == null
+
+    /** The values it can take: a slider's whole range, else the indexes. */
+    val valid: IntRange get() = range ?: 0 until if (isToggle) 2 else choices.size
+
+    /** The values worth trying in tests: every choice, or a slider's ends and default. */
+    val samples: List<Int> get() = range?.let { listOf(it.first, default, it.last).distinct() } ?: valid.toList()
+
+    /** The value as shown: "Ring", "On", "70%". */
+    fun format(value: Int): String = when {
+        isSlider -> "$value$unit"
+        isToggle -> if (value == 1) "On" else "Off"
+        else -> choices[value.coerceIn(valid)]
+    }
 
     companion object {
-        fun toggle(key: String, label: String, on: Boolean = true, summary: String = "") =
-            ToyOption(key, label, default = if (on) 1 else 0, summary = summary)
+        fun toggle(key: String, label: String, on: Boolean = true, summary: String = "", needs: Pair<String, Int>? = null) =
+            ToyOption(key, label, default = if (on) 1 else 0, summary = summary, needs = needs)
+
+        fun slider(key: String, label: String, range: IntRange, default: Int, step: Int = 1, unit: String = "") =
+            ToyOption(key, label, default = default, range = range, step = step, unit = unit)
     }
 }
 
@@ -52,7 +74,7 @@ abstract class ToyScene : MatrixScene() {
 
     fun option(key: String): Int {
         val o = options.firstOrNull { it.key == key } ?: return 0
-        return (values[key] ?: o.default).coerceIn(0, o.count - 1)
+        return (values[key] ?: o.default).coerceIn(o.valid)
     }
 
     fun setOption(key: String, value: Int) {
@@ -61,13 +83,17 @@ abstract class ToyScene : MatrixScene() {
 
     protected fun on(key: String): Boolean = option(key) == 1
 
+    /** The options that act with [values] (the stored ones, by key): what the customiser shows. */
+    fun shownOptions(values: Map<String, Int>): List<ToyOption> =
+        options.filter { o -> o.needs == null || (values[o.needs.first] ?: options.first { it.key == o.needs.first }.default) == o.needs.second }
+
     /** The current values of every option, to store. */
     fun optionValues(): Map<String, Int> = options.associate { it.key to option(it.key) }
 
     /** Steps [lookKey] on, if the toy has one. */
     protected fun nextLook() {
         val key = lookKey ?: return
-        setOption(key, (option(key) + 1) % options.first { it.key == key }.count)
+        setOption(key, (option(key) + 1) % options.first { it.key == key }.valid.count())
     }
 
     /**
@@ -84,7 +110,7 @@ abstract class ToyScene : MatrixScene() {
         } else {
             paint(canvas, timeMs)
         }
-        canvas.scale(LEVELS[option(BRIGHTNESS.key)])
+        canvas.scale(option(BRIGHTNESS.key) / 100.0)
     }
 
     protected abstract fun paint(canvas: MatrixCanvas, timeMs: Long)
@@ -93,7 +119,14 @@ abstract class ToyScene : MatrixScene() {
         /** How long the toy and its instructions each show, in turn, while it waits for the first nod. */
         const val TURN_MS = 2000L
 
-        val BRIGHTNESS = ToyOption("brightness", "Brightness", listOf("Soft", "Medium", "Full"), default = 2)
-        private val LEVELS = doubleArrayOf(0.45, 0.7, 1.0)
+        /** Shared by every toy: 10..100 %. Its key is new; [OLD_BRIGHTNESS] was a Soft/Medium/Full choice. */
+        val BRIGHTNESS = ToyOption.slider("brightness_level", "Brightness", 10..100, default = 100, step = 5, unit = "%")
+
+        /** The old Brightness choice's key, and the level each of its choices stands for (Soft, Medium, Full). */
+        const val OLD_BRIGHTNESS = "brightness"
+        private val OLD_LEVELS = intArrayOf(45, 70, 100)
+
+        /** The Brightness level an old Soft/Medium/Full pick ([index]) stands for. */
+        fun oldBrightness(index: Int): Int = OLD_LEVELS[index.coerceIn(0, OLD_LEVELS.size - 1)]
     }
 }

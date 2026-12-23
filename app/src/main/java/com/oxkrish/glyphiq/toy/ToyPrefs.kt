@@ -18,6 +18,10 @@ class ToyPrefs(context: Context) {
             val k = optionKey(sceneId, o.key)
             if (prefs.contains(k)) scene.setOption(o.key, prefs.getInt(k, o.default))
         }
+        // Brightness was a Soft/Medium/Full choice: its pick stands until a level is set.
+        val level = optionKey(sceneId, ToyScene.BRIGHTNESS.key)
+        val old = optionKey(sceneId, ToyScene.OLD_BRIGHTNESS)
+        if (!prefs.contains(level) && prefs.contains(old)) scene.setOption(ToyScene.BRIGHTNESS.key, ToyScene.oldBrightness(prefs.getInt(old, 2)))
     }
 
     /** True if [prefKey] is one of [sceneId]'s options. */

@@ -41,7 +41,7 @@ class DiceScene : ToyScene() {
         ToyOption("dice", "Dice", listOf("One", "Two")),
         ToyOption("pips", "Dots", listOf("Square", "Round")),
         ToyOption("roll", "Roll", listOf("Tumble", "Quick"), summary = "How long the dice spin before they land"),
-        ToyOption.toggle("total", "Show the total", summary = "With two dice, their sum under them"),
+        ToyOption.toggle("total", "Show the total", summary = "Their sum under them", needs = "dice" to 1),
     )
 
     private var rolledAt = NEVER

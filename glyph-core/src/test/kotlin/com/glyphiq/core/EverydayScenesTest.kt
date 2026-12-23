@@ -118,7 +118,7 @@ class EverydayScenesTest {
     fun `every toy draws with every option at every value`() {
         for (id in Scenes.toyIds) {
             val probe = Scenes.create(id) as ToyScene
-            for (o in probe.options) for (v in 0 until o.count) {
+            for (o in probe.options) for (v in o.samples) {
                 val s = Scenes.create(id) as ToyScene
                 s.setOption(o.key, v)
                 val events = listOf(
@@ -133,10 +133,13 @@ class EverydayScenesTest {
     @Test
     fun `brightness dims every toy`() {
         val full = Scenes.create("battery") as ToyScene
-        val soft = (Scenes.create("battery") as ToyScene).apply { setOption("brightness", 0) }
+        val soft = (Scenes.create("battery") as ToyScene).apply { setOption(ToyScene.BRIGHTNESS.key, 45) }
         val a = frame(full, 300).toIntArray().sum()
         val b = frame(soft, 300).toIntArray().sum()
         assertTrue(b < a * 0.6)
+        // A slider keeps to its range.
+        assertEquals(10, (Scenes.create("battery") as ToyScene).apply { setOption(ToyScene.BRIGHTNESS.key, 0) }.option(ToyScene.BRIGHTNESS.key))
+        assertEquals(listOf(45, 70, 100), (0..2).map { ToyScene.oldBrightness(it) })
     }
 
     @Test

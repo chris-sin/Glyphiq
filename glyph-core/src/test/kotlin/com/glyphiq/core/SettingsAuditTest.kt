@@ -19,7 +19,11 @@ import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.RingtoneEffects
 import com.glyphiq.core.ringtone.Tunable
+import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.GlyphScene
+import com.glyphiq.core.scene.ToyScene
+import com.glyphiq.core.scenes.ClockScene
+import com.glyphiq.core.scenes.Scenes
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scene.ScenePlayer
 import com.glyphiq.core.show.ShowPlayer
@@ -65,6 +69,58 @@ class SettingsAuditTest {
     @Test fun volumeLooksSettingsAllAct() =
         audit(VolumeLooks.all) { l, v -> scene(VolumeScene(0.5f, l as VolumeLook, v), 3500) }
 
+    /**
+     * Every Glyph Toy option changes the toy, in one of a few everyday situations ([toySituations]).
+     * An option that needs another ([ToyOption.needs]) is tried with that one set.
+     */
+    @Test fun toyOptionsAllAct() {
+        val dead = mutableListOf<String>()
+        for (id in Scenes.toyIds) {
+            val probe = Scenes.create(id) as ToyScene
+            for (o in probe.options) {
+                fun play(v: Int?) = toySituations.flatMap { (events, ms, step, setup) ->
+                    val toy = (Scenes.create(id) as ToyScene).apply {
+                        setup(this)
+                        o.needs?.let { (key, value) -> setOption(key, value) }
+                        if (v != null) setOption(o.key, v)
+                    }
+                    ScenePlayer.record(toy, surface, ms, step, events).map { it.toIntArray().contentHashCode() }
+                }
+                val shown = play(null)
+                for (v in o.samples) if (v != o.default && play(v) == shown) dead += "$id.${o.key}=${o.format(v)}"
+            }
+        }
+        assertTrue("Toy options that change nothing:\n" + dead.joinToString("\n"), dead.isEmpty())
+    }
+
+    private data class Situation(val events: List<GlyphEvent>, val ms: Long, val step: Long, val setup: (ToyScene) -> Unit = {})
+
+    /** Charging and low with a song playing, pressed and tilted; full, quiet, a 12-hour phone; a long run of nods and gentle tilts, low and draining. */
+    private val toySituations = listOf(
+        Situation(
+            listOf(
+                GlyphEvent.Clock(0, 9 * 3_600_000L + 41 * 60_000L), GlyphEvent.Battery(0, 15, true),
+                GlyphEvent.Media(0, 30_000, 180_000, true, "A rather long song title"), GlyphEvent.Press(100), GlyphEvent.Release(180),
+                GlyphEvent.Tilt(1000, -0.8f, 0.5f), GlyphEvent.Press(2500), GlyphEvent.Release(2580), GlyphEvent.Tilt(3000, 0.8f, -0.5f),
+            ),
+            6000, 50,
+        ),
+        Situation(
+            listOf(GlyphEvent.Clock(0, 21 * 3_600_000L + 5 * 60_000L), GlyphEvent.Battery(0, 100, false), GlyphEvent.Media(0, 0, 0, false, active = false)),
+            3000, 50, { (it as? ClockScene)?.systemH24 = false; it.best = 7 },
+        ),
+        Situation(
+            listOf(GlyphEvent.Clock(0, 9 * 3_600_000L), GlyphEvent.Battery(0, 10, false)) +
+                // An odd number of nods: the focus timer ends up running.
+                (0 until 7).flatMap { i -> listOf(GlyphEvent.Press(100L + i * 1500), GlyphEvent.Release(180L + i * 1500)) } +
+                // Then ten slower ones, each landing before the next (an even number keeps the timer running).
+                (0 until 10).flatMap { i -> listOf(GlyphEvent.Press(20_000L + i * 4000), GlyphEvent.Release(20_080L + i * 4000)) } +
+                // Tilts between the steering thresholds, mostly forward and back.
+                (1..24).map { i -> val (x, y) = GENTLE_TILTS[i % GENTLE_TILTS.size]; GlyphEvent.Tilt(i * 700L, x, y) },
+            30 * 60_000L, 250,
+        ),
+    )
+
     private fun scene(s: GlyphScene, ms: Long = (s as? OneShotScene)?.durationMs ?: 3500): List<Int> =
         ScenePlayer.record(s, surface, ms, 33).map { it.toIntArray().contentHashCode() } + ms.toInt()
 
@@ -88,6 +144,8 @@ class SettingsAuditTest {
     }
 
     private companion object {
+        val GENTLE_TILTS = listOf(0f to 0.3f, 0.3f to 0f, 0f to -0.3f, -0.2f to 0f, 0f to 0f, 0.1f to 0.3f)
+
         /** Choices that only differ with real music, not on the built-in beat these lights play. */
         val SAME_ON_THE_DEMO_BEAT = setOf(
             "strobe.follow=Bass", // its beats are its kicks

@@ -4,6 +4,8 @@ import com.oxkrish.glyphiq.ui.components.openNotificationAccess
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oxkrish.glyphiq.ui.components.SubScreen
+import com.oxkrish.glyphiq.ui.components.DefaultSlider
+import kotlin.math.roundToInt
 import com.oxkrish.glyphiq.ui.components.ExpandableSection
 import android.content.Context
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
@@ -151,10 +153,22 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
         if (options.isNotEmpty()) {
             TileDivider()
             ExpandableSection("Customise", summaryOf(options, values), open, { open = it }) {
-                for (o in options) {
+                for (o in scene?.shownOptions(values).orEmpty()) {
                     val v = values[o.key] ?: o.default
                     if (o.isToggle) {
                         SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(o.key, if (it) 1 else 0) }
+                    } else if (o.isSlider) {
+                        val range = o.valid
+                        DefaultSlider(
+                            label = o.label,
+                            value = v.toFloat(),
+                            default = o.default.toFloat(),
+                            range = range.first.toFloat()..range.last.toFloat(),
+                            valueText = o.format(v),
+                            onChange = { set(o.key, (it / o.step).roundToInt() * o.step) },
+                            step = o.step.toFloat(),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
                     } else {
                         Column(
                             Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
@@ -217,9 +231,10 @@ private fun BestScoreRow(toy: GlyphiqToys, prefs: ToyPrefs, scene: ToyScene) {
     }
 }
 
-/** "Ring · Full": the chosen looks in one line, for the folded Customise row. */
+/** "Ring · 70%": the chosen looks (and a changed level) in one line, for the folded Customise row. */
 private fun summaryOf(options: List<ToyOption>, values: Map<String, Int>): String =
-    options.filter { !it.isToggle }.joinToString(" · ") { o -> o.choices[(values[o.key] ?: o.default).coerceIn(0, o.count - 1)] }
+    options.filter { o -> !o.isToggle && !(o.isSlider && (values[o.key] ?: o.default) == o.default) }
+        .joinToString(" · ") { o -> o.format((values[o.key] ?: o.default).coerceIn(o.valid)) }
 
 private val ToysHelp = Help(
     "Glyph Toys",
