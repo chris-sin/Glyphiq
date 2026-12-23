@@ -9,7 +9,7 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// Objects drawn by more than one look, toy or effect: an hourglass and a vinyl record.
+// Objects drawn by more than one look, toy or effect: an hourglass, a vinyl record and the record.
 
 private const val SAND = 210
 private const val BULB = 9.0
@@ -55,15 +55,47 @@ internal fun MatrixCanvas.hourglass(top: Double, bottom: Double, t: Long, fallin
 }
 
 /**
- * A vinyl record turned [turns] (whole turns), its grooves lit from the edge inward over
- * [grooves] (0..1) at up to [shine], the rest at [track] (0 = dark); a label with a notch that
- * shows the spin, a static sheen, and a tonearm from the top right whose stylus is at [arm]
- * (0 = resting at the edge, 1 = near the label).
+ * A clean vinyl record for small lights: a lit rim, [rings] grooves (1..3, evenly spaced) and a
+ * round label with its spindle hole. The spin shows as one dark gap in each groove, lined up like
+ * a reflection, turned [turns] (whole turns). Grooves are lit from the outside in over [grooves]
+ * (0..1, a partial one round from 12 o'clock), the rest at [track] (0 = dark). [arm] (0 = resting
+ * at the edge, 1 = near the label) adds a tonearm from the top right; null leaves it out.
+ * Every part is one LED wide and one brightness, so it stays whole at full contrast.
  */
-internal fun MatrixCanvas.vinyl(turns: Double, grooves: Double, track: Int, arm: Double, t: Long, shine: Double = 1.0) {
-    val lit = grooves.coerceIn(0.0, 1.0) * RECORD_GROOVES.size
-    record(turns, { i, at -> val part = (lit - i).coerceIn(0.0, 1.0); if (part >= 1 || (part > 0 && at < part)) 1.0 else 0.0 }, track, shine, arm = arm, t = t, sharp = true)
+internal fun MatrixCanvas.vinyl(turns: Double, grooves: Double, track: Int, arm: Double?, rings: Int = 2) {
+    val k = size / 25.0
+    val n = rings.coerceIn(1, 3)
+    val radii = DoubleArray(n) { i -> if (n == 1) 7.0 else 8.8 - i * (8.8 - 4.8) / (n - 1) }
+    val lit = grooves.coerceIn(0.0, 1.0) * n
+    rim(VINYL)
+    for (y in 0 until size) for (x in 0 until size) {
+        val r = hypot(x - center, y - center) / k
+        if (r < 0.8) continue // the spindle hole
+        if (r < 2.4) { light(x, y, VINYL); continue } // the label
+        val i = radii.indexOfFirst { abs(r - it) < 0.5 }
+        if (i < 0) continue
+        val at = turnsAt(x, y)
+        val gap = abs(wrap(at - turns + 0.5, 1.0) - 0.5) * 2 * PI * radii[i] < 1.1
+        if (gap) continue
+        val part = (lit - i).coerceIn(0.0, 1.0)
+        val v = if (part >= 1 || (part > 0 && at < part)) VINYL else track
+        if (v > 0) light(x, y, v)
+    }
+    if (arm == null) return
+    // The tonearm: pivot at the top right, swinging in over the record.
+    val pivotX = center + 8.5 * k
+    val pivotY = center - 8.5 * k
+    val angle = (95 + 45 * arm.coerceIn(0.0, 1.0)) * PI / 180
+    val len = 10.5 * k
+    var s = 0.0
+    while (s <= 1.0) {
+        disc(0.4, VINYL, pivotX + len * cos(angle) * s, pivotY + len * sin(angle) * s)
+        s += 0.04
+    }
+    disc(0.9, VINYL, pivotX, pivotY)
 }
+
+private const val VINYL = 230
 
 /** Groove radii of a record on the 25-wide matrix, outermost first (scaled for other sizes). */
 internal val RECORD_GROOVES = doubleArrayOf(10.4, 8.9, 7.4, 5.9, 4.4)

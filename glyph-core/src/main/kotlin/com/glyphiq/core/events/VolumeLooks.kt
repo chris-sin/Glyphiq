@@ -134,7 +134,7 @@ object VolumeLooks {
     val vinyl = VolumeLook(
         "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in",
     ) { level, t, _, dim ->
-        vinyl(t / 1000.0 * 0.6, level, dim * 2, level, t)
+        vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 3)
     }
 
     val all: List<VolumeLook> = listOf(ring, dial, steps, fill, dots, waves, hourglass, vinyl)

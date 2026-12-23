@@ -28,13 +28,15 @@ internal object PlayfulLooks {
     }
 
     val vinyl = look(
-        "vinyl", "Vinyl", "A record spins under a sweeping sheen as the tonearm swings in; the grooves shine with each ring or tap",
+        "vinyl", "Vinyl", "A clean record spins, a gap in its grooves turning round; the tonearm can swing in",
         MomentSection.PLAYFUL,
+        EffectParam("rings", "Grooves", 1f, 3f, 2f, 1f, group = SHAPE),
+        EffectParam.toggle("arm", "Tonearm", false, LOOK),
         EffectParam("rpm", "Spin", 20f, 80f, 45f, 1f, group = SHAPE, unit = " rpm"),
         centre = false, pass = { 3200 },
     ) { c, t, m ->
-        val arm = 0.4 * smooth(window(t, 0, 900))
-        c.vinyl(t / 60_000.0 * m.num("rpm"), 1.0, 0, arm, t, shine = 0.75 + 0.25 * m.pulse())
+        val arm = if (m.flag("arm")) 0.4 * smooth(window(t, 0, 900)) else null
+        c.vinyl(t / 60_000.0 * m.num("rpm"), 1.0, 0, arm, m.num("rings", 2f).toInt())
     }
 
     private const val FLIP_MS = 600L
