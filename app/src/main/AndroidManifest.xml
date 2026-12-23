@@ -225,6 +225,116 @@
             <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
         </service>
         <service
+            android:name=".toy.BoldFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_bold_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_bold" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_bold_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.SlimFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_slim_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_slim" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_slim_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.DialFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_dial_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_dial" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_dial_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.FlipFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_flip_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_flip" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_flip_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.SweepFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_sweep_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_sweep" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_sweep_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.DateFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_date_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_date" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_date_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.BatteryFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_battery_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_battery" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_battery_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.CalendarFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_calendar_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_calendar" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_calendar_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.AlarmFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_alarm_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_alarm" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_alarm_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
+            android:name=".toy.GlanceFaceToyService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.nothing.glyph.TOY" />
+            </intent-filter>
+            <meta-data android:name="com.nothing.glyph.toy.name" android:resource="@string/toy_face_glance_name" />
+            <meta-data android:name="com.nothing.glyph.toy.image" android:resource="@drawable/toy_preview_face_glance" />
+            <meta-data android:name="com.nothing.glyph.toy.summary" android:resource="@string/toy_face_glance_summary" />
+            <meta-data android:name="com.nothing.glyph.toy.aod_support" android:value="1" />
+        </service>
+        <service
             android:name=".toy.FocusToyService"
             android:exported="true">
             <intent-filter>

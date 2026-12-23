@@ -1,7 +1,11 @@
 package com.glyphiq.core.scene
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.ringtone.EffectParam
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scenes.Bits
+import kotlin.math.roundToInt
 
 /**
  * One thing the user can change about a Glyph Toy: a choice among [choices], an on/off switch
@@ -29,6 +33,26 @@ class ToyOption(
     /** The values worth trying in tests: every choice, or a slider's ends and default. */
     val samples: List<Int> get() = range?.let { listOf(it.first, default, it.last).distinct() } ?: valid.toList()
 
+    /** A percentage slider is shown as 0..1, as every light's percentages are. */
+    private val scale: Float get() = if (unit == "%") 100f else 1f
+
+    /**
+     * This option as a light's setting, so the same settings card shows it: a choice, a switch or a
+     * slider; its [needs] becomes "while that one isn't the other value" (the options it needs have two).
+     */
+    val param: EffectParam by lazy {
+        val base = when {
+            isToggle -> EffectParam.toggle(key, label, default == 1)
+            isSlider -> EffectParam(key, label, range!!.first / scale, range.last / scale, default / scale, step / scale, unit = unit)
+            else -> EffectParam.choice(key, label, choices, default)
+        }.copy(summary = summary)
+        needs?.let { (k, v) -> base.needingNot(k, (1 - v).toFloat()) } ?: base
+    }
+
+    /** A value of [param] as this option stores it, and back. */
+    fun fromParam(value: Float): Int = (value * scale).roundToInt().coerceIn(valid)
+    fun toParam(value: Int): Float = value / scale
+
     /** The value as shown: "Ring", "On", "70%". */
     fun format(value: Int): String = when {
         isSlider -> "$value$unit"
@@ -50,7 +74,22 @@ class ToyOption(
  * Glyph Toys screen and stored by the app; the scene reads them while drawing, so a change shows
  * at once. Options survive [reset]. A long press cycles [lookKey], if the toy has one.
  */
-abstract class ToyScene : MatrixScene() {
+abstract class ToyScene : MatrixScene(), Tunable {
+    override val description = ""
+    override val section = ""
+    override val defaultText: String? = null
+
+    /** The options as settings, for the shared settings card: the toy's own, then Brightness in Look. */
+    override val params: List<EffectParam> by lazy { options.map { it.param } }
+
+    /** The current options as setting values. */
+    fun settings(): EffectValues = EffectValues(this, options.associate { it.key to it.toParam(option(it.key)) })
+
+    /** Sets option [key] from a setting value. */
+    fun setParam(key: String, value: Float) {
+        options.firstOrNull { it.key == key }?.let { setOption(key, it.fromParam(value)) }
+    }
+
 
     /** The toy's own options, in the order the customiser shows them. */
     protected abstract val toyOptions: List<ToyOption>
@@ -82,13 +121,6 @@ abstract class ToyScene : MatrixScene() {
     }
 
     protected fun on(key: String): Boolean = option(key) == 1
-
-    /** The options that act with [values] (the stored ones, by key): what the customiser shows. */
-    fun shownOptions(values: Map<String, Int>): List<ToyOption> =
-        options.filter { o -> o.needs == null || (values[o.needs.first] ?: options.first { it.key == o.needs.first }.default) == o.needs.second }
-
-    /** The current values of every option, to store. */
-    fun optionValues(): Map<String, Int> = options.associate { it.key to option(it.key) }
 
     /** Steps [lookKey] on, if the toy has one. */
     protected fun nextLook() {

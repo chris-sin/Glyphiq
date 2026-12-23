@@ -366,43 +366,33 @@ fun <T> SegmentedChoice(
 }
 
 /**
- * A row that folds its [content] open below it (Customise under a toy). Tap the row: the arrow turns and the
- * content unrolls downward from its top edge at full width, fading in; closing rolls it back up. Use this for
- * any section that opens in place, so they all move the same way.
+ * A row that opens a section ([Unfold]) in place (Customise under a toy): tap it and the arrow turns.
+ * Use these two for any section that opens in place, so they all move the same way.
  */
 @Composable
-fun ExpandableSection(
-    title: String,
-    summary: String?,
-    open: Boolean,
-    onOpenChange: (Boolean) -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun ExpandRow(title: String, summary: String?, open: Boolean, onOpenChange: (Boolean) -> Unit) {
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "arrow")
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clickable(onClickLabel = if (open) "Hide" else title) { onOpenChange(!open) }
-                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                if (!summary.isNullOrEmpty()) NoteText(summary)
-            }
-            Icon(
-                Icons.Filled.KeyboardArrowDown, null,
-                Modifier.rotate(turn),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(onClickLabel = if (open) "Hide" else title) { onOpenChange(!open) }
+            .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (!summary.isNullOrEmpty()) NoteText(summary)
         }
-        AnimatedVisibility(
-            visible = open,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-        ) {
-            Column(Modifier.fillMaxWidth(), content = content)
-        }
+        Icon(Icons.Filled.KeyboardArrowDown, null, Modifier.rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** What an [ExpandRow] opens: it unrolls downward from its top edge at full width, fading in, and rolls back up. */
+@Composable
+fun Unfold(open: Boolean, content: @Composable ColumnScope.() -> Unit) = AnimatedVisibility(
+    visible = open,
+    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }

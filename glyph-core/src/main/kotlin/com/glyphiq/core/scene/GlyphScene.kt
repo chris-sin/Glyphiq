@@ -39,6 +39,9 @@ sealed interface GlyphEvent {
      */
     data class Clock(override val timeMs: Long, val wallMs: Long, val zoneOffsetMs: Int = 0) : GlyphEvent
 
+    /** The next alarm the phone will ring, as epoch ms ([atMs]), or null when none is set. */
+    data class NextAlarm(override val timeMs: Long, val atMs: Long?) : GlyphEvent
+
     /** The battery: [level] 0..100, and whether it is [charging]. */
     data class Battery(override val timeMs: Long, val level: Int, val charging: Boolean) : GlyphEvent
 
@@ -109,8 +112,13 @@ abstract class MatrixScene : GlyphScene {
             ?: error("$id draws on a matrix, got ${surface::class.simpleName}")
         val canvas = MatrixCanvas(matrix)
         draw(canvas, timeMs)
+        lostText = canvas.lostText
         return canvas.toFrame()
     }
+
+    /** Text LEDs the last frame drew outside the circle (see [MatrixCanvas.lostText]). */
+    internal var lostText = 0
+        private set
 
     protected abstract fun draw(canvas: MatrixCanvas, timeMs: Long)
 }

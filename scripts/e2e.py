@@ -587,37 +587,56 @@ def step_battery():
     expect(not card_switch("Battery lights").checked, "Battery lights switch didn't turn off")
 
 
-def toy_count() -> int:
-    """How many of our toy services Nothing's toy manager can see (it lists only enabled ones)."""
+# Each toy's title on the Toys page and its service.
+TOY_SERVICES = {  # in the Toys page's order
+    "Battery": "BatteryToyService", "Clock": "ClockToyService", "Focus timer": "FocusToyService",
+    "Bold clock": "BoldFaceToyService", "Slim clock": "SlimFaceToyService", "Dial clock": "DialFaceToyService",
+    "Flip clock": "FlipFaceToyService", "Sweep clock": "SweepFaceToyService", "Day and date": "DateFaceToyService",
+    "Time and battery": "BatteryFaceToyService", "Calendar": "CalendarFaceToyService",
+    "Time and alarm": "AlarmFaceToyService", "Glance": "GlanceFaceToyService",
+    "Now playing": "NowPlayingToyService", "Nod Dash": "DashToyService", "Tilt Dodge": "DodgeToyService",
+    "Tilt Snake": "SnakeToyService", "Bug Zap": "ZapToyService", "Dice": "DiceToyService", "Coin flip": "CoinToyService",
+}
+TOYS = len(TOY_SERVICES)
+
+
+def enabled_toys() -> set[str]:
+    """Our toy services Nothing's toy manager can see (it lists only enabled ones), by class name."""
     out = sh("pm query-services --brief -a com.nothing.glyph.TOY")
-    return sum(1 for l in out.splitlines() if l.strip().startswith(PKG + "/"))
+    return {l.strip().rsplit(".", 1)[-1] for l in out.splitlines() if l.strip().startswith(PKG + "/")}
+
+
+def toy_count() -> int:
+    return len(enabled_toys())
 
 
 def step_toys():
     go_home_screen()
     scroll_to("Glyph Toys")
-    before = toy_count()
+    before = enabled_toys()
     on = card_switch("Glyph Toys").checked
-    expect(before == (10 if on else 0), f"{before} toy services enabled, but the switch is {'on' if on else 'off'}")
+    expect(on == bool(before), f"{len(before)} toy services enabled, but the switch is {'on' if on else 'off'}")
+    # The card's switch turns every toy off, or every toy on: end with all of them on.
+    if on:
+        tap_node(card_switch("Glyph Toys"))
+        wait(lambda: toy_count() == 0, 6, what="no toy services enabled")
     tap_node(card_switch("Glyph Toys"))
-    flipped = 0 if on else 10
-    wait(lambda: toy_count() == flipped, 6, what=f"{flipped} toy services enabled")
+    wait(lambda: toy_count() == TOYS, 6, what=f"all {TOYS} toy services enabled")
     tap("Glyph Toys")
-    for name in ("Battery", "Clock", "Focus timer", "Now playing", "Nod Dash", "Tilt Dodge", "Tilt Snake",
-                 "Bug Zap", "Dice", "Coin flip"):
-        scroll_to(name, contains=True)
-    # Every toy has a Brightness slider (10–100 %): open the first toy's Customise.
-    for _ in range(20):
-        swipe(up=False)
+    # Every toy has a Brightness slider (10–100 %): the first toy's Customise.
     tap("Customise")
     scroll_to("Brightness")
     _, level = percent_beside("Brightness")
     expect(level == 100, f"a fresh toy's Brightness is {level}%")
+    # Each toy is listed; the ones that were off are switched off again (a toy's whole row toggles it).
+    for _ in range(4):
+        swipe(up=False)
+    for title, service in TOY_SERVICES.items():
+        scroll_to(title)
+        if service not in before:
+            tap(title)
+    wait(lambda: enabled_toys() == before, 6, what="toys back as they were")
     back()
-    go_home_screen()
-    scroll_to("Glyph Toys")
-    tap_node(card_switch("Glyph Toys"))
-    wait(lambda: toy_count() == before, 6, what="toys back as they were")
 
 
 def composer_flow(tab: str, start: str, file_name: str, video=False) -> tuple[str, int]:

@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.scene.ToyScene
 import kotlin.math.pow
 
 /**
@@ -120,7 +121,7 @@ object BaseSettings {
     fun cardOf(p: EffectParam): Card = when {
         p.group == ParamGroup.TRANSITION -> Card.IN_OUT
         p.group == ParamGroup.MUSIC -> Card.MUSIC
-        p.key == BRIGHTNESS.key || p.key == CONTRAST.key || p.key == GLOW_KEY -> Card.LOOK
+        p.key == BRIGHTNESS.key || p.key == CONTRAST.key || p.key == GLOW_KEY || p.key == ToyScene.BRIGHTNESS.key -> Card.LOOK
         p.key == PACE_KEY || p.key == PLAYS_KEY || (p.key == SPEED.key && p.min == SPEED.min && p.max == SPEED.max) -> Card.TIMING
         else -> Card.OWN
     }

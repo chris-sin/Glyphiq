@@ -89,6 +89,8 @@ data class EffectParam(
     val needs: String? = null,
     val needsOver: Float = 0f,
     val needsNot: Float? = null,
+    /** A line under the setting saying what it does (toys' switches); empty for none. */
+    val summary: String = "",
 ) {
     /** This setting, acting only while [key] is above [over] (see [needs]). */
     fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over, needsNot = null)

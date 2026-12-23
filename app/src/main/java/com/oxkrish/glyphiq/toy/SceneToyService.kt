@@ -13,7 +13,6 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.SystemClock
-import android.text.format.DateFormat
 import android.util.Log
 import com.oxkrish.glyphiq.glyph.FrameDropLog
 import com.oxkrish.glyphiq.glyph.MatrixConnection
@@ -25,9 +24,9 @@ import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.GlyphScene
 import com.glyphiq.core.scene.ToyScene
 import com.glyphiq.core.scenes.BatteryScene
-import com.glyphiq.core.scenes.ClockScene
 import com.glyphiq.core.scenes.FocusTimerScene
 import com.glyphiq.core.scenes.Scenes
+import com.glyphiq.core.scenes.faces.FaceScene
 import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphToy
 import kotlin.math.abs
@@ -256,11 +255,26 @@ class BatteryToyService : SceneToyService("battery") {
     }
 }
 
-/** The time in the chosen face. */
-class ClockToyService : SceneToyService("clock") {
-    override fun createScene(): GlyphScene = super.createScene().also { (it as? ClockScene)?.systemH24 = DateFormat.is24HourFormat(this) }
-    override fun startFeeds(scene: GlyphScene, send: SendEvent) = listOf(clockFeed(send))
+/** A clock face (the Clock toy and the always-on faces): fed the clock, and the battery or alarm it shows. */
+open class FaceToyService(sceneId: String) : SceneToyService(sceneId) {
+    override fun createScene(): GlyphScene = super.createScene().also { prepareFace(this, it) }
+    override fun startFeeds(scene: GlyphScene, send: SendEvent) = (scene as? FaceScene)?.let { faceFeeds(this, it, send) }.orEmpty()
 }
+
+/** The time in the chosen face. */
+class ClockToyService : FaceToyService("clock")
+
+// The always-on clock faces, one service each so Nothing lists each one.
+class BoldFaceToyService : FaceToyService("face-bold")
+class SlimFaceToyService : FaceToyService("face-slim")
+class DialFaceToyService : FaceToyService("face-dial")
+class FlipFaceToyService : FaceToyService("face-flip")
+class SweepFaceToyService : FaceToyService("face-sweep")
+class DateFaceToyService : FaceToyService("face-date")
+class BatteryFaceToyService : FaceToyService("face-battery")
+class CalendarFaceToyService : FaceToyService("face-calendar")
+class AlarmFaceToyService : FaceToyService("face-alarm")
+class GlanceFaceToyService : FaceToyService("face-glance")
 
 /** Focus timer: nod to start or pause; it keeps time while closed. */
 class FocusToyService : SceneToyService("focus") {

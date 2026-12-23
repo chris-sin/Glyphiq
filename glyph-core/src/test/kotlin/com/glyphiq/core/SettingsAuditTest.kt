@@ -14,6 +14,7 @@ import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.moments.MomentScene
 import com.glyphiq.core.render.TextRasterizers
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.RingtoneEffect
@@ -21,17 +22,19 @@ import com.glyphiq.core.ringtone.RingtoneEffects
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.GlyphScene
-import com.glyphiq.core.scene.ToyScene
-import com.glyphiq.core.scenes.ClockScene
-import com.glyphiq.core.scenes.Scenes
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scene.ScenePlayer
+import com.glyphiq.core.scene.ToyScene
+import com.glyphiq.core.scenes.Scenes
+import com.glyphiq.core.scenes.faces.FaceScene
 import com.glyphiq.core.show.ShowPlayer
 import com.glyphiq.core.show.ShowSpec
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.LocalDate
 
 /**
  * Every setting a settings card shows changes the light: for each kind of light, each effect and
@@ -93,6 +96,24 @@ class SettingsAuditTest {
         assertTrue("Toy options that change nothing:\n" + dead.joinToString("\n"), dead.isEmpty())
     }
 
+    /** Toys show the lights' settings card: every option round-trips as a setting, Brightness sits in Look, and a setting that needs another shows only with it. */
+    @Test fun toyOptionsAreSettings() {
+        for (id in Scenes.toyIds) {
+            val toy = Scenes.create(id) as ToyScene
+            for (o in toy.options) for (v in o.samples) {
+                toy.setParam(o.key, o.toParam(v))
+                assertEquals("$id.${o.key}", v, toy.option(o.key))
+                assertEquals("$id.${o.key} as a setting", v, o.fromParam(toy.settings()[o.key]))
+            }
+            assertEquals(id, BaseSettings.Card.LOOK, BaseSettings.cardOf(toy.params.single { it.key == ToyScene.BRIGHTNESS.key }))
+        }
+        val dice = Scenes.create("dice") as ToyScene
+        dice.setOption("dice", 0)
+        assertTrue(dice.shown(dice.settings()).none { it.key == "total" })
+        dice.setOption("dice", 1)
+        assertTrue(dice.shown(dice.settings()).any { it.key == "total" })
+    }
+
     private data class Situation(val events: List<GlyphEvent>, val ms: Long, val step: Long, val setup: (ToyScene) -> Unit = {})
 
     /** Charging and low with a song playing, pressed and tilted; full, quiet, a 12-hour phone; a long run of nods and gentle tilts, low and draining. */
@@ -100,14 +121,18 @@ class SettingsAuditTest {
         Situation(
             listOf(
                 GlyphEvent.Clock(0, 9 * 3_600_000L + 41 * 60_000L), GlyphEvent.Battery(0, 15, true),
+                GlyphEvent.NextAlarm(0, 13 * 3_600_000L),
                 GlyphEvent.Media(0, 30_000, 180_000, true, "A rather long song title"), GlyphEvent.Press(100), GlyphEvent.Release(180),
                 GlyphEvent.Tilt(1000, -0.8f, 0.5f), GlyphEvent.Press(2500), GlyphEvent.Release(2580), GlyphEvent.Tilt(3000, 0.8f, -0.5f),
             ),
             6000, 50,
         ),
         Situation(
-            listOf(GlyphEvent.Clock(0, 21 * 3_600_000L + 5 * 60_000L), GlyphEvent.Battery(0, 100, false), GlyphEvent.Media(0, 0, 0, false, active = false)),
-            3000, 50, { (it as? ClockScene)?.systemH24 = false; it.best = 7 },
+            // 23 December: the day and month differ, so the date's order shows.
+            listOf(GlyphEvent.Clock(0, LocalDate.of(2026, 12, 23).toEpochDay() * 86_400_000L + 21 * 3_600_000L + 5 * 60_000L), GlyphEvent.Battery(0, 100, false), GlyphEvent.Media(0, 0, 0, false, active = false),
+                GlyphEvent.NextAlarm(0, null),
+            ),
+            3000, 50, { (it as? FaceScene)?.systemH24 = false; it.best = 7 },
         ),
         Situation(
             listOf(GlyphEvent.Clock(0, 9 * 3_600_000L), GlyphEvent.Battery(0, 10, false)) +

@@ -234,7 +234,10 @@ private fun ParamToggle(p: EffectParam, checked: Boolean, onChange: (Boolean) ->
         Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(p.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(p.label, style = MaterialTheme.typography.bodyLarge)
+            if (p.summary.isNotEmpty()) NoteText(p.summary)
+        }
         Switch(checked = checked, onCheckedChange = null)
     }
 }
@@ -264,6 +267,7 @@ private fun ParamChoice(p: EffectParam, selected: Int, onChange: (Int) -> Unit) 
     val options = p.options ?: return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(p.label, style = MaterialTheme.typography.bodyMedium)
+        if (p.summary.isNotEmpty()) NoteText(p.summary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { i, label ->
                 val family = if (p.key == TextEffects.FONT.key) fontFamily(TextFont.entries[i]) else null

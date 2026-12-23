@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.toy
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -14,10 +15,14 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.glyphiq.core.scene.GlyphEvent
+import com.glyphiq.core.scene.GlyphScene
+import com.glyphiq.core.scenes.faces.FaceData
+import com.glyphiq.core.scenes.faces.FaceScene
 import java.util.TimeZone
 
 /*
@@ -46,6 +51,36 @@ fun clockFeed(send: SendEvent): ToyFeed {
     }
     tick.run()
     return ToyFeed { handler.removeCallbacks(tick) }
+}
+
+/** The next alarm the phone will ring (any clock app's), now and whenever it changes. */
+fun alarmFeed(context: Context, send: SendEvent): ToyFeed {
+    val app = context.applicationContext
+    val alarms = app.getSystemService(AlarmManager::class.java)
+    fun push() {
+        val at = alarms?.nextAlarmClock?.triggerTime
+        send { t -> GlyphEvent.NextAlarm(t, at) }
+    }
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) = push()
+    }
+    ContextCompat.registerReceiver(
+        app, receiver, IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
+    push()
+    return ToyFeed { runCatching { app.unregisterReceiver(receiver) } }
+}
+
+/** Readies a clock face as the phone shows it (its 12/24-hour setting). */
+fun prepareFace(context: Context, scene: GlyphScene) {
+    (scene as? FaceScene)?.systemH24 = DateFormat.is24HourFormat(context)
+}
+
+/** A clock face's feeds: the clock, and the battery or the next alarm if it shows them. */
+fun faceFeeds(context: Context, scene: FaceScene, send: SendEvent): List<ToyFeed> = buildList {
+    add(clockFeed(send))
+    if (FaceData.BATTERY in scene.data) add(batteryFeed(context, send))
+    if (FaceData.ALARM in scene.data) add(alarmFeed(context, send))
 }
 
 /** Battery level and charging, from the sticky battery broadcast (sent on every change). */

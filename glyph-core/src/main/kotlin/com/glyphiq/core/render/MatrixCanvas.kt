@@ -37,6 +37,16 @@ class MatrixCanvas(val surface: MatrixSurface) {
         if (v > pixels[i]) pixels[i] = v
     }
 
+    /** Text LEDs that fell outside the circle since the canvas was made (tests check faces lose none). */
+    internal var lostText = 0
+        private set
+
+    /** Lights an LED of a letter, digit or sprite, counting it in [lostText] if there is no LED there. */
+    internal fun lightText(x: Int, y: Int, brightness: Int) {
+        if (!surface.isLed(x, y)) lostText++
+        light(x, y, brightness)
+    }
+
     fun get(x: Int, y: Int): Int = if (surface.isLed(x, y)) pixels[y * size + x] else 0
 
     fun fill(brightness: Int) {
@@ -103,7 +113,7 @@ class MatrixCanvas(val surface: MatrixSurface) {
         rows.forEachIndexed { dy, row ->
             row.forEachIndexed { dx, c ->
                 if (c == '.' || c == ' ') return@forEachIndexed
-                for (sy in 0 until scale) for (sx in 0 until scale) light(x + dx * scale + sx, y + dy * scale + sy, brightness)
+                for (sy in 0 until scale) for (sx in 0 until scale) lightText(x + dx * scale + sx, y + dy * scale + sy, brightness)
             }
         }
     }

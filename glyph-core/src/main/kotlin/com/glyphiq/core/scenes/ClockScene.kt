@@ -6,7 +6,7 @@ import com.glyphiq.core.render.arc
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
-import com.glyphiq.core.scene.ToyScene
+import com.glyphiq.core.scenes.faces.FaceScene
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The time in one of five faces; seconds, hour marks and the hour format are the user's choice. Long press = next face. */
-class ClockScene : ToyScene() {
+class ClockScene : FaceScene() {
     override val id = "clock"
     override val title = "Clock"
     override val frameIntervalMs = 200L
@@ -23,44 +23,20 @@ class ClockScene : ToyScene() {
         ToyOption(FACE, "Face", listOf("Digits", "Analog", "Orbit", "Minimal", "Sky")),
         ToyOption.toggle("seconds", "Seconds", summary = "A dot travelling round the edge"),
         ToyOption.toggle("marks", "Hour marks", summary = "Twelve marks around the edge"),
-        ToyOption("format", "Hours", listOf("Phone's setting", "12-hour", "24-hour")),
+        FORMAT,
     )
 
-    /** The phone's own 12/24-hour setting, used when the format follows it. */
-    var systemH24 = true
-
-    /** Local ms of the day at scene time [anchorT]; 10:08 until the first clock event. */
-    private var anchorLocal = START_LOCAL
-    private var anchorT = 0L
-
-    override fun onEvent(event: GlyphEvent) {
-        when (event) {
-            is GlyphEvent.Clock -> {
-                anchorLocal = event.wallMs + event.zoneOffsetMs
-                anchorT = event.timeMs
-            }
-            is GlyphEvent.LongPress -> nextLook()
-            else -> Unit
-        }
-    }
-
-    override fun reset() {
-        anchorLocal = START_LOCAL
-        anchorT = 0
+    override fun onFaceEvent(event: GlyphEvent) {
+        if (event is GlyphEvent.LongPress) nextLook()
     }
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
-        val local = Math.floorMod(anchorLocal + (timeMs - anchorT), DAY_MS)
-        val h = (local / 3_600_000).toInt()
-        val m = (local / 60_000 % 60).toInt()
-        val s = local % 60_000 / 1000.0
-        val h24 = when (option("format")) {
-            1 -> false
-            2 -> true
-            else -> systemH24
-        }
-        val shownH = if (h24) h else (h + 11) % 12 + 1
-        val hText = if (h24) two(shownH) else shownH.toString()
+        val t = now(timeMs)
+        val local = t.dayMs
+        val h = t.hour
+        val m = t.minute
+        val s = t.second
+        val hText = hourText(t)
         val marks = on("marks")
         val seconds = on("seconds")
         fun secondDot() {
@@ -100,7 +76,7 @@ class ClockScene : ToyScene() {
                 BigDigits.draw(canvas, hText, 9)
                 secondDot()
             }
-            else -> sky(canvas, local, if (h24) "${two(shownH)}:${two(m)}" else "$shownH:${two(m)}")
+            else -> sky(canvas, local, timeText(t))
         }
     }
 
@@ -132,7 +108,5 @@ class ClockScene : ToyScene() {
 
     companion object {
         const val FACE = "face"
-        private const val DAY_MS = 86_400_000L
-        private const val START_LOCAL = (10 * 60 + 8) * 60_000L
     }
 }

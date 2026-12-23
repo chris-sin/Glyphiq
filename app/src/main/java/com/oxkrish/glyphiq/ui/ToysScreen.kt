@@ -1,7 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
 import android.content.Context
-import android.text.format.DateFormat
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,9 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.scene.GlyphEvent
-import com.glyphiq.core.scene.ToyOption
+import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.scene.ToyScene
-import com.glyphiq.core.scenes.ClockScene
+import com.glyphiq.core.scenes.faces.FaceScene
 import com.glyphiq.core.scenes.Scenes
 import com.oxkrish.glyphiq.toy.GlyphiqToys
 import com.oxkrish.glyphiq.toy.MediaFeed
@@ -46,12 +45,14 @@ import com.oxkrish.glyphiq.toy.ToyPrefs
 import com.oxkrish.glyphiq.toy.ToySection
 import com.oxkrish.glyphiq.toy.batteryFeed
 import com.oxkrish.glyphiq.toy.clockFeed
+import com.oxkrish.glyphiq.toy.faceFeeds
+import com.oxkrish.glyphiq.toy.prepareFace
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.AllowRow
-import com.oxkrish.glyphiq.ui.components.ChipRow
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
-import com.oxkrish.glyphiq.ui.components.DefaultSlider
-import com.oxkrish.glyphiq.ui.components.ExpandableSection
+import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
+import com.oxkrish.glyphiq.ui.components.ExpandRow
+import com.oxkrish.glyphiq.ui.components.Unfold
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
@@ -65,7 +66,6 @@ import com.oxkrish.glyphiq.ui.components.frameTicks
 import com.oxkrish.glyphiq.ui.components.openNotificationAccess
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
 import com.oxkrish.glyphiq.ui.components.rememberPrefsValue
-import kotlin.math.roundToInt
 
 /**
  * Glyphiq's Glyph Toys, in sections ([ToySection]). Each toy is a panel: a playable preview (fed
@@ -101,95 +101,71 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
     var open by rememberSaveable(toy) { mutableStateOf(false) }
     val scene = remember(toy) { toyScene(context, toy, prefs) }
     // The options as stored; the preview's scene gets each change at once.
-    var values by remember(toy) { mutableStateOf(scene?.optionValues().orEmpty()) }
-    fun set(key: String, value: Int) {
-        if (values[key] == value) return // unchanged: keeps a running focus timer
-        scene?.setOption(key, value)
-        prefs.setOption(toy.sceneId, key, value)
+    var values by remember(toy) { mutableStateOf(scene?.settings()) }
+    fun set(key: String, value: Float) {
+        val s = scene ?: return
+        val before = s.option(key)
+        s.setParam(key, value)
+        if (s.option(key) == before) return // unchanged: keeps a running focus timer
+        prefs.setOption(toy.sceneId, key, s.option(key))
         if (toy == GlyphiqToys.FOCUS && (key == "focus" || key == "break")) prefs.focusState = null // a fresh round
-        values = scene?.optionValues().orEmpty()
+        values = s.settings()
     }
-    GroupPanel {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (scene != null) {
-                ToyPreview(
-                    glyph, toy, scene,
-                    onLook = {
-                        // A long press may have changed the look: keep it.
-                        scene.lookKey?.let { k -> prefs.setOption(toy.sceneId, k, scene.option(k)) }
-                        values = scene.optionValues()
-                    },
-                    modifier = Modifier.widthIn(max = 200.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        GroupPanel {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (scene != null) {
+                    ToyPreview(
+                        glyph, toy, scene,
+                        onLook = {
+                            // A long press may have changed the look: keep it.
+                            scene.lookKey?.let { k -> prefs.setOption(toy.sceneId, k, scene.option(k)) }
+                            values = scene.settings()
+                        },
+                        modifier = Modifier.widthIn(max = 200.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
+                    )
+                }
+                Text(
+                    toy.previewHint,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Text(
-                toy.previewHint,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-        }
-        TileDivider()
-        SwitchRow(
-            title = stringResource(toy.title),
-            summary = stringResource(toy.summary),
-            checked = shown,
-        ) {
-            toy.setEnabled(context, it)
-            shown = toy.isEnabled(context)
-        }
-        if (scene != null && scene.scored) {
             TileDivider()
-            BestScoreRow(toy, prefs, scene)
-        }
-        if (toy == GlyphiqToys.NOW_PLAYING && !access) {
-            TileDivider()
-            AllowRow("Notification access", "Needed to see what's playing") { context.openNotificationAccess() }
-        }
-        val options = scene?.options.orEmpty()
-        if (options.isNotEmpty()) {
-            TileDivider()
-            ExpandableSection("Customise", summaryOf(options, values), open, { open = it }) {
-                for (o in scene?.shownOptions(values).orEmpty()) {
-                    ToyOptionControl(o, values[o.key] ?: o.default) { set(o.key, it) }
-                }
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
-                    TextButton(
-                        onClick = { options.forEach { set(it.key, it.default) } },
-                        enabled = options.any { (values[it.key] ?: it.default) != it.default },
-                    ) { Text("Reset to default") }
-                }
+            SwitchRow(
+                title = stringResource(toy.title),
+                summary = stringResource(toy.summary),
+                checked = shown,
+            ) {
+                toy.setEnabled(context, it)
+                shown = toy.isEnabled(context)
+            }
+            if (scene != null && scene.scored) {
+                TileDivider()
+                BestScoreRow(toy, prefs, scene)
+            }
+            if (toy == GlyphiqToys.NOW_PLAYING && !access) {
+                TileDivider()
+                AllowRow("Notification access", "Needed to see what's playing") { context.openNotificationAccess() }
+            }
+            val shownValues = values
+            if (scene != null && shownValues != null) {
+                TileDivider()
+                ExpandRow("Customise", summaryOf(scene, shownValues), open) { open = it }
             }
         }
-    }
-}
-
-/** One of a toy's options: a switch, a slider, or its choices as chips. */
-@Composable
-private fun ToyOptionControl(o: ToyOption, v: Int, set: (Int) -> Unit) {
-    if (o.isToggle) {
-        SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(if (it) 1 else 0) }
-    } else if (o.isSlider) {
-        val range = o.valid
-        DefaultSlider(
-            label = o.label,
-            value = v.toFloat(),
-            default = o.default.toFloat(),
-            range = range.first.toFloat()..range.last.toFloat(),
-            valueText = o.format(v),
-            onChange = { set((it / o.step).roundToInt() * o.step) },
-            step = o.step.toFloat(),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-    } else {
-        Column(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(o.label, style = MaterialTheme.typography.titleMedium)
-            if (o.summary.isNotEmpty()) NoteText(o.summary)
-            ChipRow(o.choices.mapIndexed { i, n -> i to n }, v, set)
+        // The same settings card as every light: the toy's own settings, then Look (Brightness).
+        val shownValues = values
+        if (scene != null && shownValues != null) {
+            Unfold(open) {
+                EffectSettingsCard(
+                    scene, shownValues,
+                    onParam = ::set,
+                    onReset = { scene.options.forEach { set(it.key, it.toParam(it.default)) } },
+                )
+            }
         }
     }
 }
@@ -227,9 +203,10 @@ private fun BestScoreRow(toy: GlyphiqToys, prefs: ToyPrefs, scene: ToyScene) {
 }
 
 /** "Ring · 70%": the chosen looks (and a changed level) in one line, for the folded Customise row. */
-private fun summaryOf(options: List<ToyOption>, values: Map<String, Int>): String =
-    options.filter { o -> !o.isToggle && !(o.isSlider && (values[o.key] ?: o.default) == o.default) }
-        .joinToString(" · ") { o -> o.format((values[o.key] ?: o.default).coerceIn(o.valid)) }
+private fun summaryOf(scene: ToyScene, values: EffectValues): String =
+    scene.options.map { o -> o to o.fromParam(values[o.key]) }
+        .filter { (o, v) -> !o.isToggle && !(o.isSlider && v == o.default) }
+        .joinToString(" · ") { (o, v) -> o.format(v) }
 
 private val ToysHelp = Help(
     "Glyph Toys",
@@ -249,8 +226,8 @@ private val ToysHelp = Help(
         "so the toys use the phone's motion instead.",
     "Long press" to "A long press of the Glyph Button changes the look (battery, clock), switches one or two " +
         "dice, resets the focus timer, plays or pauses music in Now playing, and restarts a game.",
-    "Battery and clock" to "Both can stay on with the screen off, if you choose them as the always-on toy in " +
-        "Nothing's Glyph Toys.",
+    "Always on" to "Battery, Clock and every clock face can stay on with the screen off: pick one in " +
+        "Nothing's Always-on Glyph Toy setting.",
     "Focus timer" to "It keeps counting while you use other toys or put the phone down; a break starts by itself " +
         "when the work time is up (you can turn that off).",
     "Switching off" to "A toy switched off here disappears from Nothing's list and from the Glyph Button.",
@@ -260,7 +237,7 @@ private val ToysHelp = Help(
 private fun toyScene(context: Context, toy: GlyphiqToys, prefs: ToyPrefs): ToyScene? =
     (Scenes.create(toy.sceneId) as? ToyScene)?.also { s ->
         prefs.applyTo(toy.sceneId, s)
-        (s as? ClockScene)?.systemH24 = DateFormat.is24HourFormat(context)
+        prepareFace(context, s)
     }
 
 /**
@@ -277,10 +254,11 @@ private fun ToyPreview(glyph: GlyphController, toy: GlyphiqToys, scene: ToyScene
     // The same outside data the toy gets on the phone (only while this preview is on screen).
     DisposableEffect(scene) {
         val send: SendEvent = { make -> scene.onEvent(make(now)) }
-        val feeds = when (toy) {
-            GlyphiqToys.BATTERY -> listOf(batteryFeed(context, send))
-            GlyphiqToys.CLOCK, GlyphiqToys.FOCUS -> listOf(clockFeed(send))
-            GlyphiqToys.NOW_PLAYING -> listOf(MediaFeed(context, send))
+        val feeds = when {
+            scene is FaceScene -> faceFeeds(context, scene, send)
+            toy == GlyphiqToys.BATTERY -> listOf(batteryFeed(context, send))
+            toy == GlyphiqToys.FOCUS -> listOf(clockFeed(send))
+            toy == GlyphiqToys.NOW_PLAYING -> listOf(MediaFeed(context, send))
             else -> emptyList()
         }
         onDispose { feeds.forEach { it.stop() } }

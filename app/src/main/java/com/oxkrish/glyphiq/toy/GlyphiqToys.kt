@@ -10,6 +10,8 @@ import com.oxkrish.glyphiq.R
 /** How the Glyph Toys screen groups the toys. */
 enum class ToySection(val title: String) {
     EVERYDAY("Battery and time"),
+    CLOCK_FACES("Clock faces"),
+    TIME_AND_DATE("Time and date"),
     MUSIC("Music"),
     GAMES("Games"),
     LUCK("Luck"),
@@ -42,6 +44,46 @@ enum class GlyphiqToys(
     CLOCK(
         "clock", ClockToyService::class.java, R.string.toy_clock_name, R.string.toy_clock_summary, R.drawable.toy_preview_clock,
         "The time now. Long press for the next look", ToySection.EVERYDAY,
+    ),
+    FACE_BOLD(
+        "face-bold", BoldFaceToyService::class.java, R.string.toy_face_bold_name, R.string.toy_face_bold_summary,
+        R.drawable.toy_preview_face_bold, "The time now", ToySection.CLOCK_FACES,
+    ),
+    FACE_SLIM(
+        "face-slim", SlimFaceToyService::class.java, R.string.toy_face_slim_name, R.string.toy_face_slim_summary,
+        R.drawable.toy_preview_face_slim, "The time now", ToySection.CLOCK_FACES,
+    ),
+    FACE_DIAL(
+        "face-dial", DialFaceToyService::class.java, R.string.toy_face_dial_name, R.string.toy_face_dial_summary,
+        R.drawable.toy_preview_face_dial, "The time now", ToySection.CLOCK_FACES,
+    ),
+    FACE_FLIP(
+        "face-flip", FlipFaceToyService::class.java, R.string.toy_face_flip_name, R.string.toy_face_flip_summary,
+        R.drawable.toy_preview_face_flip, "The time now", ToySection.CLOCK_FACES,
+    ),
+    FACE_SWEEP(
+        "face-sweep", SweepFaceToyService::class.java, R.string.toy_face_sweep_name, R.string.toy_face_sweep_summary,
+        R.drawable.toy_preview_face_sweep, "The time now", ToySection.CLOCK_FACES,
+    ),
+    FACE_DATE(
+        "face-date", DateFaceToyService::class.java, R.string.toy_face_date_name, R.string.toy_face_date_summary,
+        R.drawable.toy_preview_face_date, "The time and date now", ToySection.TIME_AND_DATE,
+    ),
+    FACE_BATTERY(
+        "face-battery", BatteryFaceToyService::class.java, R.string.toy_face_battery_name, R.string.toy_face_battery_summary,
+        R.drawable.toy_preview_face_battery, "The time and your battery now", ToySection.TIME_AND_DATE,
+    ),
+    FACE_CALENDAR(
+        "face-calendar", CalendarFaceToyService::class.java, R.string.toy_face_calendar_name, R.string.toy_face_calendar_summary,
+        R.drawable.toy_preview_face_calendar, "Today's date", ToySection.TIME_AND_DATE,
+    ),
+    FACE_ALARM(
+        "face-alarm", AlarmFaceToyService::class.java, R.string.toy_face_alarm_name, R.string.toy_face_alarm_summary,
+        R.drawable.toy_preview_face_alarm, "The time and your next alarm", ToySection.TIME_AND_DATE,
+    ),
+    FACE_GLANCE(
+        "face-glance", GlanceFaceToyService::class.java, R.string.toy_face_glance_name, R.string.toy_face_glance_summary,
+        R.drawable.toy_preview_face_glance, "The time, date and battery now", ToySection.TIME_AND_DATE,
     ),
     FOCUS(
         "focus", FocusToyService::class.java, R.string.toy_focus_name, R.string.toy_focus_summary, R.drawable.toy_preview_focus,

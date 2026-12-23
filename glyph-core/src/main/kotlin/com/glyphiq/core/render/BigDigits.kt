@@ -2,45 +2,94 @@ package com.glyphiq.core.render
 
 import kotlin.math.roundToInt
 
-/** 5x7 digits for numbers that must read at a glance (clock, battery, timer). */
-object BigDigits {
-    const val WIDTH = 5
-    const val HEIGHT = 7
-    const val GAP = 1
+/**
+ * A pixel font for times and numbers: hand-drawn glyphs whose LEDs are fully on or off, so text
+ * stays sharp on the matrix. A character the font lacks leaves a glyph-wide gap; narrower glyphs
+ * (a colon) take only their own width.
+ */
+open class DigitFont(val glyphWidth: Int, val glyphHeight: Int, private val glyphs: Map<Char, List<String>>, val gap: Int = 1) {
 
-    private val digits = listOf(
-        listOf(".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
-        listOf("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
-        listOf(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
-        listOf("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
-        listOf("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
-        listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
-        listOf("..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."),
-        listOf("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
-        listOf(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
-        listOf(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."),
-    )
+    private fun advance(c: Char): Int = glyphs[c]?.get(0)?.length ?: glyphWidth
 
-    fun width(text: String): Int = if (text.isEmpty()) 0 else text.length * (WIDTH + GAP) - GAP
+    fun width(text: String): Int = if (text.isEmpty()) 0 else text.sumOf { advance(it) } + (text.length - 1) * gap
 
-    /** The LEDs the digits of [text] would light, as with [draw]. */
-    fun pixels(text: String, y: Int, cx: Double): List<Pair<Int, Int>> {
+    /** The LEDs [text] would light, centred on column [cx], top at [y]; characters in [hide] keep their place unlit. */
+    fun pixels(text: String, y: Int, cx: Double, hide: Set<Char> = emptySet()): List<Pair<Int, Int>> {
         val out = ArrayList<Pair<Int, Int>>()
         var x = (cx - (width(text) - 1) / 2.0).roundToInt()
         for (c in text) {
-            if (c in '0'..'9') {
-                digits[c - '0'].forEachIndexed { dy, row -> row.forEachIndexed { dx, ch -> if (ch == '#') out += (x + dx) to (y + dy) } }
+            if (c !in hide) {
+                glyphs[c]?.forEachIndexed { dy, row -> row.forEachIndexed { dx, ch -> if (ch == '#') out += (x + dx) to (y + dy) } }
             }
-            x += WIDTH + GAP
+            x += advance(c) + gap
         }
         return out
     }
 
-    /** Draws the digits of [text] (other characters leave a gap) centred on column [cx], top at [y]. */
-    fun draw(canvas: MatrixCanvas, text: String, y: Int, brightness: Int = 255, cx: Double = canvas.center) {
-        for ((x, yy) in pixels(text, y, cx)) canvas.light(x, yy, brightness)
+    /** Draws [text] centred on column [cx], top at [y]. */
+    fun draw(canvas: MatrixCanvas, text: String, y: Int, brightness: Int = 255, cx: Double = canvas.center, hide: Set<Char> = emptySet()) {
+        for ((x, yy) in pixels(text, y, cx, hide)) canvas.lightText(x, yy, brightness)
     }
 }
+
+/** Builds a font's glyph map from rows per character. */
+internal fun glyphMap(vararg glyphs: Pair<Char, List<String>>): Map<Char, List<String>> = mapOf(*glyphs)
+
+/** 5x7 digits for numbers that must read at a glance (clock, battery, timer). */
+object BigDigits : DigitFont(
+    5, 7,
+    glyphMap(
+        '0' to listOf(".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."),
+        '1' to listOf("..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."),
+        '2' to listOf(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"),
+        '3' to listOf("####.", "....#", "....#", ".###.", "....#", "....#", "####."),
+        '4' to listOf("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."),
+        '5' to listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###."),
+        '6' to listOf("..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."),
+        '7' to listOf("#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."),
+        '8' to listOf(".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."),
+        '9' to listOf(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."),
+    ),
+) {
+    const val WIDTH = 5
+    const val HEIGHT = 7
+    const val GAP = 1
+}
+
+/** 4x7 digits and a colon: a whole time ("23:59", 21 LEDs) fits on one line across the middle. */
+object SlimDigits : DigitFont(
+    4, 7,
+    glyphMap(
+        '0' to listOf(".##.", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."),
+        '1' to listOf("..#.", ".##.", "..#.", "..#.", "..#.", "..#.", ".###"),
+        '2' to listOf(".##.", "#..#", "...#", "..#.", ".#..", "#...", "####"),
+        '3' to listOf("###.", "...#", "...#", ".##.", "...#", "...#", "###."),
+        '4' to listOf("#..#", "#..#", "#..#", "####", "...#", "...#", "...#"),
+        '5' to listOf("####", "#...", "###.", "...#", "...#", "#..#", ".##."),
+        '6' to listOf(".##.", "#...", "#...", "###.", "#..#", "#..#", ".##."),
+        '7' to listOf("####", "...#", "..#.", "..#.", ".#..", ".#..", ".#.."),
+        '8' to listOf(".##.", "#..#", "#..#", ".##.", "#..#", "#..#", ".##."),
+        '9' to listOf(".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."),
+        ':' to listOf(".", ".", "#", ".", "#", ".", "."),
+    ),
+)
+
+/** 6x9 digits with two-LED strokes: an hour over its minutes fills the matrix, readable from across a room. */
+object BoldDigits : DigitFont(
+    6, 9,
+    glyphMap(
+        '0' to listOf(".####.", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", "##..##", ".####."),
+        '1' to listOf("..##..", ".###..", "..##..", "..##..", "..##..", "..##..", "..##..", "..##..", ".####."),
+        '2' to listOf(".####.", "##..##", "....##", "....##", "...##.", "..##..", ".##...", "##....", "######"),
+        '3' to listOf("#####.", "....##", "....##", "....##", ".####.", "....##", "....##", "....##", "#####."),
+        '4' to listOf("...##.", "..###.", ".####.", "##.##.", "##.##.", "######", "...##.", "...##.", "...##."),
+        '5' to listOf("######", "##....", "##....", "#####.", "....##", "....##", "....##", "##..##", ".####."),
+        '6' to listOf("..###.", ".##...", "##....", "#####.", "##..##", "##..##", "##..##", "##..##", ".####."),
+        '7' to listOf("######", "....##", "....##", "...##.", "..##..", "..##..", ".##...", ".##...", ".##..."),
+        '8' to listOf(".####.", "##..##", "##..##", "##..##", ".####.", "##..##", "##..##", "##..##", ".####."),
+        '9' to listOf(".####.", "##..##", "##..##", "##..##", ".#####", "....##", "....##", "...##.", ".###.."),
+    ),
+)
 
 /**
  * Lights the ring of [radius] from 12 o'clock clockwise up to [fraction] (0..1) at [brightness],
