@@ -140,11 +140,11 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
         // Read only by the browser's own clock, so captures don't recompose this screen.
         val heard = LiveVisualizer.features.collectAsStateWithLifecycle()
         EffectPickerCard(effect, values, { heard.value }, surface) {
-            val next = it.defaults(values) // a text effect keeps the text typed so far
+            // Read back: the new effect's own settings with the light's Brightness, Speed and In and out
+            // (and a text effect's text typed so far).
             effect = it
-            values = next
             settings.effect = it
-            settings.values = next
+            values = settings.values
         }
         // As on Live animation: the preview's corner button jumps here (the picker above is the first
         // thing under the preview, so with it as the target the button counted as "already there").
@@ -152,6 +152,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
         EffectSettingsCard(
             effect, values,
             textFocus = pane.textFocus,
+            perLight = true,
             onParam = { key, v ->
                 values = values.with(key, v)
                 settings.values = values

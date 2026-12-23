@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.MusicSync
 import com.glyphiq.core.render.Transitions
@@ -138,12 +139,14 @@ fun <T : Tunable> TunablePickerCard(
 }
 
 /**
- * An effect's settings in three cards: its Shape, its Look (with the shared brightness, contrast
- * and background glow) and Music sync (react on/off, what to follow, sensitivity, fade, and the
- * effect's own music settings). Music settings are hidden while "React to music" is off.
- * [hide] leaves groups out (Animations has no music, so no Music sync) and [hideKeys] single
- * settings; [textFocus] goes on a text effect's field, for the pinned header's "Edit text" button.
- * Any [Tunable] works: the moment lights' looks use it too.
+ * An effect's settings, in the same cards on every screen ([BaseSettings.Card]): its own
+ * settings ("Iris settings"), then the ones every effect shares: Look (Brightness, Contrast),
+ * Music sync, Timing (Speed, Plays) and In and out. Only settings that act right now show
+ * ([com.glyphiq.core.ringtone.Tunable.shown]): no music settings while "React to music" is off,
+ * no time while a transition is None. [hide] leaves groups out (Animations has no music, so no
+ * Music sync) and [hideKeys] single settings; [perLight] says under Look that the shared
+ * settings stay when another effect is picked (pages that keep them per light). [textFocus] goes
+ * on a text effect's field, for the pinned header's "Edit text" button. Any [Tunable] works.
  */
 @Composable
 fun EffectSettingsCard(
@@ -155,13 +158,16 @@ fun EffectSettingsCard(
     hide: Set<ParamGroup> = emptySet(),
     textFocus: FocusRequester? = null,
     hideKeys: Set<String> = emptySet(),
+    perLight: Boolean = false,
 ) {
     if (effect.defaultText != null) TextCard(values.text, onText, textFocus)
-    val byGroup = effect.params.filter { it.group !in hide && it.key !in hideKeys }.groupBy { it.group }
+    // "React to music" itself always shows, so it can be switched back on.
+    val shown = effect.params.filter { p -> p.key == MusicSync.REACT.key || p in effect.shown(values) }
+    val byCard = shown.filter { it.group !in hide && it.key !in hideKeys }.groupBy(BaseSettings::cardOf)
     var first = true
-    for (group in ParamGroup.entries) {
-        val params = byGroup[group] ?: continue
-        val title = if (group == ParamGroup.SHAPE) "${effect.title} · ${group.label.lowercase()}" else group.label
+    for (card in BaseSettings.Card.entries) {
+        val params = byCard[card] ?: continue
+        val title = if (card == BaseSettings.Card.OWN) "${effect.title} settings" else card.label
         val trailing: @Composable () -> Unit = if (first) {
             {
                 TextButton(onClick = onReset) {
@@ -175,14 +181,15 @@ fun EffectSettingsCard(
         }
         first = false
         SectionCard(title, trailing = trailing) {
-            when (group) {
-                ParamGroup.MUSIC -> MusicParams(params, values, onParam)
-                ParamGroup.TRANSITION -> params.filter { it.key !in Transitions.unused(values) }.forEach { p ->
+            when (card) {
+                BaseSettings.Card.MUSIC -> MusicParams(params, values, onParam)
+                BaseSettings.Card.IN_OUT -> params.forEach { p ->
                     // A time shows what plays: never under the transition's shortest.
                     if (p.options == null) ParamSlider(p, Transitions.shown(p.key, values)) { onParam(p.key, it) } else Param(p, values, onParam)
                 }
                 else -> params.forEach { Param(it, values, onParam) }
             }
+            if (card == BaseSettings.Card.LOOK && perLight) NoteText("Brightness, speed and in and out stay the same when you pick another effect.")
         }
     }
 }

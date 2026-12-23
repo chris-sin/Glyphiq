@@ -16,6 +16,7 @@ import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
@@ -43,8 +44,8 @@ class TriggerSettings(context: Context) {
     fun setBatteryLook(light: BatteryLight, look: Tunable) = prefs.edit { putString("${light.id}_look_id", look.id) }
 
     /** A battery light's settings for [look] (`<light>_fx_<look>`). */
-    fun batteryValues(light: BatteryLight, look: Tunable): EffectValues = EffectValues.decoded(look, prefs.getString(batteryFx(light, look), null))
-    fun setBatteryValues(light: BatteryLight, look: Tunable, values: EffectValues) = prefs.edit { putString(batteryFx(light, look), values.encoded()) }
+    fun batteryValues(light: BatteryLight, look: Tunable): EffectValues = read(look, prefs.getString(batteryFx(light, look), null), "${light.id}_base")
+    fun setBatteryValues(light: BatteryLight, look: Tunable, values: EffectValues) = write(look, values, batteryFx(light, look), "${light.id}_base")
     private fun batteryFx(light: BatteryLight, look: Tunable) = "${light.id}_fx_${look.id}"
 
     /** [light] as set, at [level] %. */
@@ -200,8 +201,8 @@ class TriggerSettings(context: Context) {
     fun setEventLook(e: PhoneEvent, look: Tunable) = prefs.edit { putString(eventKey(e) + "_look", look.id) }
     private fun eventLookId(e: PhoneEvent) = prefs.getString(eventKey(e) + "_look", null)
     /** An event's settings for [look], kept per event and look (`event_<event>_fx_<look>`). */
-    fun eventValues(e: PhoneEvent, look: Tunable): EffectValues = EffectValues.decoded(look, prefs.getString(eventFx(e, look), null))
-    fun setEventValues(e: PhoneEvent, look: Tunable, values: EffectValues) = prefs.edit { putString(eventFx(e, look), values.encoded()) }
+    fun eventValues(e: PhoneEvent, look: Tunable): EffectValues = read(look, prefs.getString(eventFx(e, look), null), eventKey(e) + "_base")
+    fun setEventValues(e: PhoneEvent, look: Tunable, values: EffectValues) = write(look, values, eventFx(e, look), eventKey(e) + "_base")
     private fun eventFx(e: PhoneEvent, look: Tunable) = eventKey(e) + "_fx_" + look.id
     private fun eventKey(e: PhoneEvent) = "event_${e.id}"
 
@@ -217,15 +218,28 @@ class TriggerSettings(context: Context) {
      */
     fun momentValues(kind: MomentKind, look: MomentLook): EffectValues {
         val stored = prefs.getString(fxKey(kind, look), null)
-        val v = EffectValues.decoded(look, stored)
+        val v = read(look, stored, baseKey(kind))
         val oldGlide = kind == MomentKind.CALL && look == MomentLooks.orbit && prefs.getBoolean("call_glide", false)
         return if (stored == null && oldGlide) v.with("glide", 1f) else v
     }
 
-    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) =
-        prefs.edit { putString(fxKey(kind, look), values.encoded()) }
+    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) = write(look, values, fxKey(kind, look), baseKey(kind))
 
     private fun fxKey(kind: MomentKind, look: MomentLook) = (if (kind == MomentKind.CALL) "call_fx_" else "notify_fx_") + look.id
+    private fun baseKey(kind: MomentKind) = if (kind == MomentKind.CALL) "call_base" else "notify_base"
+
+    /**
+     * A look's settings: its own saved under [ownKey], with the light's Brightness, Speed and In and
+     * out (kept under [baseKey], the same whichever look is picked: [BaseSettings]) put in.
+     */
+    private fun read(look: Tunable, stored: String?, baseKey: String): EffectValues =
+        BaseSettings.withPerLight(look, EffectValues.decoded(look, stored), BaseSettings.decodeKept(prefs.getString(baseKey, null)))
+
+    private fun write(look: Tunable, values: EffectValues, ownKey: String, baseKey: String) = prefs.edit {
+        val kept = BaseSettings.kept(look, values, BaseSettings.decodeKept(prefs.getString(baseKey, null)))
+        putString(ownKey, BaseSettings.ownPart(look, values).encoded())
+        if (kept.isEmpty()) remove(baseKey) else putString(baseKey, BaseSettings.encodeKept(kept))
+    }
 
     private fun byId(id: String?): MomentLook? = id?.let(MomentLooks::byId)
 

@@ -125,7 +125,7 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
             effect = it
             settings.playsDesign = false
             settings.effect = it
-            customised(it.defaults(values))
+            values = settings.values // its own settings, with the kept Brightness, Speed and In and out
         }
 
         SectionLabel("Playback")
@@ -194,6 +194,7 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 onText = { customised(values.withText(it)) },
                 hide = setOf(ParamGroup.MUSIC), // a built-in beat: nothing to sync to
                 textFocus = pane.textFocus,
+                perLight = true,
             )
         }
         InfoNote(

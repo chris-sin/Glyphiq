@@ -12,6 +12,7 @@ import androidx.core.content.edit
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
 import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.show.GlyphShow
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.RingtoneEffects
@@ -114,13 +115,15 @@ class LiveSettings(context: Context) {
 /**
  * An effect and its settings kept in [prefs]: the effect id under [effectKey], its values under
  * [valuesKey] as `key=value;...` (bad or outdated entries are skipped), a text effect's text under
- * `<valuesKey>_text`. Shared by every mode that remembers an effect.
+ * `<valuesKey>_text`, and the mode's Brightness, Speed and In and out under `<valuesKey>_base`
+ * (kept when the effect changes: [BaseSettings]). Shared by every mode that remembers an effect.
  */
 class EffectPrefs(private val prefs: SharedPreferences, private val effectKey: String, private val valuesKey: String, private val defaultId: String) {
     private val textKey = "${valuesKey}_text"
+    private val baseKey = "${valuesKey}_base"
 
     /** Every key this writes: a change to any of them means a different effect or settings. */
-    val keys: Set<String> = setOf(effectKey, valuesKey, textKey)
+    val keys: Set<String> = setOf(effectKey, valuesKey, textKey, baseKey)
 
     /** Setting a new effect drops the old one's settings; the text stays for the next text effect. */
     var effect: RingtoneEffect
@@ -131,9 +134,16 @@ class EffectPrefs(private val prefs: SharedPreferences, private val effectKey: S
         }
 
     var values: EffectValues
-        get() = EffectValues.decoded(effect, prefs.getString(valuesKey, null), prefs.getString(textKey, null))
+        get() = effect.let { e ->
+            BaseSettings.withPerLight(e, EffectValues.decoded(e, prefs.getString(valuesKey, null), prefs.getString(textKey, null)), kept)
+        }
         set(value) = prefs.edit {
-            putString(valuesKey, value.encoded())
+            val e = effect
+            val nowKept = BaseSettings.kept(e, value, kept)
+            putString(valuesKey, BaseSettings.ownPart(e, value).encoded())
+            if (nowKept.isEmpty()) remove(baseKey) else putString(baseKey, BaseSettings.encodeKept(nowKept))
             if (value.text.isNotEmpty()) putString(textKey, value.text)
         }
+
+    private val kept: Map<String, Float> get() = BaseSettings.decodeKept(prefs.getString(baseKey, null))
 }

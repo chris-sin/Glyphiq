@@ -119,6 +119,7 @@ internal fun <T : Tunable> LookSettings(
         onParam = { key, v -> state.update(state.values.with(key, v)) },
         onReset = { state.update(state.values.cleared()) },
         hideKeys = hideKeys,
+        perLight = true,
     )
 }
 

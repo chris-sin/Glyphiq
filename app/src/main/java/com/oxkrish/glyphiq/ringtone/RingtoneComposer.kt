@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
+import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.AudioAnalysis
 import com.glyphiq.core.ringtone.AudioClip
 import com.glyphiq.core.ringtone.CompositionTags
@@ -448,7 +449,8 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     }
 
     fun selectEffect(e: RingtoneEffect) {
-        values = e.defaults(values) // a text effect keeps the text typed so far
+        // A text effect keeps the text typed so far; Brightness, Speed and In and out stay (BaseSettings).
+        values = BaseSettings.withPerLight(e, e.defaults(values), BaseSettings.kept(effect, values, emptyMap()))
         effect = e
         generate()
     }

@@ -80,6 +80,57 @@ object BaseSettings {
     fun withPerLight(effect: Tunable, values: EffectValues, kept: Map<String, Float>): EffectValues =
         kept.entries.fold(values) { v, (key, value) -> perLightParam(effect, key)?.let { v.with(it.key, value) } ?: v }
 
+    /**
+     * A light's kept per-light settings once its effect shows [values]: each per-light setting the
+     * effect has is kept where it differs from the effect's default, and forgotten where it
+     * doesn't (so effects keep their own tuned starting points). Settings the effect doesn't have
+     * stay as they were.
+     */
+    fun kept(effect: Tunable, values: EffectValues, kept: Map<String, Float>): Map<String, Float> {
+        val out = kept.toMutableMap()
+        for (key in PER_LIGHT) {
+            val p = perLightParam(effect, key) ?: continue
+            if (values[p.key] == p.default) out.remove(key) else out[key] = values[p.key]
+        }
+        return out
+    }
+
+    /** [values] without its per-light settings (at the effect's defaults): what an effect saves for itself, the light keeping the rest. */
+    fun ownPart(effect: Tunable, values: EffectValues): EffectValues =
+        PER_LIGHT.fold(values) { v, key -> perLightParam(effect, key)?.let { v.with(it.key, it.default) } ?: v }
+
+    /** Kept per-light settings as saved text (`key=value;...`) and back; bad entries are skipped. */
+    fun encodeKept(kept: Map<String, Float>): String = kept.entries.joinToString(";") { "${it.key}=${it.value}" }
+    fun decodeKept(stored: String?): Map<String, Float> = stored.orEmpty().split(';').mapNotNull { pair ->
+        val key = pair.substringBefore('=', "").takeIf { it in PER_LIGHT } ?: return@mapNotNull null
+        pair.substringAfter('=', "").toFloatOrNull()?.let { key to it }
+    }.toMap()
+
+    /**
+     * The cards a settings screen shows, in order: the effect's own settings first, then the
+     * shared ones. Every screen with light settings uses this one layout ([cardOf]).
+     */
+    enum class Card(val label: String) {
+        /** Titled after the effect: "Iris settings". */
+        OWN("Settings"),
+        LOOK("Look"),
+        MUSIC("Music sync"),
+        TIMING("Timing"),
+        IN_OUT("In and out"),
+    }
+
+    /** Which card [p] is shown in. */
+    fun cardOf(p: EffectParam): Card = when {
+        p.group == ParamGroup.TRANSITION -> Card.IN_OUT
+        p.group == ParamGroup.MUSIC -> Card.MUSIC
+        p.key == BRIGHTNESS.key || p.key == CONTRAST.key || p.key == GLOW_KEY -> Card.LOOK
+        p.key == PACE_KEY || p.key == PLAYS_KEY || (p.key == SPEED.key && p.min == SPEED.min && p.max == SPEED.max) -> Card.TIMING
+        else -> Card.OWN
+    }
+
+    private const val GLOW_KEY = "glow"
+    private const val PLAYS_KEY = "plays"
+
     /** A library effect's Speed as a moment light ([com.glyphiq.core.moments.EffectLook]): saved under its own key. */
     private const val PACE_KEY = "pace"
 

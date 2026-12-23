@@ -67,4 +67,22 @@ class BaseSettingsTest {
         assertEquals(4f, BaseSettings.withPerLight(text, text.defaults(), kept)["intro"])
         assertEquals(0.4f, BaseSettings.withPerLight(text, text.defaults(), kept)["brightness"])
     }
+
+    @Test
+    fun `a light keeps only what the user changed, and forgets a setting set back to default`() {
+        val iris = MomentLooks.iris
+        val start = iris.defaults()
+        var kept = BaseSettings.kept(iris, start.with("brightness", 0.5f).with("size", 1.6f), emptyMap())
+        assertEquals(mapOf("brightness" to 0.5f), kept)
+        val dim = start.with("brightness", 0.5f)
+        kept = BaseSettings.kept(iris, dim.with("intro", 4f), kept)
+        assertEquals(mapOf("brightness" to 0.5f, "intro" to 4f), kept)
+        kept = BaseSettings.kept(iris, dim.with("brightness", 1f).with("intro", 4f), kept)
+        assertEquals(mapOf("intro" to 4f), kept)
+        assertEquals(kept, BaseSettings.decodeKept(BaseSettings.encodeKept(kept)))
+        assertEquals(emptyMap<String, Float>(), BaseSettings.decodeKept("size=2;junk;brightness=x"))
+        // What the effect saves for itself leaves the light's part at defaults.
+        assertEquals(1f, BaseSettings.ownPart(iris, dim.with("size", 1.6f))["brightness"])
+        assertEquals(1.5f, BaseSettings.ownPart(iris, dim.with("size", 1.5f))["size"])
+    }
 }

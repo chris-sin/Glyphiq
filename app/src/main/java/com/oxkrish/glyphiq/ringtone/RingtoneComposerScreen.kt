@@ -508,6 +508,7 @@ private fun ComposePane(composer: RingtoneComposer) = rememberPinnedPreviewState
         EffectSettingsCard(
             composer.effect, composer.values, composer::setParam, composer::resetParams, composer::setText,
             textFocus = pane.textFocus,
+            perLight = true,
         )
       }
     }
