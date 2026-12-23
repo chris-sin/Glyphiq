@@ -4,6 +4,9 @@
 What it does:
 - Builds the release APK, signs it with the local debug key unless the build is already signed, and installs it.
 - Drives the app like a user. It finds things by their on-screen text, never by screen position.
+- Checks the settings cards (the same order on every light, Brightness kept across effects) and smoothness:
+  frame times (janky share, 95th/99th percentile) while scrolling, changing screens and playing previews,
+  on the profile-compiled release code, as after a store install.
 - Checks that each feature really reaches the Glyph Matrix by reading Nothing's Glyph service log. The SDK
   can't read LEDs back, but NtGlyphServiceImpl logs every frame it shows, with the id of the light that won:
   123 = app lights (ours), 115 = a Glyph Toy / Nothing's charging light.
@@ -142,11 +145,12 @@ def size():
     return (int(m.group(1)), int(m.group(2))) if m else (1260, 2800)
 
 
-def swipe(up: bool):
+def swipe(up: bool, slow: bool = False):
+    """A scroll gesture; slow = a drag without a fling, so nothing is skipped between two reads."""
     w, h = size()
     a, b = int(h * 0.75), int(h * 0.35)
     x = int(w * 0.93)  # near the edge: a drag on a game preview steers the game instead of scrolling
-    sh(f"input swipe {x} {a if up else b} {x} {b if up else a} 250")
+    sh(f"input swipe {x} {a if up else b} {x} {b if up else a} {1500 if slow else 250}")
     time.sleep(0.6)
 
 
@@ -602,6 +606,13 @@ def step_toys():
     for name in ("Battery", "Clock", "Focus timer", "Now playing", "Nod Dash", "Tilt Dodge", "Tilt Snake",
                  "Bug Zap", "Dice", "Coin flip"):
         scroll_to(name, contains=True)
+    # Every toy has a Brightness slider (10–100 %): open the first toy's Customise.
+    for _ in range(20):
+        swipe(up=False)
+    tap("Customise")
+    scroll_to("Brightness")
+    _, level = percent_beside("Brightness")
+    expect(level == 100, f"a fresh toy's Brightness is {level}%")
     back()
     go_home_screen()
     scroll_to("Glyph Toys")
@@ -680,6 +691,180 @@ def step_video():
     leave_composer()
 
 
+CARDS = ["Look", "Music sync", "Timing", "In and out"]  # after the effect's own "<Effect> settings"
+
+
+def settings_cards() -> list[str]:
+    """The settings cards of a light page, top to bottom (scrolls down through the page)."""
+    for _ in range(6):
+        swipe(up=False)
+    seen: list[str] = []
+    for _ in range(16):
+        nodes = sorted(dump(), key=lambda n: n.t)
+        for n in nodes:
+            if (n.text.endswith(" settings") or n.text in CARDS) and n.text not in seen:
+                seen.append(n.text)
+        if find("In and out", nodes) and len(seen) > 2:
+            break
+        swipe(up=True, slow=True)
+    return seen
+
+
+def expect_card_order(page: str):
+    cards = settings_cards()
+    own = [c for c in cards if c.endswith(" settings")]
+    expect(own and cards[0] == own[0], f"{page}: the effect's own card isn't first ({cards})")
+    shared = [c for c in cards if c in CARDS]
+    expect(shared == sorted(shared, key=CARDS.index), f"{page}: cards out of order ({cards})")
+    expect("Look" in shared and "In and out" in shared, f"{page}: missing Look or In and out ({cards})")
+    print(f"      {page}: {' › '.join(cards)}")
+
+
+def percent_beside(label: str) -> tuple[Node, int]:
+    """A slider row's label and the percentage shown at its right."""
+    nodes = dump()
+    lab = find(label, nodes)
+    expect(lab, f"no '{label}' slider")
+    vals = [n for n in nodes if re.fullmatch(r"\d+%", n.text) and abs(n.t - lab.t) < 40]
+    expect(vals, f"no value beside '{label}'")
+    return lab, int(vals[0].text[:-1])
+
+
+def step_events():
+    """Screen lights: the cards, Brightness kept when the effect changes, Try it; Volume and torch: Try it."""
+    go_home_screen()
+    tap("Screen lights")
+    if on_screen("Got it"):
+        tap("Got it", scroll=False)
+    wait_text("Try it", 6)
+    expect_card_order("Screen lights")
+    # Brightness about half, then the next effect: it stays (kept per light, not per effect).
+    scroll_to("Brightness")
+    for _ in range(2):  # the slider row fully in view
+        if find("Brightness").t < size()[1] * 0.6:
+            break
+        swipe(up=True)
+    lab, _ = percent_beside("Brightness")
+    sh(f"input tap {int(size()[0] * 0.45)} {lab.b + 50}")
+    time.sleep(0.8)
+    _, level = percent_beside("Brightness")
+    expect(level < 90, f"Brightness didn't move ({level}%)")
+    for _ in range(12):
+        if find("Next effect"):
+            break
+        swipe(up=False)
+    tap_node(wait(lambda: find("Next effect"), 6, what="the effect picker's ›"))
+    time.sleep(1)
+    scroll_to("Brightness")
+    _, after = percent_beside("Brightness")
+    expect(after == level, f"Brightness went from {level}% to {after}% when the effect changed")
+    print(f"      Brightness {level}% kept across effects")
+    t = device_time()
+    tap("Try it", scroll=False)
+    expect_frames(t, min_frames=20, min_lit=1, what="Screen lights 'Try it'")
+    time.sleep(3)
+    back()
+    go_home_screen()
+    tap("Volume and torch")
+    if on_screen("Got it"):
+        tap("Got it", scroll=False)
+    wait_text("Try it", 6)
+    t = device_time()
+    tap("Try it", scroll=False)
+    expect_frames(t, min_frames=20, min_lit=1, what="Volume and torch 'Try it'")
+    time.sleep(3)
+    back()
+
+
+# ---------------------------------------------------------------- smoothness (frame times, release build)
+
+def gfx(reset=False) -> dict:
+    out = sh(f"dumpsys gfxinfo {PKG}" + (" reset" if reset else ""))
+    if reset:
+        return {}
+    def num(pat, cast=float):
+        m = re.search(pat, out)
+        return cast(m.group(1)) if m else 0
+    return {"frames": num(r"Total frames rendered: (\d+)", int), "janky": num(r"Janky frames: (\d+)", int),
+            "p90": num(r"90th percentile: (\d+)ms"), "p95": num(r"95th percentile: (\d+)ms"),
+            "p99": num(r"99th percentile: (\d+)ms")}
+
+
+# The most a smooth screen may show: janky frames (missed their deadline) and the 95th percentile frame time.
+MAX_JANK = 0.05
+MAX_P95_MS = 17
+# Opening a screen composes it in one frame before its slide starts; Back reuses Home (kept composed).
+MAX_SCREEN_CHANGE_P99_MS = 80
+
+
+def measure(name: str, action, results: list):
+    gfx(reset=True)
+    action()
+    g = gfx()
+    share = g["janky"] / g["frames"] if g["frames"] else 0
+    print(f"      {name}: {g['frames']} frames, {share:.1%} janky, 90/95/99th {g['p90']:.0f}/{g['p95']:.0f}/{g['p99']:.0f} ms")
+    results.append((name, g, share))
+
+
+def scroll_both_ways(n=6):
+    for _ in range(n):
+        swipe(up=True)
+    for _ in range(n):
+        swipe(up=False)
+
+
+def step_smoothness():
+    """Frame times while scrolling the busiest screens, changing screens and while a preview plays."""
+    sh("settings put global window_animation_scale 1")
+    # As after a store install: Play compiles the app's baseline profile at install; adb doesn't, so
+    # compile from the profile the app installed at its first launch (else the code is interpreted).
+    sh(f"am force-stop {PKG}")
+    sh(f"cmd package compile -m speed-profile -f {PKG}")
+    results: list = []
+    go_home_screen()
+    changes: list = []
+
+    def open_and_back():
+        for screen in ("Call lights", "Screen lights", "Glyph Toys", "Live animation", "Designs"):
+            go_home_screen()
+            tap(screen)
+            time.sleep(1.5)
+            if on_screen("Got it"):
+                tap("Got it", scroll=False)
+            back()
+            time.sleep(1.5)
+
+    measure("Screen changes (open and back)", open_and_back, changes)
+    measure("Home, scrolling", lambda: scroll_both_ways(4), results)
+    measure("Home, tab switch", lambda: [tap_node(next(n for n in dump() if n.desc == d)) or time.sleep(1)
+                                         for d in ("Sounds", "Glyph", "Sounds", "Glyph")], results)
+    tap("Glyph Toys")
+    time.sleep(2)
+    measure("Glyph Toys, scrolling", lambda: scroll_both_ways(8), results)
+    back()
+    go_home_screen()
+    tap("Screen lights")
+    if on_screen("Got it"):
+        tap("Got it", scroll=False)
+    time.sleep(1.5)
+    measure("Screen lights, scrolling", lambda: scroll_both_ways(6), results)
+    back()
+    go_home_screen()
+    tap("Live animation")
+    time.sleep(1.5)
+    measure("Live animation, preview playing", lambda: time.sleep(5), results)
+    measure("Live animation, scrolling", lambda: scroll_both_ways(4), results)
+    tap("See all", contains=True)
+    time.sleep(3)
+    measure("Effect picker, scrolling", lambda: scroll_both_ways(6), results)
+    back()
+    back()
+    bad = [f"{n} ({share:.1%} janky, 95th {g['p95']:.0f} ms)" for n, g, share in results
+           if g["frames"] >= 30 and (share > MAX_JANK or g["p95"] > MAX_P95_MS)]
+    bad += [f"{n} (99th {g['p99']:.0f} ms)" for n, g, _ in changes if g["p99"] > MAX_SCREEN_CHANGE_P99_MS]
+    expect(not bad, "not smooth: " + "; ".join(bad))
+
+
 def step_settings():
     go_home_screen()
     s = find("Settings")
@@ -701,9 +886,9 @@ def step_crashes():
 STEPS = [
     ("launch", step_launch), ("intro", step_intro), ("permissions", step_permissions),
     ("music", step_music), ("animation", step_animation), ("notifications", step_notifications),
-    ("calls", step_calls), ("battery", step_battery), ("toys", step_toys), ("ringtone", step_ringtone),
-    ("notification-sound", step_notification_sound), ("video", step_video), ("settings", step_settings),
-    ("crashes", step_crashes),
+    ("calls", step_calls), ("events", step_events), ("battery", step_battery), ("toys", step_toys),
+    ("ringtone", step_ringtone), ("notification-sound", step_notification_sound), ("video", step_video),
+    ("settings", step_settings), ("smoothness", step_smoothness), ("crashes", step_crashes),
 ]
 
 

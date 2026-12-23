@@ -8,6 +8,10 @@ import com.oxkrish.glyphiq.ui.components.ScreenSlide
 import androidx.compose.runtime.mutableStateOf
 import com.oxkrish.glyphiq.ringtone.RingtoneComposer
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import com.oxkrish.glyphiq.ui.components.rememberCompactOnScroll
 import com.oxkrish.glyphiq.ui.components.FloatingTabsClearance
 import com.oxkrish.glyphiq.ui.components.FloatingTabs
@@ -58,6 +62,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oxkrish.glyphiq.live.LiveSettings
@@ -99,25 +105,27 @@ fun HomeScreen(
     tab: HomeTab,
     onTab: (HomeTab) -> Unit,
     onNavigate: (Destination) -> Unit,
+    covered: Boolean = false,
 ) {
-    BackHandler(enabled = tab != HomeTab.GLYPH) { onTab(HomeTab.GLYPH) }
+    BackHandler(enabled = !covered && tab != HomeTab.GLYPH) { onTab(HomeTab.GLYPH) }
     val tabs = rememberCompactOnScroll()
-    LaunchedEffect(tab) { tabs.compact = false }
+    // Both tabs stay composed, so a switch only slides them (building a tab on each switch cost
+    // 25-75 ms frames). Pages slide as in Nothing's Glyph app: a tab to the right comes in from the right.
+    val pager = rememberPagerState(initialPage = tab.ordinal) { HomeTab.entries.size }
+    LaunchedEffect(tab) {
+        tabs.compact = false
+        if (pager.currentPage != tab.ordinal || pager.currentPageOffsetFraction != 0f) {
+            pager.animateScrollToPage(tab.ordinal, animationSpec = tween(320, easing = FastOutSlowInEasing))
+        }
+    }
     Box(Modifier.fillMaxSize().nestedScroll(tabs.connection)) {
-        // Pages slide as in Nothing's Glyph app: a tab to the right comes in from the right.
-        AnimatedContent(
-            tab,
-            transitionSpec = {
-                val dir = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                (slideInHorizontally(ScreenSlide) { w -> dir * w } togetherWith slideOutHorizontally(ScreenSlide) { w -> -dir * w })
-                    .using(SizeTransform(clip = false))
-            },
-            label = "home tab",
-        ) { t ->
-            when (t) {
+        CompositionLocalProvider(LocalHomeCovered provides covered) {
+        HorizontalPager(pager, userScrollEnabled = false, beyondViewportPageCount = 1, key = { it }) { page ->
+            when (HomeTab.entries[page]) {
                 HomeTab.GLYPH -> GlyphTab(glyph, onNavigate)
                 HomeTab.SOUNDS -> SoundsTab(composer, onEdit = { onNavigate(Destination.COMPOSER) })
             }
+        }
         }
         FloatingTabs(
             Tabs, tab.ordinal, { onTab(HomeTab.entries[it]) },
@@ -303,6 +311,9 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
     }
 }
 
+/** Home is hidden under another screen (it stays composed, so going back is quick). */
+private val LocalHomeCovered = compositionLocalOf { false }
+
 /**
  * The hero: what is on the real matrix (the live visualizer's or the animation's frames), else the
  * idle pulse. Frames are read only while drawing, so they redraw the matrix without recomposing
@@ -311,6 +322,12 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
 @Composable
 private fun HeroMatrix(glyph: GlyphController, liveOn: Boolean, showOn: Boolean, modifier: Modifier) {
     val surface = glyph.profile.surface
+    // Home stays composed under other screens: don't keep the players publishing frames for it then.
+    val covered = LocalHomeCovered.current
+    if (covered) {
+        GlyphSurfacePreview({ glyph.frame }, surface, modifier)
+        return
+    }
     // Collected while shown; the frame itself is read in the draw phase.
     val liveRow = if (liveOn) LiveVisualizer.preview.collectAsStateWithLifecycle() else null
     val showRow = if (!liveOn && showOn) GlyphShow.preview.collectAsStateWithLifecycle() else null

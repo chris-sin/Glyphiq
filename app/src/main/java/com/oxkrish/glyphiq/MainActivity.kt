@@ -21,6 +21,12 @@ import com.oxkrish.glyphiq.ui.HomeTab
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -108,8 +114,8 @@ class MainActivity : ComponentActivity() {
             requested = null
         }
         var homeTab by rememberSaveable { mutableStateOf(HomeTab.GLYPH) }
-        val homeScreen: @Composable () -> Unit = {
-            HomeScreen(glyph, composer, homeTab, { homeTab = it }, onNavigate = { screen = it })
+        val homeScreen: @Composable (covered: Boolean) -> Unit = { covered ->
+            HomeScreen(glyph, composer, homeTab, { homeTab = it }, onNavigate = { screen = it }, covered = covered)
         }
         // The composer drives the matrix while it is open; scenes resume when it closes.
         // So do the developer page, with its test patterns, and the introduction.
@@ -166,7 +172,7 @@ class MainActivity : ComponentActivity() {
      * underneath and the screen shrinks and slides with the finger, as Android's own screens do.
      */
     @Composable
-    private fun Screens(screen: Destination, homeScreen: @Composable () -> Unit, go: (Destination) -> Unit) {
+    private fun Screens(screen: Destination, homeScreen: @Composable (covered: Boolean) -> Unit, go: (Destination) -> Unit) {
         val home = { go(Destination.HOME) }
         val back = remember { Animatable(0f) }
         var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
@@ -188,7 +194,33 @@ class MainActivity : ComponentActivity() {
                 throw e
             }
         }
-        if (back.value > 0f && screen != Destination.HOME) homeScreen()
+        // Home stays composed under every screen (building it again on each Back cost a 50-65 ms
+        // frame). It drifts a quarter left while a screen slides over it and, once covered, is
+        // neither drawn nor touchable. While the back gesture is dragged it shows underneath.
+        val onHome = screen == Destination.HOME
+        val fromGesture = gestureBack
+        val drift = remember { Animatable(if (onHome) 0f else 1f) }
+        LaunchedEffect(onHome) {
+            val to = if (onHome) 0f else 1f
+            if (fromGesture) drift.snapTo(to) else drift.animateTo(to, tween(320, easing = FastOutSlowInEasing))
+        }
+        val shownScreen by rememberUpdatedState(screen)
+        val covered by remember {
+            derivedStateOf { shownScreen != Destination.HOME && drift.value == 1f && back.value == 0f }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        if (!covered) placeable.placeRelativeWithLayer(0, 0) {
+                            translationX = -size.width / 4 * drift.value * (1f - back.value)
+                        }
+                    }
+                }
+                .background(MaterialTheme.colorScheme.background),
+        ) { homeScreen(covered) }
         val corner = with(LocalDensity.current) { 32.dp.toPx() }
         Box(
             Modifier
@@ -203,27 +235,33 @@ class MainActivity : ComponentActivity() {
                         shape = RoundedCornerShape(corner * p)
                         clip = true
                     }
-                }
-                .background(MaterialTheme.colorScheme.background),
+                },
         ) {
-            // Screens slide as in Nothing's apps: a new one comes in from the right edge (Home
-            // drifting a little left behind it), and Back slides it out to the right.
+            // Screens slide as in Nothing's apps: a new one comes in from the right edge, and Back
+            // slides it out to the right.
             AnimatedContent(
                 screen,
                 transitionSpec = {
                     when {
                         gestureBack -> EnterTransition.None togetherWith ExitTransition.None
                         targetState == Destination.HOME ->
-                            (slideInHorizontally(ScreenSlide) { -it / 4 } togetherWith slideOutHorizontally(ScreenSlide) { it })
+                            (EnterTransition.None togetherWith slideOutHorizontally(ScreenSlide) { it })
                                 .apply { targetContentZIndex = -1f }
+                        initialState == Destination.HOME ->
+                            slideInHorizontally(ScreenSlide) { it } togetherWith ExitTransition.None
                         else -> slideInHorizontally(ScreenSlide) { it } togetherWith slideOutHorizontally(ScreenSlide) { -it / 4 }
                     }
                 },
                 label = "screen",
             ) { shown ->
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                if (shown == Destination.HOME) {
+                    Box(Modifier.fillMaxSize()) // Home itself is underneath
+                    return@AnimatedContent
+                }
+                // Touches on a screen's empty parts must not reach Home underneath.
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
                     when (shown) {
-                        Destination.HOME -> homeScreen()
+                        Destination.HOME -> Unit
                         Destination.COMPOSER -> RingtoneComposerScreen(composer, onBack = home)
                         Destination.LIVE -> LiveScreen(glyph, onBack = home)
                         Destination.ANIMATIONS -> AnimationsScreen(glyph, onBack = home)

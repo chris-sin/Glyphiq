@@ -1,0 +1,6 @@
+# Compiled ahead of time at install, so the app's own code isn't interpreted on first use
+# (screen changes and previews hitched until the phone compiled it in the background).
+HSPLcom/oxkrish/glyphiq/**;->**(**)**
+Lcom/oxkrish/glyphiq/**;
+HSPLcom/glyphiq/core/**;->**(**)**
+Lcom/glyphiq/core/**;

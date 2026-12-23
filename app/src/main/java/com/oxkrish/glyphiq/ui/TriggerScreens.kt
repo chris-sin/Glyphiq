@@ -58,7 +58,7 @@ import com.oxkrish.glyphiq.ui.components.SettingsJump
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.oxkrish.glyphiq.ui.components.frameTicks
+import com.oxkrish.glyphiq.ui.components.renderTicks
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
 import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
 import com.oxkrish.glyphiq.ui.components.settingsTarget
@@ -78,7 +78,7 @@ private fun TriggerPreview(surface: MatrixSurface, key: Any, make: () -> OneShot
     var frame by remember { mutableStateOf(GlyphFrame.blank(surface)) }
     LaunchedEffect(key) {
         val scene = make()
-        frameTicks { t -> frame = scene.render(surface, t % (scene.durationMs + 700)) }
+        renderTicks({ t -> scene.render(surface, t % (scene.durationMs + 700)) }) { frame = it }
     }
     GlyphSurfacePreview({ frame }, surface, Modifier.fillMaxSize())
 }

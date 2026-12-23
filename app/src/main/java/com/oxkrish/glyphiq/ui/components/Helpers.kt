@@ -1,5 +1,7 @@
 package com.oxkrish.glyphiq.ui.components
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.content.Context
@@ -30,6 +32,36 @@ suspend fun frameTicks(onTick: (elapsedMs: Long) -> Unit) {
         if (t - last < 33) continue
         last = t
         onTick(t)
+    }
+}
+
+/**
+ * As [frameTicks], but [render] runs on a background thread and [publish] gets its result on the
+ * main thread. The clock stays the frame clock (it pauses with the screen); the work doesn't take
+ * frame time, so a preview never makes a screen's opening or scrolling stutter. [render] must only
+ * touch what it owns (the scene it renders), never UI state.
+ */
+suspend fun <T> renderTicks(render: (elapsedMs: Long) -> T, publish: (T) -> Unit) {
+    val start = withFrameNanos { it }
+    var last = -1L
+    while (true) {
+        val t = (withFrameNanos { it } - start) / 1_000_000
+        if (t - last < 33) continue
+        last = t
+        publish(withContext(Dispatchers.Default) { render(t) })
+    }
+}
+
+/** As [stepTicks], with [render] on a background thread and [publish] on the main thread (see [renderTicks]). */
+suspend fun <T> renderSteps(render: (steps: Int, due: Long) -> T, publish: (T) -> Unit) {
+    val start = withFrameNanos { it }
+    var done = 0L
+    while (true) {
+        val due = (withFrameNanos { it } - start) * 60 / 1_000_000_000L
+        if (due - done < 2) continue
+        val steps = minOf(due - done, 4L).toInt()
+        done = due
+        publish(withContext(Dispatchers.Default) { render(steps, due) })
     }
 }
 
