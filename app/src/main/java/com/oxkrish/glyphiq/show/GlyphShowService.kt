@@ -77,7 +77,10 @@ class GlyphShowService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        handler.post(::end)
+        handler.post {
+            playOut()
+            end()
+        }
         thread.quitSafely()
         GlyphShow.setRunning(false)
         super.onDestroy()
@@ -99,6 +102,20 @@ class GlyphShowService : Service() {
         feed.close()
         GlyphShow.frames.value = null
         Log.i(TAG, "Stopped")
+    }
+
+    /** The animation's Out, if it has one, played to the end before the matrix is let go (at most 2 s). */
+    private fun playOut() {
+        val p = player ?: return
+        if (!started) return
+        handler.removeCallbacks(tick)
+        p.leave()
+        while (!p.done) {
+            var row: IntArray? = null
+            repeat(STEPS_PER_TICK) { row = p.next() }
+            row?.let { feed.send(it) }
+            SystemClock.sleep(TICK_MS)
+        }
     }
 
     private val tick = object : Runnable {

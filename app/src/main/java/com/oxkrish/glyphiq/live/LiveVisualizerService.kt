@@ -25,6 +25,7 @@ import com.glyphiq.core.ringtone.AudioFeatures
 import com.glyphiq.core.ringtone.LiveAudioAnalyzer
 import com.glyphiq.core.ringtone.Cover
 import com.glyphiq.core.ringtone.EffectCategory
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.LiveLights
 import com.oxkrish.glyphiq.toy.MediaFeed
 
@@ -65,6 +66,9 @@ class LiveVisualizerService : Service() {
     private var statsAt = 0L
     private lateinit var feed: MatrixFeed
     private var lights: LiveLights? = null
+
+    /** The effect's In (as music starts) and Out (as it stops). */
+    private var ends: Transitions.Run? = null
     /** The playing song's cover, followed only while an album-art effect is picked. */
     private var coverFeed: MediaFeed? = null
     private var cover: Cover? = null
@@ -166,8 +170,15 @@ class LiveVisualizerService : Service() {
         val active = audio.isMusicActive
         when {
             active && !playing -> startPlaying()
-            active -> fadingSince = 0
-            !active && playing && fadingSince == 0L -> fadingSince = SystemClock.uptimeMillis()
+            active -> if (fadingSince != 0L) {
+                // It came back while going out: come in again.
+                fadingSince = 0
+                ends?.enter(SystemClock.uptimeMillis())
+            }
+            !active && playing && fadingSince == 0L -> {
+                fadingSince = SystemClock.uptimeMillis()
+                ends?.leave(fadingSince)
+            }
         }
         if (!active && !playing) publish(Status(State.WAITING))
     }
@@ -179,6 +190,7 @@ class LiveVisualizerService : Service() {
         fadingSince = 0
         analyzer.reset()
         openTap()
+        ends?.enter(SystemClock.uptimeMillis())
         publish(Status(State.PLAYING))
         if (!ticking) {
             ticking = true
@@ -205,7 +217,7 @@ class LiveVisualizerService : Service() {
         override fun run() {
             if (!ticking) return
             val now = SystemClock.uptimeMillis()
-            if (fadingSince != 0L && now - fadingSince > FADE_MS) {
+            if (fadingSince != 0L && now - fadingSince > maxOf(FADE_MS, ends?.outMs ?: 0L)) {
                 stopPlaying()
                 return
             }
@@ -225,6 +237,7 @@ class LiveVisualizerService : Service() {
                 return
             }
             row?.let { r ->
+                ends?.apply(r, now)
                 if (feed.send(r)) framesSent++
                 if (LiveVisualizer.frames.subscriptionCount.value > 0) LiveVisualizer.frames.value = r
             }
@@ -282,7 +295,10 @@ class LiveVisualizerService : Service() {
         val s = feed.surface ?: return
         lights = try {
             followCovers(settings.effect.category == EffectCategory.COVER)
-            LiveLights(s, settings.effect, settings.values.withCover(cover))
+            LiveLights(s, settings.effect, settings.values.withCover(cover)).also {
+                // A change while playing doesn't replay the In.
+                ends = Transitions.Run(Transitions.Spec(settings.values), s).apply { if (playing) enter(SystemClock.uptimeMillis() - IN_PLAYED_MS) }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Could not create the effect", e)
             null
@@ -345,6 +361,9 @@ class LiveVisualizerService : Service() {
         private const val QUIET_TICK_MS = 250L
         /** Lights keep fading this long after playback stops, in case it resumes. */
         private const val FADE_MS = 1_500L
+
+        /** Longer ago than any In takes. */
+        private const val IN_PLAYED_MS = 60_000L
         /** No capture for this long while playing = the tap is stuck. */
         private const val STALL_MS = 3_000L
         private const val RETRY_MIN_MS = 1_000L

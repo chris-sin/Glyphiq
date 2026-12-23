@@ -4,6 +4,7 @@ import com.glyphiq.core.design.DesignScene
 import com.glyphiq.core.design.GlyphDesign
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.FPS
@@ -52,7 +53,21 @@ sealed interface ShowSpec {
 class ShowPlayer(private val surface: MatrixSurface, spec: ShowSpec, private val tempo: Double = DemoGroove.BPM) {
     private val source: Source = source(spec)
 
-    fun next(): IntArray = source.next()
+    /** An effect's In and out: In as it starts, Out after [leave]. */
+    private val ends = Transitions.Run(Transitions.Spec((spec as? ShowSpec.Effect)?.values), surface)
+    private var played = 0L
+    private val ms get() = played * 1000 / FPS
+
+    fun next(): IntArray {
+        val row = source.next().let { if (ends.active) it.copyOf() else it }
+        ends.apply(row, ms)
+        played++
+        return row
+    }
+
+    /** Starts the Out; [done] once it has played (at once without one). */
+    fun leave() = ends.leave(ms)
+    val done: Boolean get() = ends.done(ms)
 
     private fun interface Source {
         fun next(): IntArray
