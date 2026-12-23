@@ -102,7 +102,8 @@ object MomentLooks {
         EffectParam.choice("order", "Letters", listOf("Mixed", "Spelled"), 1, ParamGroup.TEXT),
         EffectParam.toggle("reveal", "Show the name", true, ParamGroup.TEXT),
         EffectParam("density", "Streams", 0.3f, 1f, 0.7f, group = SHAPE, unit = "%"),
-        EffectParam("trail", "Trail", 2f, 8f, 4f, 1f, group = SHAPE),
+        // Spelled streams show the whole name: the trail is Mixed's.
+        EffectParam("trail", "Trail", 2f, 8f, 4f, 1f, group = SHAPE).needingNot("order", 1f),
         named = true, centre = false, pass = { maxOf(4000, it.names.linesMs() + 1200) },
     ) { c, t, m ->
         val reveal = if (m.flag("reveal", true)) smooth(window(t, 1000, 1600)) else 0.0
@@ -123,8 +124,8 @@ object MomentLooks {
         pass = { 3200 },
     ) { c, t, m ->
         val p = t % 3200
-        // Opens gently (a big filled centrepiece must not flash), closes at the end.
-        val r = minOf(smooth(window(p, 0, 800)) * 13, 13 * (1 - smooth(window(p, 2500, 3100))))
+        // Opens gently from a dot (a big filled centrepiece must not flash), closes back to it at the end.
+        val r = SEED + (13 - SEED) * minOf(smooth(window(p, 0, 800)), 1 - smooth(window(p, 2500, 3100)))
         val scratch = MatrixCanvas(c.surface)
         m.emblem?.draw(scratch, c.center, c.center, m.num("size").toDouble(), EMBLEM)
         for (y in 0 until c.size) for (x in 0 until c.size) {
@@ -232,9 +233,12 @@ object MomentLooks {
         if (m.emblem != null) {
             m.emblem.draw(c, c.center, c.center, 0.8, EMBLEM)
         } else {
-            // A ping in the middle first.
+            // A ping in the middle first, from the dot the last pass gathered (so it loops without a jump).
             val ping = window(p, 0, 350)
-            if (ping < 1) c.disc(2.2 * sin(PI * ping), 255)
+            if (ping < 1) c.disc(if (ping < 0.5) SEED + (2.2 - SEED) * sin(PI * ping) else 2.2 * sin(PI * ping), 255)
+            // The next ping gathers as the rings fade: something stays lit for the Out to take away.
+            val gather = window(p, period - 450, period)
+            if (gather > 0) c.disc(SEED * smooth(gather), 255)
         }
         for (k in 0 until rings) {
             val q = window(p, 150L + k * 420, 1350L + k * 420)
@@ -395,6 +399,9 @@ object MomentLooks {
     private fun breath(m: MomentFrame) = (m.num("breath", 2.6f) * 1000).toLong()
     private fun beat(m: MomentFrame) = (60_000 / m.num("bpm", 72f)).toLong()
     private fun lapMs(m: MomentFrame) = (m.num("laps", 1.5f) / 1.5 * 1700).toLong()
+
+    /** The dot Iris opens from and Ripple's ping starts from. */
+    private const val SEED = 1.2
 
     internal fun look(
         id: String, title: String, description: String, section: MomentSection,

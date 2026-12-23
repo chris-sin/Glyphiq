@@ -2,7 +2,6 @@ package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.render.Particles
 import com.glyphiq.core.render.PathShape
-import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -217,22 +216,21 @@ object MotionEffects {
         p("jump", "Jump on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
     ) { g, v ->
         val stars = Particles(v.int("stars"))
-        val boost = Spring(0.0, 0.0, 0.9)
+        var boost = 0.0 // extra speed from hits, dying away (it used to build up for good and fill the matrix)
         var made = 0;
         { m ->
-            if (m.hit) boost.kick(0.6 * v["jump"])
-            boost.step()
+            boost = boost * 0.92 + if (m.hit) 0.25 * v["jump"] else 0.0
             while (stars.count() < stars.capacity) {
                 val a = hash01(made, 41) * TAU
                 val r = 0.5 + hash01(made, 42) * g.s(3.0)
                 stars.spawn(g.c + cos(a) * r, g.c + sin(a) * r, cos(a), sin(a))
                 made++
             }
-            val speed = 0.03 + 0.05 * m.energy + boost.value
+            val speed = 0.03 + 0.05 * m.energy + boost
             stars.forEach { i ->
                 val d = hypot(stars.x[i] - g.c, stars.y[i] - g.c)
                 val step = speed * (0.3 + d * 0.15)
-                val len = step * v["streak"] * 4
+                val len = max(step * 4, 0.6) * v["streak"] // never under an LED or so, so the length shows when they drift too
                 val x = stars.x[i]; val y = stars.y[i]
                 line(x - stars.vx[i] * len, y - stars.vy[i] * len, x, y, (0.2 + d / g.r * 0.6) * (0.2 + 0.8 * m.pulse), 0.9)
                 stars.x[i] += stars.vx[i] * step; stars.y[i] += stars.vy[i] * step
@@ -313,12 +311,11 @@ object MotionEffects {
     ) { g, v ->
         var angle = 0.0
         var lean = 0.0
-        val spinKick = Spring(0.0, 0.0, 0.9)
+        var spinKick = 0.0 // extra turn from hits, dying away (it used to build up with every hit)
         val big = g.r - 0.5;
         { m ->
-            if (m.hit) spinKick.kick(0.08)
-            spinKick.step()
-            angle += v["spin"] * (0.01 + 0.03 * m.energy) + spinKick.value * v["spin"]
+            spinKick = spinKick * 0.9 + if (m.hit) 0.08 else 0.0
+            angle += v["spin"] * (0.01 + 0.03 * m.energy) + spinKick * v["spin"]
             lean += ((m.bass - m.treble) * v["swing"] * 0.6 - lean) * (0.02 + 0.1 * m.pulse)
             val up = big / 2 * (1 + lean) // the bright half's head grows with the bass
             val down = big - up

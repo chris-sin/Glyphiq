@@ -18,6 +18,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -283,9 +284,10 @@ object PlayfulEffects {
             }
             if (hash01(m.frame, 23) < 0.15 * m.treble) fizz.spawn(g.c + (hash01(m.frame, 24) - 0.5) * g.s(18.0), g.last.toDouble(), 0.0, -g.s(0.3), 0.4)
             if (m.hit) {
-                // Pop the highest ones.
+                // Pop the highest ones: Pop on hits is the share of them.
                 var popped = 0
-                while (popped < (3 * v["pop"]).toInt() + 1 && v["pop"] > 0f) {
+                val pop = if (v["pop"] > 0f) max(1, (bubbles.count() * v["pop"]).roundToInt()) else 0
+                while (popped < pop) {
                     var top = -1
                     bubbles.forEach { i -> if (top < 0 || bubbles.y[i] < bubbles.y[top]) top = i }
                     if (top < 0) break

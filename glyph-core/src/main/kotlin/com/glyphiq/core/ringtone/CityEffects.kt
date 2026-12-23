@@ -301,7 +301,7 @@ object CityEffects {
             }
             if (m.hit) rings.indexOfFirst { it < 0 }.takeIf { it >= 0 }?.let { rings[it] = 1.0 }
             for (i in rings.indices) if (rings[i] >= 0) {
-                rings[i] += 0.06 + 0.7 * m.pulse // a hit sends them on, between hits they hang
+                rings[i] += 0.04 + 0.22 * m.pulse // a hit sends them on, between hits they hang; several are out at once, up to Rings
                 val fade = 1 - rings[i] / g.s(20.0)
                 if (fade <= 0) rings[i] = -1.0 else ring(g.c, top, rings[i], (0.3 + 0.6 * m.pulse) * fade)
             }

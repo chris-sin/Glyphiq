@@ -55,7 +55,7 @@ interface Tunable {
 
     /** The settings that act with [values]: those whose [EffectParam.needs] is met. What a settings card shows. */
     fun shown(values: EffectValues): List<EffectParam> =
-        params.filter { p -> p.needs == null || (values.getOrNull(p.needs) ?: 0f) > p.needsOver }
+        params.filter { p -> p.needs == null || p.actsWith(values.getOrNull(p.needs)) }
 
     /** Saved values in today's keys: settings saved before a change of keys or scales are carried over. */
     fun migrate(stored: Map<String, Float>): Map<String, Float> = stored
@@ -92,7 +92,8 @@ private fun searchWords(s: String): List<String> = fold(s).split(NOT_WORD).filte
  * (value = index into the labels), shown as chips; a [toggle] is a switch (0 off, 1 on). [unit]
  * is shown after the value ("%" shows 0..1 as a percentage). With [needs] it only acts, and so is
  * only shown, while that setting is above [needsOver] (a time while its transition isn't None,
- * music settings while "React to music" is on): see [Tunable.shown].
+ * music settings while "React to music" is on), or with [needsNot] while it isn't that value (how
+ * the centrepiece moves while there is one): see [Tunable.shown].
  */
 data class EffectParam(
     val key: String,
@@ -107,9 +108,19 @@ data class EffectParam(
     val toggle: Boolean = false,
     val needs: String? = null,
     val needsOver: Float = 0f,
+    val needsNot: Float? = null,
 ) {
     /** This setting, acting only while [key] is above [over] (see [needs]). */
-    fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over)
+    fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over, needsNot = null)
+
+    /** This setting, acting only while [key] isn't [value] (see [needs]). */
+    fun needingNot(key: String, value: Float) = copy(needs = key, needsNot = value)
+
+    /** Whether this setting acts while the setting it [needs] is at [value] (null: not set, so 0). */
+    fun actsWith(value: Float?): Boolean {
+        val v = value ?: 0f
+        return needs == null || if (needsNot != null) v != needsNot else v > needsOver
+    }
 
     /** The value as shown next to its slider. */
     fun format(value: Float): String = when {
@@ -372,7 +383,8 @@ object RingtoneEffects {
             for (i in spikes.indices) spikes[i] += 0.9
             val amp = g.s(5.0) * v["waveHeight"] * m.drive
             val thick = (v["lineThickness"] * 2.4).roundToInt()
-            val bright = 0.35 + 0.65 * max(m.drive.toDouble(), m.pulse * 0.6)
+            val rest = v["baselineBrightness"].toDouble()
+            val bright = rest + (1 - rest) * max(m.drive.toDouble(), m.pulse * 0.6) // the resting line is the floor
             for (col in 0 until g.n) {
                 val x = col / g.last.toDouble()
                 var y = (sin((x + phase) * PI * 2) * 0.6 + sin((x + phase) * PI * 5) * 0.25 + sin((x * 3 - phase) * PI * 3) * 0.15) * amp
@@ -386,7 +398,7 @@ object RingtoneEffects {
             for (col in 0 until g.n) {
                 val row = rows[col]
                 val prev = if (col > 0) rows[col - 1] else row
-                val b = if (restOnly) v["baselineBrightness"].toDouble() else max(bright, v["baselineBrightness"].toDouble())
+                val b = if (restOnly) rest else bright
                 for (rr in min(prev, row)..max(prev, row)) out.put(g.n, col, rr, b)
                 for (o in 1..thick) { out.maxPut(g.n, col, row + o, b * 0.6); out.maxPut(g.n, col, row - o, b * 0.6) }
             }

@@ -20,9 +20,8 @@ class EffectLook(val effect: RingtoneEffect) : MomentLook(
     PREFIX + effect.id, effect.title, effect.description, MomentSection.LIBRARY, emptyList(),
     hasCentre = false,
     custom = effect.params.filter { it.group != ParamGroup.MUSIC && it.group != ParamGroup.TRANSITION }
-        // A setting that needs a music setting (left out here, so at its default) stays only if that default lets it act.
-        .filter { p -> p.needs == null || effect.params.none { it.key == p.needs } || effect.params.first { it.key == p.needs }.default > p.needsOver }
-        .map { if (it.needs != null && it.group != ParamGroup.TRANSITION) it.copy(needs = null) else it } +
+        // A setting that needs a music setting (left out here) goes too: the built-in beat may never set it off.
+        .filter { p -> p.needs == null || effect.params.none { it.key == p.needs && it.group == ParamGroup.MUSIC } } +
         (if (effect.params.any { it.key == SPEED.key }) emptyList() else listOf(PACE)) + PLAYS + TRANSITIONS,
 ) {
     override val section: String get() = effect.section

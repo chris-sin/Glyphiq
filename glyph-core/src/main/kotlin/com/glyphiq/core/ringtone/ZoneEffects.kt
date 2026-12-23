@@ -334,7 +334,7 @@ object ZoneLayouts {
             val slab = y / height
             val piece = (x * split / g.n).coerceAtMost(split - 1)
             val thr = 45f + (hash01(slab, 3 + piece) * 20).toFloat()
-            band(order[slab] * split + piece, slabs * split, 40.0, 14_000.0, thr, thr)
+            band(order[slab] * split + piece, slabs * split, 40.0, 14_000.0, thr, thr + 8) // a short ramp: snaps, yet shaded enough for Contrast and punch
         }
     }
 

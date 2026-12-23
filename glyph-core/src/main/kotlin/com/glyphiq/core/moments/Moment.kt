@@ -130,7 +130,9 @@ abstract class MomentLook(
             BaseSettings.sharpen(canvas, values[CONTRAST.key])
             canvas.scale(values[BRIGHTNESS.key] * brightness)
         }
+        /** How the centrepiece moves: only while there is one. */
         val MOTION = EffectParam.choice("motion", "Centrepiece moves", listOf("Auto", "Still", "Rock", "Pulse", "Bounce"), group = ParamGroup.LOOK)
+            .needingNot("centre", Centre.picks.indexOf(Centre.NONE).toFloat())
         val SPEED = BaseSettings.SPEED
         val PLAYS = EffectParam("plays", "Plays", 1f, 5f, 1f, 1f, group = ParamGroup.TIMING, unit = "×")
 
