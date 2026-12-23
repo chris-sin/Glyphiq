@@ -4,6 +4,7 @@ import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
+import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.moments.MomentScene
 import com.glyphiq.core.render.TextFont
@@ -69,7 +70,7 @@ class MomentPrintTest {
         // GLYPH_PRINT_NAME="First Second" (a caller) and GLYPH_PRINT_LOOK=<id> narrow it down.
         val name = System.getenv("GLYPH_PRINT_NAME")?.split(" ", limit = 2)
         val only = System.getenv("GLYPH_PRINT_LOOK")
-        for (look in MomentLooks.all.filter { only == null || it.id == only }) {
+        for (look in (PhoneEvent.entries.flatMap { it.own } + MomentLooks.all).filter { only == null || it.id == only }) {
             for (kind in MomentKind.entries) {
                 val moment = when {
                     name != null -> Moment(kind, name[0], name.getOrElse(1) { "" }, icon)

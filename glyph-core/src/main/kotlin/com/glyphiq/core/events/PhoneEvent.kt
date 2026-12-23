@@ -5,6 +5,7 @@ import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
+import com.glyphiq.core.moments.OwnLooks
 
 /**
  * Something the phone does that can light the matrix. A [held] event's light lasts while the event
@@ -30,6 +31,9 @@ enum class PhoneEvent(
     ALARM("alarm", "Alarm and timer", "While an alarm or a timer rings", "Wake", Centre.ALARM, held = true, MomentLooks.breathe),
     IN_CALL("in_call", "In a call", "While you're on a call", "Call", Centre.RECEIVER, held = true, MomentLooks.breathe);
 
+
+    /** Its own looks, listed first on its page ([OwnLooks]); empty for [VOLUME], which has [VolumeLooks]. */
+    val own: List<MomentLook> get() = OwnLooks.of(this)
 
     /** What its moment look shows: the event's word and symbol. */
     fun moment(): Moment = Moment(if (held) MomentKind.CALL else MomentKind.NOTIFICATION, word, emblem = emblem, secondIsName = false)

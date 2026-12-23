@@ -56,7 +56,7 @@ internal fun eventLooks(s: TriggerSettings, e: PhoneEvent): EventLooks<*> = if (
     EventLooks(s, e, VolumeLooks.all, VolumeTiles, s.volumeLook(), scene = ::volumePreview)
 } else {
     val moment = e.moment()
-    EventLooks(s, e, MomentLooks.all, MomentTiles(moment.kind, moment), s.eventLook(e), EffectLooks.all) { look, values ->
+    EventLooks(s, e, e.own + MomentLooks.all, MomentTiles(moment.kind, moment), s.eventLook(e), EffectLooks.all) { look, values ->
         momentPreview(look, values, moment)
     }
 }

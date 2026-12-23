@@ -33,10 +33,24 @@ class Moment(
     val secondIsName: Boolean = kind == MomentKind.CALL,
     /** The centrepiece Auto stands for, for a phone event (null = by [kind]). */
     val emblem: Centre? = null,
+    /** The battery level (0..100) a battery light shows; null for other moments. */
+    val level: Int? = null,
 )
 
 /** The sections of the looks' picker, in order. */
 enum class MomentSection(val label: String) {
+    // A light's own looks, listed first on its page (each light shows only its own).
+    CHARGING("Plugging in"),
+    LOW("Low battery"),
+    CHARGED("Charged"),
+    UNLOCK("Unlock"),
+    LOCK("Lock"),
+    SHAKE("Shake"),
+    TORCH("Torch"),
+    ALARM("Alarm and timer"),
+    IN_CALL("In a call"),
+
+    // The looks every light can use.
     NAMES("Names"),
     CENTRE("Centrepiece"),
     EDGES("Rings and edges"),

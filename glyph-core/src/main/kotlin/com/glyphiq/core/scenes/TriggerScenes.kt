@@ -9,6 +9,7 @@ import com.glyphiq.core.render.comet
 import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.render.window
+import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.scene.MatrixScene
 import com.glyphiq.core.scene.OneShotScene
 import kotlin.math.PI
@@ -22,6 +23,21 @@ import kotlin.math.sin
  * low or charged, a notification). Each is [OneShotScene.durationMs] long, fades out and ends dark.
  * Brightness always rises over at least 150 ms, so none is a hard flash.
  */
+
+/**
+ * A battery look's settings, read with fallbacks so a scene made without any ([values] null, as
+ * the toys, previewer and tests do) draws as it always did. Speed runs its time faster or slower;
+ * Brightness scales the whole light.
+ */
+internal class BatteryOptions(private val values: EffectValues?) {
+    fun num(key: String, default: Float): Float = values?.getOrNull(key) ?: default
+    fun flag(key: String, default: Boolean = true): Boolean = num(key, if (default) 1f else 0f) >= 0.5f
+    val speed: Double = num("speed", 1f).toDouble()
+    val brightness: Double = num("brightness", 1f).toDouble()
+
+    /** "Show the level": the number. */
+    val number: Boolean = flag("number")
+}
 
 /** 0..1 fade: in over [inMs], out over the last [outMs] of [duration]. */
 private fun envelope(t: Long, duration: Long, inMs: Long = 200, outMs: Long = 600): Double {
@@ -39,15 +55,17 @@ private fun envelope(t: Long, duration: Long, inMs: Long = 200, outMs: Long = 60
  * surface. The first two looks ([HANDOFF] ones) pick up from that last frame instead of counting up
  * from zero again, so the two read as one animation. The others are full animations of their own.
  */
-class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene(), OneShotScene {
+class ChargingScene(private val level: Int = 64, style: Int = 0, values: EffectValues? = null) : MatrixScene(), OneShotScene {
     override val id = "charging"
     override val title = "Charging"
     override val frameIntervalMs = 33L
     private val style = style.mod(styles.size)
-    override val durationMs = if (this.style < HANDOFF) 3600L else 4200L
+    private val o = BatteryOptions(values)
+    private val baseMs = if (this.style < HANDOFF) 3600L else 4200L
+    override val durationMs = (baseMs / o.speed).toLong()
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
-        val t = timeMs.coerceIn(0, durationMs)
+        val t = (timeMs.coerceIn(0, durationMs) * o.speed).toLong().coerceIn(0, baseMs)
         val lv = level.coerceIn(0, 100)
         val f = lv / 100.0
         when (style) {
@@ -58,7 +76,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
             4 -> converge(canvas, t, lv, f)
             else -> orbit(canvas, t, lv, f)
         }
-        canvas.scale(if (style < HANDOFF) envelope(t, durationMs, inMs = 150, outMs = 500) else envelope(t, durationMs))
+        canvas.scale(o.brightness * if (style < HANDOFF) envelope(t, baseMs, inMs = 150, outMs = 500) else envelope(t, baseMs))
     }
 
     /** The LEDs, bottom row first and left to right in a row: the order Nothing fills its liquid in. */
@@ -124,9 +142,10 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
         val dots = 1 - smooth(window(t, 350, 1100))
         val wave = smooth(window(t, 700, 1600))
         val skin = smooth(window(t, 900, 1700)) * (1 - window(t, 2700, 3200))
-        val drain = smooth(window(t, 2600, 3600))
+        val drain = if (o.flag("drain")) smooth(window(t, 2600, 3600)) else 0.0
         val shown = (lv * (1 - drain)).roundToInt()
-        handoffFrame(canvas, t, shown, dots, wave * (1 - drain * 0.5), skin, digits = 1 - window(t, 2500, 2900), label = lv)
+        val digits = if (o.number) 1 - window(t, 2500, 2900) else 1 - window(t, 0, 400)
+        handoffFrame(canvas, t, shown, dots, wave * (1 - drain * 0.5), skin, digits = digits, label = lv)
         // Each dot that leaves drops into the liquid as a falling spark.
         val n = canvas.size
         val surfaceY = n - 0.5 - surfaceRows(canvas, lv)
@@ -141,14 +160,14 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
             }
         }
         // Bubbles rising through the liquid, brighter than it, avoiding the number.
-        if (t in 1300..2900) {
+        if (o.flag("bubbles") && t in 1300..2900) {
             for (i in 0 until 4) {
                 val start = 1300L + i * 330
                 val p = window(t, start, start + 1100)
                 if (p <= 0 || p >= 1) continue
                 val x = intArrayOf(6, 17, 9, 15)[i]
                 val y = (n - 2 - p * (n - 2 - surfaceY)).roundToInt()
-                if (y in WINDOW_Y until WINDOW_Y + 7 && digitsOn(t)) continue
+                if (y in WINDOW_Y until WINDOW_Y + 7 && digitsOn(t) && o.number) continue
                 if (canvas.get(x, y) > 0) canvas.set(x, y, 255)
             }
         }
@@ -171,7 +190,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
     private fun gather(canvas: MatrixCanvas, t: Long, lv: Int, f: Double) {
         val hollow = smooth(window(t, 500, 1500))
         if (hollow < 1) {
-            handoffFrame(canvas, t, lv, dots = 1 - window(t, 300, 900), wave = 0.0, skin = 0.0, digits = 1 - window(t, 500, 800))
+            handoffFrame(canvas, t, lv, dots = 1 - window(t, 300, 900), wave = 0.0, skin = 0.0, digits = 1 - window(t, if (o.number) 500 else 0, if (o.number) 800 else 400))
             // Clear from the centre out, leaving the edge.
             val r = 11.0 * hollow
             val c = canvas.center
@@ -183,19 +202,19 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
         if (t >= 1100) {
             val q = window(t, 1100, 1700)
             canvas.arc(11.0, f, (BASE + (255 - BASE) * q).roundToInt(), track = (18 * q).roundToInt())
-            BigDigits.draw(canvas, lv.toString(), 9, (255 * window(t, 1300, 1700)).roundToInt())
+            if (o.number) BigDigits.draw(canvas, lv.toString(), 9, (255 * window(t, 1300, 1700)).roundToInt())
             // One lap of light along the lit part of the ring.
             val lap = window(t, 1800, 2900)
-            if (lap > 0 && lap < 1) canvas.comet(11.0, f * easeOut(lap), 0.12, 255)
+            if (o.flag("lap") && lap > 0 && lap < 1) canvas.comet(11.0, f * easeOut(lap), 0.12, 255)
         }
     }
 
     /** Rise: liquid fills to the level with bubbles; the number, cut out of it, counts up as it rises. */
     private fun rise(canvas: MatrixCanvas, t: Long, lv: Int, f: Double) {
         val p = window(t, 0, 1700)
-        Bits.liquid(canvas, f * easeOut(p), 0.0, t, 220, bubbles = true)
-        canvas.ring(12.0, 30)
-        Bits.cutOut(canvas, Bits.countUp(lv, p).toString(), 9, 255)
+        Bits.liquid(canvas, f * easeOut(p), 0.0, t, 220, bubbles = o.flag("bubbles"))
+        if (o.flag("edge")) canvas.ring(12.0, 30)
+        if (o.number) Bits.cutOut(canvas, Bits.countUp(lv, p).toString(), 9, 255)
     }
 
     /** Bolt: a bolt draws itself top to bottom, glows, then gives way to the ring sweeping to the level. */
@@ -205,9 +224,9 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
         if (boltFade > 0) {
             val glow = 0.75 + 0.25 * breathe(t, 700)
             val rows = Bits.BOLT
-            val scale = 2
+            val scale = if (o.num("size", 1f) >= 0.5f) 2 else 1
             val x0 = (canvas.size - rows[0].length * scale) / 2
-            val y0 = 6
+            val y0 = (canvas.size - rows.size * scale) / 2
             val shownRows = rows.size * scale * reveal
             rows.forEachIndexed { r, row ->
                 row.forEachIndexed { cIdx, ch ->
@@ -227,7 +246,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
             val sweep = f * easeOut(p)
             canvas.arc(11.0, sweep, 255, track = 18)
             if (p < 1) canvas.comet(11.0, sweep, 0.1, 255)
-            BigDigits.draw(canvas, Bits.countUp(lv, p).toString(), 9, (255 * window(t, 1300, 1600)).roundToInt())
+            if (o.number) BigDigits.draw(canvas, Bits.countUp(lv, p).toString(), 9, (255 * window(t, 1300, 1600)).roundToInt())
         }
     }
 
@@ -236,8 +255,9 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
         val c = canvas.center
         if (t < 1700) {
             var arrived = 0
-            for (i in 0 until SPARKS) {
-                val start = i * 70L
+            val sparks = o.num("sparks", SPARKS.toFloat()).toInt()
+            for (i in 0 until sparks) {
+                val start = i * (70L * SPARKS / sparks)
                 val p = window(t, start, start + 900)
                 if (p <= 0) continue
                 if (p >= 1) {
@@ -248,13 +268,13 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
                 val a = i * 2.399 + p * 2.2 // golden-angle starts, curling in
                 canvas.disc(0.7, (120 + 135 * p).roundToInt(), c + r * sin(a), c - r * cos(a))
             }
-            canvas.disc(0.8 + 2.2 * arrived / SPARKS, 255)
+            canvas.disc(0.8 + 2.2 * arrived / sparks, 255)
         } else {
             val p = window(t, 1700, 2300)
             if (p < 1) canvas.ring(1 + 10 * easeOut(p), (255 * (1 - p)).roundToInt(), 1.8)
             val q = window(t, 2000, 3000)
             canvas.arc(11.0, f * easeOut(q), (255 * window(t, 2000, 2200)).roundToInt(), track = 18)
-            BigDigits.draw(canvas, Bits.countUp(lv, q).toString(), 9, (255 * window(t, 2000, 2300)).roundToInt())
+            if (o.number) BigDigits.draw(canvas, Bits.countUp(lv, q).toString(), 9, (255 * window(t, 2000, 2300)).roundToInt())
         }
     }
 
@@ -262,10 +282,11 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
     private fun orbit(canvas: MatrixCanvas, t: Long, lv: Int, f: Double) {
         val lap = window(t, 0, 1100)
         val run = window(t, 1100, 2300)
-        val head = if (t < 1100) easeOut(lap) * 0.999 else f * easeOut(run)
+        val laps = o.num("laps", 1f)
+        val head = if (t < 1100) (easeOut(lap) * laps * 0.999) % 1.0 else f * easeOut(run)
         if (t >= 1100) canvas.arc(11.0, head, 255, track = 18)
         if (t < 2300) canvas.comet(11.0, head, if (t < 1100) 0.3 else 0.12, 255)
-        if (t >= 1100) BigDigits.draw(canvas, Bits.countUp(lv, run).toString(), 9, (255 * window(t, 1100, 1400)).roundToInt())
+        if (t >= 1100 && o.number) BigDigits.draw(canvas, Bits.countUp(lv, run).toString(), 9, (255 * window(t, 1100, 1400)).roundToInt())
     }
 
     companion object {
@@ -286,42 +307,45 @@ class ChargingScene(private val level: Int = 64, style: Int = 0) : MatrixScene()
  * Battery low (the cell draws itself, drains, then beats like a heart) or charged (the cell
  * fills, a shine runs along it and sparks twinkle round it).
  */
-class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = true) : MatrixScene(), OneShotScene {
+class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = true, values: EffectValues? = null) : MatrixScene(), OneShotScene {
     override val id = "battery-alert"
     override val title = "Battery alert"
     override val frameIntervalMs = 33L
-    override val durationMs = 3800L
+    private val o = BatteryOptions(values)
+    override val durationMs = (BASE_MS / o.speed).toLong()
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
-        val t = timeMs.coerceIn(0, durationMs)
+        val t = (timeMs.coerceIn(0, durationMs) * o.speed).toLong().coerceIn(0, BASE_MS)
         val f = level.coerceIn(0, 100) / 100.0
         Bits.cellOutline(canvas, easeOut(window(t, 0, 600)), 150)
         if (low) {
             val drain = 1 - (1 - f.coerceAtLeast(0.09)) * easeOut(window(t, 500, 1300))
             // Lub-dub: two quick soft beats each second.
-            val beat = if (t > 1300) {
+            val beat = if (t > 1300 && o.flag("beat")) {
                 val m = (t - 1300) % 1000
                 maxOf(pulse(m, 0), pulse(m, 220) * 0.7)
             } else {
                 0.0
             }
             Bits.cell(canvas, drain, 0, (150 + 105 * beat).roundToInt(), drawOutline = false)
-            canvas.textCentered("LOW", 18, (200 * window(t, 900, 1200)).roundToInt())
+            if (o.number) canvas.textCentered(if (o.flag("word")) "LOW" else "$level%", 18, (200 * window(t, 900, 1200)).roundToInt())
         } else {
             val fill = f * easeOut(window(t, 500, 1400))
             Bits.cell(canvas, fill, 0, 200, drawOutline = false)
-            if (t > 1400) {
+            if (t > 1400 && o.flag("shine")) {
                 val shine = ((t - 1400) % 1100) / 1100.0 * 16
                 for (y in Bits.CELL_Y + 2..Bits.CELL_Y + 6) canvas.light(Bits.CELL_X + 1 + shine.roundToInt(), y, 255)
+            }
+            if (t > 1400 && o.flag("sparks")) {
                 for (k in 0 until 8) {
                     val (x, y) = SPARKS[k]
                     val tw = breathe(t + k * 170, 900)
                     if (tw > 0.4) canvas.light(x, y, (255 * tw).roundToInt())
                 }
             }
-            canvas.textCentered(if (level >= 100) "FULL" else "$level%", 18, (200 * window(t, 1200, 1500)).roundToInt())
+            if (o.number) canvas.textCentered(if (level >= 100) "FULL" else "$level%", 18, (200 * window(t, 1200, 1500)).roundToInt())
         }
-        canvas.scale(envelope(t, durationMs))
+        canvas.scale(o.brightness * envelope(t, BASE_MS))
     }
 
     /** A soft 0..1..0 bump 180 ms wide starting at [at]. */
@@ -331,6 +355,7 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
     }
 
     private companion object {
+        const val BASE_MS = 3800L
         val SPARKS = listOf(3 to 5, 9 to 4, 16 to 5, 21 to 6, 2 to 13, 22 to 12, 6 to 19, 19 to 18)
     }
 }

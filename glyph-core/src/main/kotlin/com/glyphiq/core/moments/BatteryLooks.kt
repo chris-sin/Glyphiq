@@ -2,40 +2,53 @@ package com.glyphiq.core.moments
 
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.ParamGroup
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.BatteryAlertScene
 import com.glyphiq.core.scenes.ChargingScene
 
 /** The battery lights, each with its own looks on top of the light effects library. Ids are saved: never rename. */
-enum class BatteryLight(val id: String, val title: String) {
-    CHARGING("charging", "Plugging in"),
-    LOW("low", "Low battery"),
-    CHARGED("charged", "Charged");
+enum class BatteryLight(val id: String, val title: String, val section: MomentSection) {
+    CHARGING("charging", "Plugging in", MomentSection.CHARGING),
+    LOW("low", "Low battery", MomentSection.LOW),
+    CHARGED("charged", "Charged", MomentSection.CHARGED);
 
     /** Its own looks, the first being the default. */
-    val own: List<BatteryLook> get() = when (this) {
+    val own: List<Tunable> get() = when (this) {
         CHARGING -> BatteryLooks.charging
         LOW -> listOf(BatteryLooks.low)
         CHARGED -> listOf(BatteryLooks.charged)
     }
 }
 
-/** One of a battery light's own looks: draws the battery level it's given. */
+/**
+ * One of a battery light's own looks drawn by a scene of its own (the charging looks and the
+ * cells): draws the battery level it's given, with its [own] settings and the shared ones
+ * ([BatteryLooks.SHARED]: Show the level, Brightness, Speed).
+ */
 class BatteryLook(
     override val id: String,
     override val title: String,
     override val description: String,
-    private val make: (Int) -> OneShotScene,
+    light: BatteryLight,
+    own: List<EffectParam> = emptyList(),
+    private val make: (Int, EffectValues) -> OneShotScene,
 ) : Tunable {
-    override val params: List<EffectParam> = emptyList()
+    override val params: List<EffectParam> = own + BatteryLooks.SHARED
     override val defaultText: String? = null
-    override val section = "Battery"
+    override val section = light.section.label
 
-    fun scene(level: Int): OneShotScene = make(level)
+    fun scene(level: Int, values: EffectValues): OneShotScene = make(level, values)
 }
 
 object BatteryLooks {
+    /** Shown on every battery look: the number, then Brightness and Speed as on the moment looks. */
+    val NUMBER = EffectParam.toggle("number", "Show the level", true, ParamGroup.LOOK)
+    internal val SHARED = listOf(NUMBER, MomentLook.BRIGHTNESS, MomentLook.SPEED)
+
+    private val BUBBLES = EffectParam.toggle("bubbles", "Bubbles", true, ParamGroup.LOOK)
+
     private val chargingNotes = listOf(
         "Picks up where Nothing's charging light ends: its liquid comes alive, bubbles rise, then it drains away",
         "Picks up where Nothing's charging light ends: the liquid gathers into a ring lit to your level",
@@ -45,24 +58,35 @@ object BatteryLooks {
         "A comet laps the edge, then runs on to your level",
     )
 
+    private val chargingSettings = listOf(
+        listOf(BUBBLES, EffectParam.toggle("drain", "Drain away at the end", true, ParamGroup.LOOK)),
+        listOf(EffectParam.toggle("lap", "Light runs round the ring", true, ParamGroup.LOOK)),
+        listOf(BUBBLES, EffectParam.toggle("edge", "Edge ring", true, ParamGroup.LOOK)),
+        listOf(EffectParam.choice("size", "Bolt", listOf("Small", "Large"), 1)),
+        listOf(EffectParam("sparks", "Sparks", 6f, 24f, 14f, 1f)),
+        listOf(EffectParam("laps", "Laps", 1f, 3f, 1f, 1f)),
+    )
+
     /** The charging looks, in [ChargingScene.styles] order (the hand-off ones first). */
     val charging: List<BatteryLook> = ChargingScene.styles.mapIndexed { i, name ->
-        BatteryLook(name.lowercase(), name, chargingNotes[i]) { level -> ChargingScene(level, i) }
+        BatteryLook(name.lowercase(), name, chargingNotes[i], BatteryLight.CHARGING, chargingSettings[i]) { level, v -> ChargingScene(level, i, v) }
     }
-    val low = BatteryLook("low-cell", "Draining cell", "The cell draws itself, drains to your level, then beats like a heart") {
-        BatteryAlertScene(it, low = true)
-    }
-    val charged = BatteryLook("charged-cell", "Full cell", "The cell fills, a shine runs along it and sparks twinkle round it") {
-        BatteryAlertScene(it, low = false)
-    }
+    val low = BatteryLook(
+        "low-cell", "Draining cell", "The cell draws itself, drains to your level, then beats like a heart", BatteryLight.LOW,
+        listOf(EffectParam.toggle("beat", "Heartbeat", true, ParamGroup.LOOK), EffectParam.toggle("word", "Say LOW (not the level)", true, ParamGroup.LOOK)),
+    ) { level, v -> BatteryAlertScene(level, low = true, v) }
+    val charged = BatteryLook(
+        "charged-cell", "Full cell", "The cell fills, a shine runs along it and sparks twinkle round it", BatteryLight.CHARGED,
+        listOf(EffectParam.toggle("shine", "Shine", true, ParamGroup.LOOK), EffectParam.toggle("sparks", "Sparks", true, ParamGroup.LOOK)),
+    ) { level, v -> BatteryAlertScene(level, low = false, v) }
 
     /** [light]'s own look or a library effect, by its saved id. */
     fun byId(light: BatteryLight, id: String): Tunable? = light.own.firstOrNull { it.id == id } ?: EffectLooks.byId(id)
 
-    /** The light for [look] at [level] %: a library effect plays as a short light, text effects showing the level. */
+    /** The light for [look] at [level] %: a moment look (own or library) plays as a short light, text effects showing the level. */
     fun scene(look: Tunable, values: EffectValues, level: Int): OneShotScene = when (look) {
-        is BatteryLook -> look.scene(level)
-        is MomentLook -> MomentScene(look, values, Moment(MomentKind.NOTIFICATION, "$level%"))
+        is BatteryLook -> look.scene(level, values)
+        is MomentLook -> MomentScene(look, values, Moment(MomentKind.NOTIFICATION, "$level%", level = level))
         else -> error("${look.id} is not a battery look")
     }
 }
