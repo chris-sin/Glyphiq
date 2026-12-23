@@ -2,29 +2,14 @@
 
 package com.oxkrish.glyphiq.ui.components
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.core.animate
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,24 +23,39 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private val MINI_PREVIEW = 64.dp
 private val JUMP_BUTTON = 40.dp
@@ -167,20 +167,20 @@ fun PinnedPreviewPane(
         Column(Modifier.fillMaxSize().nestedScroll(collapse)) {
             val action: (@Composable () -> Unit)? = jump?.let { j ->
                 {
-                  // Only on the full-size preview: tapping it shrinks the preview, which hides it, and it comes back
-                  // when the preview is full size again. Also hidden while the settings are already on screen.
-                  AnimatedVisibility(fraction > 0.98f && !state.atSettings, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                    FilledTonalIconButton(
-                        onClick = { scope.launch { state.jumpToSettings(editText = j == SettingsJump.EDIT_TEXT) } },
-                        modifier = Modifier.size(JUMP_BUTTON),
-                    ) {
-                        Icon(
-                            if (j == SettingsJump.EDIT_TEXT) Icons.Outlined.Edit else GlyphiqIcons.Tune,
-                            contentDescription = j.label,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    // Only on the full-size preview: tapping it shrinks the preview, which hides it, and it comes back
+                    // when the preview is full size again. Also hidden while the settings are already on screen.
+                    AnimatedVisibility(fraction > 0.98f && !state.atSettings, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+                        FilledTonalIconButton(
+                            onClick = { scope.launch { state.jumpToSettings(editText = j == SettingsJump.EDIT_TEXT) } },
+                            modifier = Modifier.size(JUMP_BUTTON),
+                        ) {
+                            Icon(
+                                if (j == SettingsJump.EDIT_TEXT) Icons.Outlined.Edit else GlyphiqIcons.Tune,
+                                contentDescription = j.label,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
-                  }
                 }
             }
             PreviewHeader(previewPx, fraction, preview, controls, caption, action)

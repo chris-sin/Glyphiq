@@ -1,19 +1,8 @@
 package com.oxkrish.glyphiq.ui
 
-import com.oxkrish.glyphiq.ui.components.openNotificationAccess
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.oxkrish.glyphiq.ui.components.SubScreen
-import com.oxkrish.glyphiq.ui.components.DefaultSlider
-import kotlin.math.roundToInt
-import com.oxkrish.glyphiq.ui.components.ExpandableSection
 import android.content.Context
-import com.oxkrish.glyphiq.ui.components.ChoiceModal
-import com.oxkrish.glyphiq.ui.components.ModalAction
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.runtime.mutableIntStateOf
-import android.content.SharedPreferences
 import android.text.format.DateFormat
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -30,18 +19,26 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.render.GlyphFrame
+import com.glyphiq.core.scene.GlyphEvent
+import com.glyphiq.core.scene.ToyOption
+import com.glyphiq.core.scene.ToyScene
+import com.glyphiq.core.scenes.ClockScene
+import com.glyphiq.core.scenes.Scenes
 import com.oxkrish.glyphiq.toy.GlyphiqToys
 import com.oxkrish.glyphiq.toy.MediaFeed
 import com.oxkrish.glyphiq.toy.SendEvent
@@ -50,24 +47,25 @@ import com.oxkrish.glyphiq.toy.ToySection
 import com.oxkrish.glyphiq.toy.batteryFeed
 import com.oxkrish.glyphiq.toy.clockFeed
 import com.oxkrish.glyphiq.trigger.Triggers
-import com.oxkrish.glyphiq.ui.components.ChipRow
 import com.oxkrish.glyphiq.ui.components.AllowRow
-import com.oxkrish.glyphiq.ui.components.NoteText
-import com.oxkrish.glyphiq.ui.components.frameTicks
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
-import com.oxkrish.glyphiq.ui.components.startSafely
+import com.oxkrish.glyphiq.ui.components.ChipRow
+import com.oxkrish.glyphiq.ui.components.ChoiceModal
+import com.oxkrish.glyphiq.ui.components.DefaultSlider
+import com.oxkrish.glyphiq.ui.components.ExpandableSection
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
+import com.oxkrish.glyphiq.ui.components.ModalAction
+import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SubScreen
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.glyphiq.core.render.GlyphFrame
-import com.glyphiq.core.scene.GlyphEvent
-import com.glyphiq.core.scene.ToyOption
-import com.glyphiq.core.scene.ToyScene
-import com.glyphiq.core.scenes.ClockScene
-import com.glyphiq.core.scenes.Scenes
+import com.oxkrish.glyphiq.ui.components.frameTicks
+import com.oxkrish.glyphiq.ui.components.openNotificationAccess
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberPrefsValue
+import kotlin.math.roundToInt
 
 /**
  * Glyphiq's Glyph Toys, in sections ([ToySection]). Each toy is a panel: a playable preview (fed
@@ -154,31 +152,7 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
             TileDivider()
             ExpandableSection("Customise", summaryOf(options, values), open, { open = it }) {
                 for (o in scene?.shownOptions(values).orEmpty()) {
-                    val v = values[o.key] ?: o.default
-                    if (o.isToggle) {
-                        SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(o.key, if (it) 1 else 0) }
-                    } else if (o.isSlider) {
-                        val range = o.valid
-                        DefaultSlider(
-                            label = o.label,
-                            value = v.toFloat(),
-                            default = o.default.toFloat(),
-                            range = range.first.toFloat()..range.last.toFloat(),
-                            valueText = o.format(v),
-                            onChange = { set(o.key, (it / o.step).roundToInt() * o.step) },
-                            step = o.step.toFloat(),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    } else {
-                        Column(
-                            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(o.label, style = MaterialTheme.typography.titleMedium)
-                            if (o.summary.isNotEmpty()) NoteText(o.summary)
-                            ChipRow(o.choices.mapIndexed { i, n -> i to n }, v) { set(o.key, it) }
-                        }
-                    }
+                    ToyOptionControl(o, values[o.key] ?: o.default) { set(o.key, it) }
                 }
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(
@@ -191,21 +165,42 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
     }
 }
 
+/** One of a toy's options: a switch, a slider, or its choices as chips. */
+@Composable
+private fun ToyOptionControl(o: ToyOption, v: Int, set: (Int) -> Unit) {
+    if (o.isToggle) {
+        SwitchRow(title = o.label, summary = o.summary, checked = v == 1) { set(if (it) 1 else 0) }
+    } else if (o.isSlider) {
+        val range = o.valid
+        DefaultSlider(
+            label = o.label,
+            value = v.toFloat(),
+            default = o.default.toFloat(),
+            range = range.first.toFloat()..range.last.toFloat(),
+            valueText = o.format(v),
+            onChange = { set((it / o.step).roundToInt() * o.step) },
+            step = o.step.toFloat(),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    } else {
+        Column(
+            Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(o.label, style = MaterialTheme.typography.titleMedium)
+            if (o.summary.isNotEmpty()) NoteText(o.summary)
+            ChipRow(o.choices.mapIndexed { i, n -> i to n }, v, set)
+        }
+    }
+}
+
 /**
  * The game's best score, kept by the app across plays (on the phone and in the preview here),
  * live: a new best on the back shows here at once. Reset asks first.
  */
 @Composable
 private fun BestScoreRow(toy: GlyphiqToys, prefs: ToyPrefs, scene: ToyScene) {
-    var best by remember(toy) { mutableIntStateOf(prefs.best(toy.sceneId)) }
-    DisposableEffect(toy) {
-        val key = prefs.bestKey(toy.sceneId)
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
-            if (k == key) best = prefs.best(toy.sceneId)
-        }
-        prefs.prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
+    val best = rememberPrefsValue(prefs.prefs, prefs.bestKey(toy.sceneId)) { prefs.best(toy.sceneId) }
     var asking by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

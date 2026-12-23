@@ -48,7 +48,14 @@ abstract class GameScene : ToyScene() {
 
     protected abstract fun newRound()
 
-    protected abstract fun apply(event: GlyphEvent)
+    /** Applies an event the game [wants]: by default a tilt steers and a long press starts a new round. */
+    protected open fun apply(event: GlyphEvent) {
+        when (event) {
+            is GlyphEvent.Tilt -> tilt(event)
+            is GlyphEvent.LongPress -> newRound()
+            else -> Unit
+        }
+    }
 
     /** One [DT] step of the game. */
     protected abstract fun step()

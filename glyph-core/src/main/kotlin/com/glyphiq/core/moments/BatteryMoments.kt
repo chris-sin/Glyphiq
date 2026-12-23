@@ -1,8 +1,8 @@
 package com.glyphiq.core.moments
 
-import com.glyphiq.core.moments.MomentLooks.look
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.STAR_SPOTS
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.breathe
@@ -14,15 +14,16 @@ import com.glyphiq.core.render.insideFlame
 import com.glyphiq.core.render.insideHeart
 import com.glyphiq.core.render.insideStar
 import com.glyphiq.core.render.outline
+import com.glyphiq.core.render.outlined
 import com.glyphiq.core.render.pointOn
+import com.glyphiq.core.render.progressRing
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.render.stroke
-import com.glyphiq.core.render.unit
 import com.glyphiq.core.render.strokes
+import com.glyphiq.core.render.unit
 import com.glyphiq.core.render.window
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
-import com.glyphiq.core.ringtone.ParamGroup.SHAPE
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -42,6 +43,8 @@ internal object BatteryMoments {
     private const val PASS = 3400L
 
     private fun level(m: MomentFrame) = (m.moment.level ?: 50).coerceIn(0, 100)
+    /** The level as 0..1. */
+    private fun fill(m: MomentFrame) = level(m) / 100.0
     private fun shows(m: MomentFrame) = m.flag(NUMBER.key, true)
 
     /** The level as small text at row [y], when shown. */
@@ -53,7 +56,7 @@ internal object BatteryMoments {
     private fun drop(m: MomentFrame) = if (shows(m)) 0.0 else 2.5
 
     private fun battery(id: String, title: String, description: String, section: MomentSection, vararg own: EffectParam, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
-        look(id, title, description, section, *own, centre = false, pass = { PASS }, draw = draw)
+        OwnLooks.own(id, title, description, section, PASS, *own, draw = draw)
 
     // ------------------------------------------------------------------ plugging in
 
@@ -61,7 +64,7 @@ internal object BatteryMoments {
         "plug", "Plug", "A plug slides into its socket with a spark, then a ring sweeps to your level", MomentSection.CHARGING,
         NUMBER, EffectParam.toggle("spark", "Spark", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val slide = easeOut(window(t, 0, 900))
         val gone = smooth(window(t, 1400, 1800))
         val b = (FULL * (1 - gone)).roundToInt()
@@ -94,7 +97,7 @@ internal object BatteryMoments {
         "sprout", "Sprout", "A shoot grows as tall as your level, unfolding its leaves as it sways", MomentSection.CHARGING,
         NUMBER, EffectParam("leaves", "Leaves", 2f, 6f, 4f, 1f),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val full = 3 + 12 * f
         val h = full * easeOut(window(t, 0, 1800))
         fun sway(v: Double) = 0.7 * sin(t / 700.0) * (22 - v) / 16
@@ -118,7 +121,7 @@ internal object BatteryMoments {
         "coil", "Coil", "Sparks leap between two poles while a bar charges to your level", MomentSection.CHARGING,
         NUMBER, EffectParam("arcs", "Sparks", 1f, 3f, 2f, 1f),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val b = (FULL * window(t, 0, 400)).roundToInt()
         c.area(b) { u, v -> (u in 4.5..6.5 || u in 17.5..19.5) && v in 8.0..16.0 }
         val n = m.num("arcs", 2f).toInt()
@@ -139,7 +142,7 @@ internal object BatteryMoments {
         "tide", "Tide", "Waves roll in and rise to your level, foam riding their crests", MomentSection.CHARGING,
         NUMBER, EffectParam("waves", "Wave height", 0f, 3f, 1.5f), EffectParam.toggle("foam", "Foam", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val top = 23 - 15 * f * easeOut(window(t, 0, 1600))
         val amp = m.num("waves", 1.5f)
         fun front(u: Double) = top + amp * sin(u * 0.55 + t / 260.0)
@@ -159,7 +162,7 @@ internal object BatteryMoments {
         "fuel", "Fuel gauge", "A gauge's needle sinks from F towards E, stopping at your level", MomentSection.LOW,
         NUMBER, EffectParam.toggle("wobble", "Needle wobble", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val cy = 14.0
         val at = 0.25 - 0.5 * (1 - f) * easeOut(window(t, 0, 1400)) + if (m.flag("wobble")) 0.012 * sin(t / 110.0) else 0.0
         c.arcStroke(12.0, cy, 9.0, 0.75, 1.0 + at, FULL)
@@ -206,7 +209,7 @@ internal object BatteryMoments {
         "candle", "Candle", "A candle burned down to your level, its flame flickering", MomentSection.LOW,
         NUMBER, EffectParam("flicker", "Flicker", 0f, 1f, 0.6f, unit = "%"),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val top = 22 - (3 + 11 * f) - 2 * (1 - smooth(window(t, 0, 1400)))
         c.area(FULL) { u, v -> u in 9.5..14.5 && v in top..22.0 }
         c.stroke(14.5, top + 0.5, 14.5, top + 3, m.shade(90))
@@ -224,7 +227,7 @@ internal object BatteryMoments {
         "dusk", "Sinking sun", "The sun sinks into the sea until only your level is left above it", MomentSection.LOW,
         NUMBER, EffectParam.toggle("rays", "Rays", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val sink = easeOut(window(t, 0, 2200))
         val cy = 7 + (16 - 6 * f - 7) * sink
         c.stroke(1.0, 16.0, 23.0, 16.0, FULL)
@@ -243,21 +246,20 @@ internal object BatteryMoments {
         "fading-heart", "Fading heart", "A heart drains to your level and beats slowly", MomentSection.LOW,
         NUMBER, EffectParam.toggle("beat", "Heartbeat", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val p = (t % 1400).toDouble()
         val bump = if (m.flag("beat")) maxOf(sin(PI * (p / 160).coerceIn(0.0, 1.0)), 0.7 * sin(PI * ((p - 240) / 160).coerceIn(0.0, 1.0))) else 0.0
         val r = 7.0 * (1 + 0.06 * bump)
         val cy = 9.5 + drop(m)
         val surface = cy + 7 - 14 * (1 - (1 - f) * easeOut(window(t, 0, 1500)))
-        c.outline(FULL) { u, v -> insideHeart(u, v, 12.0, cy, r) }
+        c.outlined(m.shade(60)) { u, v -> insideHeart(u, v, 12.0, cy, r) }
         c.area(FULL) { u, v -> v >= surface && insideHeart(u, v, 12.0, cy, r) }
-        c.area(m.shade(60)) { u, v -> insideHeart(u, v, 12.0, cy, r) }
         c.label(m, 18)
     }
 
     val sleepy = battery(
         "sleepy", "Sleepy face", "A tired face yawns while z's drift up", MomentSection.LOW,
-        NUMBER, EffectParam.toggle("zzz", "Z's", true, LOOK),
+        NUMBER, LookParams.ZZZ,
     ) { c, t, m ->
         val cy = 10.0 + drop(m)
         val cx = 10.5
@@ -277,9 +279,9 @@ internal object BatteryMoments {
 
     val lastSand = battery(
         "last-sand", "Last sand", "An hourglass with only your level of sand left, still trickling", MomentSection.LOW,
-        EffectParam.toggle("glass", "Glass outline", true, LOOK),
+        LookParams.GLASS,
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val left = f * (1 + 0.4 * (1 - easeOut(window(t, 0, 1500))))
         c.hourglass(left.coerceAtMost(1.0), 1 - f, t, falling = true, glass = if (m.flag("glass")) 110 else 0)
     }
@@ -288,7 +290,7 @@ internal object BatteryMoments {
         "bulb", "Flickering bulb", "A light bulb whose filament flickers as the power runs low", MomentSection.LOW,
         EffectParam.toggle("flicker", "Flicker", true, LOOK),
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         c.arcStroke(12.0, 9.0, 6.5, 0.58, 1.42, FULL)
         c.stroke(8.5, 14.0, 9.5, 17.0, FULL); c.stroke(15.5, 14.0, 14.5, 17.0, FULL)
         c.stroke(9.5, 17.5, 14.5, 17.5, FULL); c.stroke(9.5, 19.0, 14.5, 19.0, FULL); c.stroke(10.5, 20.5, 13.5, 20.5, FULL)
@@ -299,9 +301,9 @@ internal object BatteryMoments {
 
     val warning = battery(
         "warning", "Warning", "A warning sign pulses slowly inside a ring drained to your level", MomentSection.LOW,
-        NUMBER, EffectParam.toggle("ring", "Ring", true, LOOK),
+        NUMBER, LookParams.RING,
     ) { c, t, m ->
-        val f = level(m) / 100.0
+        val f = fill(m)
         val s = 1 + 0.06 * breathe(t, 1600)
         val oy = drop(m)
         fun p(x: Double, y: Double) = 12 + (x - 12) * s to 11 + oy + (y - 11) * s
@@ -312,8 +314,7 @@ internal object BatteryMoments {
         c.dot(dx, dy, 0.6, FULL)
         if (m.flag("ring")) {
             val shown = 1 - (1 - f) * easeOut(window(t, 0, 1400))
-            c.arcStroke(12.0, 12.0, 11.0, 0.0, shown, FULL)
-            c.arcStroke(12.0, 12.0, 11.0, shown, 1.0, m.shade(60))
+            c.progressRing(shown, FULL, m.shade(60))
         }
         c.label(m, 17)
     }
@@ -322,7 +323,7 @@ internal object BatteryMoments {
 
     val moon = battery(
         "full-moon", "Full moon", "A crescent fills out into a full moon among twinkling stars", MomentSection.CHARGED,
-        NUMBER, EffectParam.toggle("stars", "Stars", true, LOOK),
+        NUMBER, LookParams.STARS,
     ) { c, t, m ->
         val cy = 9.0 + drop(m)
         val off = 2 + 11 * smooth(window(t, 0, 2000))
@@ -338,11 +339,10 @@ internal object BatteryMoments {
     ) { c, t, m ->
         val oy = drop(m)
         fun inCup(u: Double, v: Double) = v in 7.0 + oy..16.0 + oy && abs(u - 11) <= 5 - (v - 7 - oy) * 0.15
-        c.outline(FULL) { u, v -> inCup(u, v) }
+        c.outlined(m.shade(60)) { u, v -> inCup(u, v) }
         c.arcStroke(17.0, 10.5 + oy, 2.2, 0.0, 0.5, FULL)
         val surface = 16 + oy - 9 * easeOut(window(t, 0, 1600))
         c.area(FULL) { u, v -> inCup(u, v) && v >= surface }
-        c.area(m.shade(60)) { u, v -> inCup(u, v) }
         if (m.flag("steam") && t > 1400) for (i in 0 until 3) {
             val q = ((t + i * 500) % 1500) / 1500.0
             val x = 8.0 + i * 3 + sin(q * 6 + i) * 0.8
@@ -380,7 +380,7 @@ internal object BatteryMoments {
 
     val check = battery(
         "check", "Check", "A ring closes round and a check mark draws itself", MomentSection.CHARGED,
-        NUMBER, EffectParam.toggle("ring", "Ring", true, LOOK),
+        NUMBER, LookParams.RING,
     ) { c, t, m ->
         val oy = drop(m) - 2
         val p = easeOut(window(t, 0, 900))
@@ -427,7 +427,7 @@ internal object BatteryMoments {
 
     val noon = battery(
         "noon-sun", "Noon sun", "A bright sun with its rays stretching out and turning", MomentSection.CHARGED,
-        NUMBER, EffectParam("rays", "Rays", 6f, 12f, 8f, 1f),
+        NUMBER, LookParams.RAYS,
     ) { c, t, m ->
         val cy = 9.5 + drop(m)
         val n = m.num("rays", 8f).toInt()
@@ -468,8 +468,7 @@ internal object BatteryMoments {
         val n = m.num("points", 5f).toInt()
         val r = 6.5 * easeOut(window(t, 0, 600))
         val turn = t / 9000.0
-        c.outline(FULL) { u, v -> insideStar(u, v, 12.0, cy, r, n, turn) }
-        c.area(m.shade(80)) { u, v -> insideStar(u, v, 12.0, cy, r, n, turn) }
+        c.outlined(m.shade(80)) { u, v -> insideStar(u, v, 12.0, cy, r, n, turn) }
         if (t in 500..1300) {
             val q = window(t, 500, 1300)
             for (i in 0 until 2 * n) {
@@ -489,9 +488,8 @@ internal object BatteryMoments {
         val oy = drop(m)
         fun bowl(u: Double, v: Double) = v in 3.5 + oy..11.0 + oy && abs(u - 12) <= 5 - (v - 3.5 - oy) * 0.4
         val sweep = (t % 1600) / 1600.0 * 16 - 2
-        c.outline(FULL) { u, v -> bowl(u, v) }
+        c.outlined(m.shade(70)) { u, v -> bowl(u, v) }
         c.area(FULL) { u, v -> bowl(u, v) && (u + (v - oy) * 0.6 - 6 - sweep) in 0.0..1.2 }
-        c.area(m.shade(70)) { u, v -> bowl(u, v) }
         c.arcStroke(6.5, 6.5 + oy, 1.8, 0.5, 1.0, FULL)
         c.arcStroke(17.5, 6.5 + oy, 1.8, 0.0, 0.5, FULL)
         c.stroke(12.0, 11.0 + oy, 12.0, 13.5 + oy, FULL, 1.2)
@@ -505,7 +503,7 @@ internal object BatteryMoments {
         c.label(m, 18)
     }
 
-    private val STARS = listOf(4.0 to 5.0, 19.5 to 4.0, 21.0 to 11.0, 3.0 to 13.0, 18.5 to 15.5, 6.0 to 2.5)
+    private val STARS = STAR_SPOTS.take(6)
 
     val charging = listOf(plug, sprout, coil, tide)
     val low = listOf(fuel, wilt, candle, dusk, heart, sleepy, lastSand, bulb, warning)

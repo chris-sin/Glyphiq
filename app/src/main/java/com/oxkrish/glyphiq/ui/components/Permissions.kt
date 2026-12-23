@@ -1,6 +1,7 @@
 package com.oxkrish.glyphiq.ui.components
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -147,4 +148,18 @@ fun rememberNotificationsRequest(onAllowed: () -> Unit = {}): () -> Unit {
         onGranted = { if (context.notificationsAllowed()) onAllowed() else context.openNotificationSettings() },
     )
     return ask
+}
+
+/**
+ * Android's one-tap "Allow / Deny" dialog for running unrestricted (battery optimisation off);
+ * falls back to the settings list.
+ */
+@SuppressLint("BatteryLife") // the user taps "Run unrestricted"; Google Play restricts this dialog to apps that need it
+fun Context.requestUnrestricted() {
+    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
+    try {
+        startActivity(direct)
+    } catch (_: ActivityNotFoundException) {
+        runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
 }

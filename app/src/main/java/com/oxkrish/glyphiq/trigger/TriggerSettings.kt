@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.prefs.int
+import com.oxkrish.glyphiq.prefs.lightValues
+import com.oxkrish.glyphiq.prefs.saveLightValues
 import com.oxkrish.glyphiq.prefs.pref
 import com.oxkrish.glyphiq.prefs.stringSet
 import com.glyphiq.core.events.PhoneEvent
@@ -16,7 +18,6 @@ import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
-import com.glyphiq.core.ringtone.BaseSettings
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
@@ -34,6 +35,8 @@ class TriggerSettings(context: Context) {
         }
     }
 
+    // ---- Battery lights ----
+
     var charging by prefs.boolean("charging")
     /** Index into [ChargingScene.styles] (Continue by default): the charging look before looks had ids. */
     private val chargingStyle by prefs.int("charging_look", 0)
@@ -44,8 +47,8 @@ class TriggerSettings(context: Context) {
     fun setBatteryLook(light: BatteryLight, look: Tunable) = prefs.edit { putString("${light.id}_look_id", look.id) }
 
     /** A battery light's settings for [look] (`<light>_fx_<look>`). */
-    fun batteryValues(light: BatteryLight, look: Tunable): EffectValues = read(look, prefs.getString(batteryFx(light, look), null), "${light.id}_base")
-    fun setBatteryValues(light: BatteryLight, look: Tunable, values: EffectValues) = write(look, values, batteryFx(light, look), "${light.id}_base")
+    fun batteryValues(light: BatteryLight, look: Tunable): EffectValues = prefs.lightValues(look, prefs.getString(batteryFx(light, look), null), "${light.id}_base")
+    fun setBatteryValues(light: BatteryLight, look: Tunable, values: EffectValues) = prefs.saveLightValues(look, values, batteryFx(light, look), "${light.id}_base")
     private fun batteryFx(light: BatteryLight, look: Tunable) = "${light.id}_fx_${look.id}"
 
     /** [light] as set, at [level] %. */
@@ -61,14 +64,19 @@ class TriggerSettings(context: Context) {
     var charged by prefs.boolean("charged")
     var chargedLevel by prefs.int("charged_level", 100)
 
+    // Each alert fires once until it re-arms (low: charging or 3 % above; charged: unplugged).
+    internal var lowFired by prefs.boolean("low_fired")
+    internal var chargedFired by prefs.boolean("charged_fired")
+
+    // ---- Notification lights ----
+
     var notify by prefs.boolean("notify")
     /**
      * The look notifications use unless an app or person has their own (key `notify_look`, an id;
      * the older `look` index is read when there's no id yet).
      */
     var notifyLook: MomentLook
-        get() = byId(prefs.getString("notify_look", null))
-            ?: MomentLooks.legacyNotify.getOrNull(prefs.getInt("look", -1)) ?: MomentLooks.default(MomentKind.NOTIFICATION)
+        get() = lookAt("notify_look", "look", MomentLooks.legacyNotify) ?: MomentLooks.default(MomentKind.NOTIFICATION)
         set(v) = prefs.edit { putString("notify_look", v.id) }
 
     /** What the text looks show: one of [SHOWS] (Who + app by default). */
@@ -110,6 +118,29 @@ class TriggerSettings(context: Context) {
     var quietFrom by prefs.int("quiet_from", 22 * 60)
     var quietTo by prefs.int("quiet_to", 7 * 60)
 
+    /** True when the schedule keeps lights dark now (people marked "always" aside). */
+    fun inQuietHours(nowMs: Long = System.currentTimeMillis()): Boolean = when (scheduleMode) {
+        SCHEDULE_QUIET -> inWindow(nowMs)
+        SCHEDULE_ONLY -> !inWindow(nowMs)
+        else -> false
+    }
+
+    /** Inside the schedule's window on one of its days. An overnight window belongs to the day it starts. */
+    private fun inWindow(nowMs: Long): Boolean {
+        val c = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        val today = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
+        val yesterday = (today + 6) % 7
+        fun on(day: Int) = scheduleDays and (1 shl day) != 0
+        return when {
+            quietFrom == quietTo -> on(today) // all day
+            quietFrom < quietTo -> on(today) && m in quietFrom until quietTo
+            m >= quietFrom -> on(today)
+            m < quietTo -> on(yesterday)
+            else -> false
+        }
+    }
+
     /** Apps whose notifications light up (with [allApps] off). */
     var apps by prefs.stringSet("apps")
 
@@ -120,6 +151,13 @@ class TriggerSettings(context: Context) {
     var exceptApps by prefs.stringSet("apps_except")
 
     fun appLights(pkg: String): Boolean = if (allApps) pkg !in exceptApps else pkg in apps
+
+    /** An app's own look (null = the default). */
+    fun appLook(pkg: String): MomentLook? = lookAt("notify_look_$pkg", "look_$pkg", MomentLooks.legacyNotify)
+    fun setAppLook(pkg: String, look: MomentLook?) = saveLook("notify_look_$pkg", "look_$pkg", look)
+
+    /** The look for a notification: the person's own, else the app's, else the default. */
+    fun lookFor(pkg: String, person: String?): MomentLook = person?.let(::personLook) ?: appLook(pkg) ?: notifyLook
 
     /**
      * Reminders: while a notification that lit up is still there and the phone is unused, its
@@ -137,12 +175,8 @@ class TriggerSettings(context: Context) {
     var people by lines("people")
 
     /** A person's own look (null = as the app or the default). Keyed by the name in lower case. */
-    fun personLook(name: String): MomentLook? = byId(prefs.getString(personKey(LOOK_ID, name), null))
-        ?: MomentLooks.legacyNotify.getOrNull(prefs.getInt(personKey(LOOK_INDEX, name), -1))
-    fun setPersonLook(name: String, look: MomentLook?) = prefs.edit {
-        remove(personKey(LOOK_INDEX, name))
-        if (look == null) remove(personKey(LOOK_ID, name)) else putString(personKey(LOOK_ID, name), look.id)
-    }
+    fun personLook(name: String): MomentLook? = lookAt(personKey(LOOK_ID, name), personKey(LOOK_INDEX, name), MomentLooks.legacyNotify)
+    fun setPersonLook(name: String, look: MomentLook?) = saveLook(personKey(LOOK_ID, name), personKey(LOOK_INDEX, name), look)
 
     /** The person's messages light up even in quiet hours (or outside "only during"). */
     fun personAlways(name: String): Boolean = prefs.getBoolean(personKey(ALWAYS, name), false)
@@ -152,13 +186,14 @@ class TriggerSettings(context: Context) {
     /** Forgets a removed person's look and exception. */
     fun forgetPerson(name: String) = prefs.edit { for (p in listOf(LOOK_INDEX, LOOK_ID, ALWAYS)) remove(personKey(p, name)) }
 
+    // ---- Call lights ----
+
     /** Call lights: who is calling, while the phone (or a calling app) rings. */
     var calls by prefs.boolean("calls")
 
     /** The call light's look (key `call_look_id`; the older `call_look` index is read when there's no id yet). */
     var callLook: MomentLook
-        get() = byId(prefs.getString("call_look_id", null))
-            ?: MomentLooks.legacyCall.getOrNull(prefs.getInt("call_look", -1)) ?: MomentLooks.default(MomentKind.CALL)
+        get() = lookAt("call_look_id", "call_look", MomentLooks.legacyCall) ?: MomentLooks.default(MomentKind.CALL)
         set(v) = prefs.edit { putString("call_look_id", v.id) }
 
     /**
@@ -171,6 +206,9 @@ class TriggerSettings(context: Context) {
     /** Names read right to left (for right-to-left languages); left to right by default. */
     var callRtl by prefs.boolean("call_rtl")
 
+    /** Show only the caller's first name. */
+    var callFirstName by prefs.boolean("call_first_name")
+
     /** A caller's name as the light's two lines: first name, then the rest (unless [callFirstName]); numbers stay whole. */
     fun callLines(full: String): Pair<String, String> {
         val words = full.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -179,19 +217,7 @@ class TriggerSettings(context: Context) {
         return words.first() to if (callFirstName) "" else words.drop(1).joinToString(" ")
     }
 
-    /** Show only the caller's first name. */
-    var callFirstName by prefs.boolean("call_first_name")
-
-    /** An app's own look (null = the default). */
-    fun appLook(pkg: String): MomentLook? = byId(prefs.getString("notify_look_$pkg", null))
-        ?: MomentLooks.legacyNotify.getOrNull(prefs.getInt("look_$pkg", -1))
-    fun setAppLook(pkg: String, look: MomentLook?) = prefs.edit {
-        remove("look_$pkg")
-        if (look == null) remove("notify_look_$pkg") else putString("notify_look_$pkg", look.id)
-    }
-
-    /** The look for a notification: the person's own, else the app's, else the default. */
-    fun lookFor(pkg: String, person: String?): MomentLook = person?.let(::personLook) ?: appLook(pkg) ?: notifyLook
+    // ---- Event lights ----
 
     /** Event lights: each event's switch (keys `event_<id>`, off until switched on), look and settings. */
     fun lights(e: PhoneEvent): Boolean = prefs.getBoolean(eventKey(e), false)
@@ -201,8 +227,8 @@ class TriggerSettings(context: Context) {
     fun setEventLook(e: PhoneEvent, look: Tunable) = prefs.edit { putString(eventKey(e) + "_look", look.id) }
     private fun eventLookId(e: PhoneEvent) = prefs.getString(eventKey(e) + "_look", null)
     /** An event's settings for [look], kept per event and look (`event_<event>_fx_<look>`). */
-    fun eventValues(e: PhoneEvent, look: Tunable): EffectValues = read(look, prefs.getString(eventFx(e, look), null), eventKey(e) + "_base")
-    fun setEventValues(e: PhoneEvent, look: Tunable, values: EffectValues) = write(look, values, eventFx(e, look), eventKey(e) + "_base")
+    fun eventValues(e: PhoneEvent, look: Tunable): EffectValues = prefs.lightValues(look, prefs.getString(eventFx(e, look), null), eventKey(e) + "_base")
+    fun setEventValues(e: PhoneEvent, look: Tunable, values: EffectValues) = prefs.saveLightValues(look, values, eventFx(e, look), eventKey(e) + "_base")
     private fun eventFx(e: PhoneEvent, look: Tunable) = eventKey(e) + "_fx_" + look.id
     private fun eventKey(e: PhoneEvent) = "event_${e.id}"
 
@@ -218,30 +244,27 @@ class TriggerSettings(context: Context) {
      */
     fun momentValues(kind: MomentKind, look: MomentLook): EffectValues {
         val stored = prefs.getString(fxKey(kind, look), null)
-        val v = read(look, stored, baseKey(kind))
+        val v = prefs.lightValues(look, stored, baseKey(kind))
         val oldGlide = kind == MomentKind.CALL && look == MomentLooks.orbit && prefs.getBoolean("call_glide", false)
         return if (stored == null && oldGlide) v.with("glide", 1f) else v
     }
 
-    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) = write(look, values, fxKey(kind, look), baseKey(kind))
+    fun setMomentValues(kind: MomentKind, look: MomentLook, values: EffectValues) = prefs.saveLightValues(look, values, fxKey(kind, look), baseKey(kind))
 
     private fun fxKey(kind: MomentKind, look: MomentLook) = (if (kind == MomentKind.CALL) "call_fx_" else "notify_fx_") + look.id
     private fun baseKey(kind: MomentKind) = if (kind == MomentKind.CALL) "call_base" else "notify_base"
 
-    /**
-     * A look's settings: its own saved under [ownKey], with the light's Brightness, Speed and In and
-     * out (kept under [baseKey], the same whichever look is picked: [BaseSettings]) put in.
-     */
-    private fun read(look: Tunable, stored: String?, baseKey: String): EffectValues =
-        BaseSettings.withPerLight(look, EffectValues.decoded(look, stored), BaseSettings.decodeKept(prefs.getString(baseKey, null)))
-
-    private fun write(look: Tunable, values: EffectValues, ownKey: String, baseKey: String) = prefs.edit {
-        val kept = BaseSettings.kept(look, values, BaseSettings.decodeKept(prefs.getString(baseKey, null)))
-        putString(ownKey, BaseSettings.ownPart(look, values).encoded())
-        if (kept.isEmpty()) remove(baseKey) else putString(baseKey, BaseSettings.encodeKept(kept))
-    }
-
     private fun byId(id: String?): MomentLook? = id?.let(MomentLooks::byId)
+
+    /** A look saved by id under [idKey], else by its old index under [indexKey] into [legacy]; null if neither. */
+    private fun lookAt(idKey: String, indexKey: String, legacy: List<MomentLook>): MomentLook? =
+        byId(prefs.getString(idKey, null)) ?: legacy.getOrNull(prefs.getInt(indexKey, -1))
+
+    /** Saves [look] by id under [idKey] (null removes it) and drops the old index under [indexKey]. */
+    private fun saveLook(idKey: String, indexKey: String, look: MomentLook?) = prefs.edit {
+        remove(indexKey)
+        if (look == null) remove(idKey) else putString(idKey, look.id)
+    }
 
     private fun personKey(prefix: String, name: String) = prefix + name.lowercase()
 
@@ -279,33 +302,6 @@ class TriggerSettings(context: Context) {
     /** Whether something must listen for broadcasts (see [Triggers.sync]). */
     val needsHost: Boolean get() = anyBattery || anyEvent
 
-    /** True when the schedule keeps lights dark now (people marked "always" aside). */
-    fun inQuietHours(nowMs: Long = System.currentTimeMillis()): Boolean = when (scheduleMode) {
-        SCHEDULE_QUIET -> inWindow(nowMs)
-        SCHEDULE_ONLY -> !inWindow(nowMs)
-        else -> false
-    }
-
-    /** Inside the schedule's window on one of its days. An overnight window belongs to the day it starts. */
-    private fun inWindow(nowMs: Long): Boolean {
-        val c = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-        val today = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
-        val yesterday = (today + 6) % 7
-        fun on(day: Int) = scheduleDays and (1 shl day) != 0
-        return when {
-            quietFrom == quietTo -> on(today) // all day
-            quietFrom < quietTo -> on(today) && m in quietFrom until quietTo
-            m >= quietFrom -> on(today)
-            m < quietTo -> on(yesterday)
-            else -> false
-        }
-    }
-
-    // Each alert fires once until it re-arms (low: charging or 3 % above; charged: unplugged).
-    internal var lowFired by prefs.boolean("low_fired")
-    internal var chargedFired by prefs.boolean("charged_fired")
-
     companion object {
         const val SHOW_WHO_APP = 0
         const val SHOW_WHO = 1
@@ -321,7 +317,6 @@ class TriggerSettings(context: Context) {
         const val SCHEDULE_ONLY = 2
         const val ALL_DAYS = 0x7F
         const val REMIND_FOR_MS = 30 * 60_000L
-
 
         private const val LOOK_INDEX = "person_look_"
         private const val LOOK_ID = "person_look_id_"

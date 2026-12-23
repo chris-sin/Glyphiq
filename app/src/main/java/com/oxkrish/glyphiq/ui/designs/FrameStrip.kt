@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.glyphiq.core.design.DesignEdits.duplicated
 import com.glyphiq.core.design.DesignEdits.moved
@@ -57,7 +56,7 @@ fun FrameStrip(editor: DesignEditor) {
             GlyphSurfacePreview(
                 GlyphFrame(surface, f.leds),
                 Modifier.size(THUMB).clip(CircleShape)
-                    .border(2.dp, if (picked) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                    .pickedBorder(picked, CircleShape)
                     .clickable(onClickLabel = "Frame ${i + 1}") {
                         editor.playing = false
                         editor.frame = i

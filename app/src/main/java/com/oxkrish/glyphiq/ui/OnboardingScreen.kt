@@ -1,6 +1,5 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -138,38 +138,37 @@ fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
     val last = pager.currentPage == pages.lastIndex
     // Back walks back through the pages (an inner step, as in the composer); on the first it leaves the app.
     BackHandler(enabled = pager.currentPage > 0) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
-    // The real matrix shows the page in view: MainActivity hands it over while this is up.
 
     // A Surface, not just a background: it also sets the content colour (onBackground) that plain
     // Text uses. This screen sits outside the app's Scaffold, which otherwise provides it.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-    Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            if (!last) TextButton(onClick = onDone) { Text("Skip") }
-        }
-        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
-            val page = pages[index]
-            val settled = pager.settledPage == index
-            IntroPageContent(page, index) { m ->
-                ShowMatrix(
-                    remember { ShowPlayer(surface, page.show()) }, surface, m,
-                    // Only the page in view (or coming into view) animates; only a settled one drives the matrix.
-                    playing = settled || pager.targetPage == index,
-                    onRow = if (settled) glyph::showRaw else null,
-                )
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                if (!last) TextButton(onClick = onDone) { Text("Skip") }
+            }
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
+                val page = pages[index]
+                val settled = pager.settledPage == index
+                IntroPageContent(page, index) { m ->
+                    ShowMatrix(
+                        remember { ShowPlayer(surface, page.show()) }, surface, m,
+                        // Only the page in view (or coming into view) animates; only a settled one drives the matrix.
+                        playing = settled || pager.targetPage == index,
+                        onRow = if (settled) glyph::showRaw else null,
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageDots(pages.size, pager.currentPage, Modifier.weight(1f))
+                Button(onClick = {
+                    if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                }) { Text(if (last) "Get started" else "Next") }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PageDots(pages.size, pager.currentPage, Modifier.weight(1f))
-            Button(onClick = {
-                if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-            }) { Text(if (last) "Get started" else "Next") }
-        }
-    }
     }
 }
 

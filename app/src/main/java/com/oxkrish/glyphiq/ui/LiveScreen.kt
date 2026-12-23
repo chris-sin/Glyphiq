@@ -1,53 +1,45 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.oxkrish.glyphiq.ui.components.SubScreenFrame
-import com.oxkrish.glyphiq.ui.components.SettingsJump
-import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
-import com.oxkrish.glyphiq.ui.components.settingsTarget
-import com.oxkrish.glyphiq.ui.components.Help
 import android.Manifest
-import com.glyphiq.core.ringtone.EffectCategory
-import com.oxkrish.glyphiq.trigger.Triggers
-import com.oxkrish.glyphiq.ui.components.openNotificationAccess
-import com.oxkrish.glyphiq.ui.components.notificationsAllowed
-import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
-import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
-import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.provider.Settings
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.glyphiq.core.render.GlyphFrame
+import com.glyphiq.core.ringtone.EffectCategory
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.GlyphTrack
 import com.oxkrish.glyphiq.live.LiveSettings
 import com.oxkrish.glyphiq.live.LiveVisualizer
+import com.oxkrish.glyphiq.trigger.Triggers
+import com.oxkrish.glyphiq.ui.components.Allow
+import com.oxkrish.glyphiq.ui.components.AllowSection
 import com.oxkrish.glyphiq.ui.components.EffectPickerCard
-import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
-import androidx.compose.foundation.layout.fillMaxSize
 import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
-import com.oxkrish.glyphiq.ui.components.IconBadge
-import com.oxkrish.glyphiq.ui.components.AllowRow
-import com.oxkrish.glyphiq.ui.components.ServiceControls
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
-import com.glyphiq.core.render.GlyphFrame
+import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
-import com.oxkrish.glyphiq.ui.components.GroupPanel
+import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
 import com.oxkrish.glyphiq.ui.components.SectionLabel
-import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.glyphiq.core.ringtone.GlyphTrack
+import com.oxkrish.glyphiq.ui.components.ServiceControls
+import com.oxkrish.glyphiq.ui.components.SettingsJump
+import com.oxkrish.glyphiq.ui.components.SubScreenFrame
+import com.oxkrish.glyphiq.ui.components.notificationsAllowed
+import com.oxkrish.glyphiq.ui.components.openNotificationAccess
+import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
+import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
+import com.oxkrish.glyphiq.ui.components.requestUnrestricted
+import com.oxkrish.glyphiq.ui.components.settingsTarget
 
 /**
  * The live music visualizer: preview, on/off, the three things Android must allow, and the effect.
@@ -63,6 +55,10 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
     val row = LiveVisualizer.preview.collectAsStateWithLifecycle()
     var effect by remember { mutableStateOf(settings.effect) }
     var values by remember { mutableStateOf(settings.values) }
+    fun customised(next: EffectValues) {
+        values = next
+        settings.values = next
+    }
 
     // Permissions and the battery exemption change in other screens (and Android's dialogs): re-read them on return.
     val audioOk = rememberOnResume { LiveVisualizer.hasAudioPermission(context) }
@@ -114,27 +110,18 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
         },
     ) {
         // What Android has to allow: only what's still missing. Once all is granted the section goes.
-        val missing = listOfNotNull(
-            Missing(Icons.Filled.Info, "Audio access", "Lets Android hand Glyphiq a rough spectrum of what's playing. Nothing is recorded or stored.", askAudio)
+        AllowSection("Allow to get started", listOfNotNull(
+            Allow(Icons.Filled.Info, "Audio access", "Lets Android hand Glyphiq a rough spectrum of what's playing. Nothing is recorded or stored.", askAudio)
                 .takeIf { !audioOk },
-            Missing(Icons.Filled.Notifications, "Notifications", "A quiet notification with a Stop button while it runs, so you can stop it from anywhere.", askNotifications)
+            Allow(Icons.Filled.Notifications, "Notifications", "A quiet notification with a Stop button while it runs, so you can stop it from anywhere.", askNotifications)
                 .takeIf { !notifyOk },
-            Missing(Icons.Filled.Settings, "Run unrestricted", "Stops battery optimisation from pausing the visualizer. It already sleeps when nothing is playing.") {
+            Allow(Icons.Filled.Settings, "Run unrestricted", "Stops battery optimisation from pausing the visualizer. It already sleeps when nothing is playing.") {
                 context.requestUnrestricted()
             }.takeIf { !batteryOk },
-            Missing(Icons.Filled.Notifications, "Notification access", "Lets album art effects show the cover of what's playing. Without it they draw a sun.") {
+            Allow(Icons.Filled.Notifications, "Notification access", "Lets album art effects show the cover of what's playing. Without it they draw a sun.") {
                 context.openNotificationAccess()
             }.takeIf { !coverOk && effect.category == EffectCategory.COVER },
-        )
-        if (missing.isNotEmpty()) {
-            SectionLabel("Allow to get started")
-            GroupPanel {
-                missing.forEachIndexed { i, m ->
-                    if (i > 0) TileDivider()
-                    AllowRow(m.title, m.why, leading = { IconBadge(m.icon) }, onAllow = m.allow)
-                }
-            }
-        }
+        ))
 
         // The music the visualizer hears, for the effect browser (published only while collected).
         // Read only by the browser's own clock, so captures don't recompose this screen.
@@ -153,18 +140,9 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
             effect, values,
             textFocus = pane.textFocus,
             perLight = true,
-            onParam = { key, v ->
-                values = values.with(key, v)
-                settings.values = values
-            },
-            onReset = {
-                values = values.cleared()
-                settings.values = values
-            },
-            onText = {
-                values = values.withText(it)
-                settings.values = values
-            },
+            onParam = { key, v -> customised(values.with(key, v)) },
+            onReset = { customised(values.cleared()) },
+            onText = { customised(values.withText(it)) },
         )
         InfoNote(
             "Press Start, then play music in any app. The lights follow the sound at any volume.",
@@ -192,20 +170,6 @@ private fun statusText(status: LiveVisualizer.Status, supported: Boolean): Strin
     LiveVisualizer.State.WAITING -> "On · waiting for music"
     LiveVisualizer.State.PLAYING -> "On · following the music"
     LiveVisualizer.State.PROBLEM -> status.detail
-}
-
-/** Something Android still has to allow: what it is for, and how to ask. */
-private class Missing(val icon: ImageVector, val title: String, val why: String, val allow: () -> Unit)
-
-/** Android's one-tap "Allow / Deny" dialog for running unrestricted; falls back to the settings list. */
-@SuppressLint("BatteryLife") // the user taps "Run unrestricted"; Google Play restricts this dialog to apps that need it
-private fun Context.requestUnrestricted() {
-    val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:$packageName".toUri())
-    try {
-        startActivity(direct)
-    } catch (_: ActivityNotFoundException) {
-        runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-    }
 }
 
 /** Over app info, in its own words; a toast shows two lines at most. */

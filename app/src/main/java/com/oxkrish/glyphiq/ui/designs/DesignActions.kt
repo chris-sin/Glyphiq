@@ -84,15 +84,19 @@ private fun summary(saved: SavedDesign): String = with(saved.design) {
 private fun RenameModal(current: String, onDismiss: () -> Unit, onDone: (String) -> Unit) {
     var title by remember { mutableStateOf(current) }
     ChoiceModal("Rename", null, primary = ModalAction("Save") { onDone(title.trim()) }, onDismiss = onDismiss) {
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it.take(DesignMeta.TITLE_MAX) },
-            label = { Text("Name") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        )
+        DesignNameField(title, { title = it }, Modifier.padding(bottom = 16.dp))
     }
 }
+
+/** A design's name, at most [DesignMeta.TITLE_MAX] characters. */
+@Composable
+internal fun DesignNameField(title: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) = OutlinedTextField(
+    value = title,
+    onValueChange = { onChange(it.take(DesignMeta.TITLE_MAX)) },
+    label = { Text("Name") },
+    singleLine = true,
+    modifier = modifier.fillMaxWidth(),
+)
 
 /** Sends the design's file (the open format, so other Glyph apps can open it) to an app the user picks. */
 private fun share(context: Context, saved: SavedDesign) {

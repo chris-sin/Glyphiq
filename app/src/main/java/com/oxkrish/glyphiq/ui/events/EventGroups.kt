@@ -3,7 +3,6 @@ package com.oxkrish.glyphiq.ui.events
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +34,7 @@ import com.oxkrish.glyphiq.ui.components.SubScreenFrame
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 
 /** Event lights as Home shows them: one tile and one page ([EventGroupScreen]) per group, like Battery lights. */
@@ -68,6 +68,9 @@ enum class EventGroup(val title: String, val summary: String, val events: List<P
     fun on(s: TriggerSettings) = events.any(s::lights)
 }
 
+/** A status line for a light that is on: "On · " and its [summary]. */
+internal fun onLine(summary: String) = "On · " + summary.replaceFirstChar { it.lowercase() }
+
 /** Switches [e] on or off and lets the listener follow. */
 internal fun setLights(context: android.content.Context, s: TriggerSettings, e: PhoneEvent, on: Boolean) {
     s.setLights(e, on)
@@ -90,11 +93,11 @@ fun EventGroupScreen(glyph: GlyphController, group: EventGroup, onBack: () -> Un
         val look = looks.getValue(shown)
         val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
         fun blocked(e: PhoneEvent) = e == ALARM && !access
-        var shake by remember { mutableIntStateOf(s.shakeLevel) }
+        var shake by rememberSetting(s::shakeLevel)
 
         TriggerPage(
             glyph, shown.title,
-            if (on[shown] == true && !blocked(shown)) "On · " + shown.summary.replaceFirstChar { it.lowercase() } else "Off · Try it plays it once",
+            if (on[shown] == true && !blocked(shown)) onLine(shown.summary) else "Off · Try it plays it once",
             listOf(look.look, look.values), look::preview,
         ) { pane ->
             GroupPanel {
@@ -107,10 +110,7 @@ fun EventGroupScreen(glyph: GlyphController, group: EventGroup, onBack: () -> Un
                     }
                     if (e == SHAKE && on[e] == true) {
                         ChoiceRow("How firm a shake") {
-                            ChipRow(ShakeDetector.LEVELS.mapIndexed { j, (name, _) -> j to name }, shake) {
-                                shake = it
-                                s.shakeLevel = it
-                            }
+                            ChipRow(ShakeDetector.LEVELS.mapIndexed { j, (name, _) -> j to name }, shake) { shake = it }
                         }
                     }
                 }

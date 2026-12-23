@@ -1,12 +1,9 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import com.oxkrish.glyphiq.glyph.GlyphBackend
-import com.oxkrish.glyphiq.glyph.GlyphBackends
-import com.oxkrish.glyphiq.glyph.SceneRunner
+import androidx.compose.runtime.setValue
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.GlyphBrightness
@@ -14,6 +11,9 @@ import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.scene.GlyphOutput
 import com.glyphiq.core.scenes.Scenes
+import com.oxkrish.glyphiq.glyph.GlyphBackend
+import com.oxkrish.glyphiq.glyph.GlyphBackends
+import com.oxkrish.glyphiq.glyph.SceneRunner
 
 /** Status text where the Glyph Matrix isn't available. */
 const val NEEDS_PHONE = "Needs a Nothing Phone (3)"

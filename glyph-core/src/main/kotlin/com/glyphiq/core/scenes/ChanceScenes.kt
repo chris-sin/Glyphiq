@@ -1,9 +1,11 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.render.DIE_PIPS
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.breathe
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.scene.GlyphEvent
+import com.glyphiq.core.scene.NEVER
 import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scene.ToyScene
 import kotlin.math.PI
@@ -12,7 +14,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import com.glyphiq.core.scene.NEVER
 
 /*
  * Chance toys (Nothing's own set has a Magic 8 Ball, Spin the Bottle and Rock Paper Scissors, but
@@ -113,16 +114,11 @@ class DiceScene : ToyScene() {
         val lo = if (big) 3 else 2
         val mid = s / 2
         val hi = s - 1 - lo
-        val pips = when (face) {
-            1 -> listOf(mid to mid)
-            2 -> listOf(lo to lo, hi to hi)
-            3 -> listOf(lo to lo, mid to mid, hi to hi)
-            4 -> listOf(lo to lo, hi to lo, lo to hi, hi to hi)
-            5 -> listOf(lo to lo, hi to lo, mid to mid, lo to hi, hi to hi)
-            else -> listOf(lo to lo, hi to lo, lo to mid, hi to mid, lo to hi, hi to hi)
-        }
+        fun at(step: Int) = when (step) { -1 -> lo; 0 -> mid; else -> hi }
         val round = option("pips") == 1
-        for ((px, py) in pips) {
+        for ((sx, sy) in DIE_PIPS[face - 1]) {
+            val px = at(sx)
+            val py = at(sy)
             if (big) {
                 // Round dots: a plus with dim corners.
                 canvas.rect(x + px - 1, y + py - 1, 3, 3, if (round) (bright * 0.3).roundToInt() else bright)

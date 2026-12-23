@@ -1,20 +1,16 @@
 package com.glyphiq.core.ringtone
 
-import com.glyphiq.core.device.MatrixSurface
-import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
-import com.glyphiq.core.ringtone.ParamGroup.SHAPE
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.ceil
-import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -22,340 +18,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Where a setting is shown: the effect's shape, its text (moment lights), how it looks, how it
- * follows the music, or its timing (moment lights). The settings card shows them in this order.
- */
-enum class ParamGroup(val label: String) {
-    SHAPE("Shape"),
-    TEXT("Text"),
-    LOOK("Look"),
-    MUSIC("Music sync"),
-    TIMING("Timing"),
-
-    /** How the light comes on and goes off ([com.glyphiq.core.render.Transitions]). */
-    TRANSITION("In and out"),
-}
-
-/**
- * Anything picked from a list and tuned with [EffectParam]s: the music [RingtoneEffect]s and the
- * moment lights' looks. The effect picker, its browser and the settings card work on these.
- */
-interface Tunable {
-    val id: String
-    val title: String
-    val description: String
-    val params: List<EffectParam>
-    /** Non-null for ones that show text the user types: the text they start with. */
-    val defaultText: String?
-    /** The picker section it's listed under. */
-    val section: String
-
-    fun defaults() = EffectValues(this)
-
-    /** The settings that act with [values]: those whose [EffectParam.needs] is met. What a settings card shows. */
-    fun shown(values: EffectValues): List<EffectParam> =
-        params.filter { p -> p.needs == null || p.actsWith(values.getOrNull(p.needs)) }
-
-    /** Saved values in today's keys: settings saved before a change of keys or scales are carried over. */
-    fun migrate(stored: Map<String, Float>): Map<String, Float> = stored
-
-    /** Defaults, but a text effect keeps the text of [previous] (switching style keeps the message). */
-    fun defaults(previous: EffectValues?): EffectValues {
-        val text = previous?.text
-        return if (defaultText != null && !text.isNullOrBlank()) EffectValues(this, text = text) else defaults()
-    }
-}
-
-/**
- * Whether [query] finds this in the picker's search: every word of it (any case, accents ignored)
- * starts a word of the title, section or description, or appears inside the title. Blank finds all.
- */
-fun Tunable.matches(query: String): Boolean {
-    val words = searchWords(query)
-    if (words.isEmpty()) return true
-    val title = fold(title)
-    val text = searchWords("$title $section $description")
-    return words.all { w -> w in title || text.any { it.startsWith(w) } }
-}
-
-private val MARKS = Regex("\\p{M}+")
-private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
-
-private fun fold(s: String): String =
-    java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(MARKS, "")
-
-private fun searchWords(s: String): List<String> = fold(s).split(NOT_WORD).filter { it.isNotEmpty() }
-
-/**
- * One adjustable setting of an effect. [step] 1 means whole numbers. With [options] it is a choice
- * (value = index into the labels), shown as chips; a [toggle] is a switch (0 off, 1 on). [unit]
- * is shown after the value ("%" shows 0..1 as a percentage). With [needs] it only acts, and so is
- * only shown, while that setting is above [needsOver] (a time while its transition isn't None,
- * music settings while "React to music" is on), or with [needsNot] while it isn't that value (how
- * the centrepiece moves while there is one): see [Tunable.shown].
- */
-data class EffectParam(
-    val key: String,
-    val label: String,
-    val min: Float,
-    val max: Float,
-    val default: Float,
-    val step: Float = 0f,
-    val options: List<String>? = null,
-    val group: ParamGroup = ParamGroup.SHAPE,
-    val unit: String = "",
-    val toggle: Boolean = false,
-    val needs: String? = null,
-    val needsOver: Float = 0f,
-    val needsNot: Float? = null,
-) {
-    /** This setting, acting only while [key] is above [over] (see [needs]). */
-    fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over, needsNot = null)
-
-    /** This setting, acting only while [key] isn't [value] (see [needs]). */
-    fun needingNot(key: String, value: Float) = copy(needs = key, needsNot = value)
-
-    /** Whether this setting acts while the setting it [needs] is at [value] (null: not set, so 0). */
-    fun actsWith(value: Float?): Boolean {
-        val v = value ?: 0f
-        return needs == null || if (needsNot != null) v != needsNot else v > needsOver
-    }
-
-    /** The value as shown next to its slider. */
-    fun format(value: Float): String = when {
-        options != null -> options[value.toInt().coerceIn(0, options.size - 1)]
-        toggle -> if (value >= 0.5f) "On" else "Off"
-        unit == "%" -> "${(value * 100).roundToInt()}%"
-        step >= 1f -> "${value.roundToInt()}$unit"
-        else -> "%.2f".format(value) + unit
-    }
-
-    companion object {
-        /** A choice between [labels], starting at [default]. */
-        fun choice(key: String, label: String, labels: List<String>, default: Int = 0, group: ParamGroup = ParamGroup.SHAPE) =
-            EffectParam(key, label, 0f, (labels.size - 1).toFloat(), default.toFloat(), 1f, labels, group)
-
-        /** An on/off switch. */
-        fun toggle(key: String, label: String, default: Boolean, group: ParamGroup = ParamGroup.SHAPE) =
-            EffectParam(key, label, 0f, 1f, if (default) 1f else 0f, 1f, group = group, toggle = true)
-
-        /** A whole number from [min] to [max]. */
-        fun count(key: String, label: String, min: Int, max: Int, default: Int, group: ParamGroup = ParamGroup.SHAPE) =
-            EffectParam(key, label, min.toFloat(), max.toFloat(), default.toFloat(), 1f, group = group)
-    }
-}
-
-/**
- * Chosen values for an effect's [EffectParam]s (missing keys use the default) and, for effects
- * that show text ([RingtoneEffect.defaultText] not null), the text.
- */
-class EffectValues(
-    private val effect: Tunable,
-    private val values: Map<String, Float> = emptyMap(),
-    text: String? = null,
-    /** The picture album-art effects show (the playing song's cover); never saved. Null = their built-in one. */
-    val cover: Cover? = null,
-) {
-    /** The text a text effect shows (as typed, at most [MAX_TEXT] characters); empty for others. */
-    val text: String = (text ?: effect.defaultText ?: "").take(MAX_TEXT)
-
-    operator fun get(key: String): Float = values[key] ?: param(key).default
-
-    /** The value, or null if the effect has no such setting. */
-    fun getOrNull(key: String): Float? = values[key] ?: effect.params.firstOrNull { it.key == key }?.default
-
-    /** A whole-number setting. */
-    fun int(key: String): Int = this[key].roundToInt()
-
-    /** A switch's value. */
-    fun flag(key: String): Boolean = this[key] >= 0.5f
-
-    /** A copy with [key] set. Out-of-range values are clamped, whole-number params rounded, NaN ignored. */
-    fun with(key: String, value: Float): EffectValues {
-        val p = param(key)
-        if (value.isNaN()) return this
-        val clamped = value.coerceIn(p.min, p.max).let { if (p.step > 0f) p.min + Math.round((it - p.min) / p.step) * p.step else it }
-        return EffectValues(effect, values + (key to clamped.coerceIn(p.min, p.max)), text, cover)
-    }
-
-    /** Back to the default settings, keeping the text. */
-    fun cleared(): EffectValues = EffectValues(effect, emptyMap(), text, cover)
-
-    /** A copy showing [text] (only meaningful for text effects). */
-    fun withText(text: String): EffectValues = EffectValues(effect, values, text, cover)
-
-    /** A copy showing [cover] as its album art (only album-art effects use it). */
-    fun withCover(cover: Cover?): EffectValues = EffectValues(effect, values, text, cover)
-
-    fun toMap(): Map<String, Float> = effect.params.associate { it.key to get(it.key) }
-
-    /** The settings as `key=value;...`, for saving ([decoded] reads it back). */
-    fun encoded(): String = toMap().entries.joinToString(";") { "${it.key}=${it.value}" }
-
-    companion object {
-        const val MAX_TEXT = 60
-
-        /** Values saved by [encoded]: unknown, outdated or broken entries are skipped. */
-        fun decoded(effect: Tunable, stored: String?, text: String? = null): EffectValues {
-            var v = EffectValues(effect, text = text?.takeIf { effect.defaultText != null })
-            val raw = LinkedHashMap<String, Float>()
-            for (pair in stored.orEmpty().split(';')) {
-                val key = pair.substringBefore('=', "")
-                raw[key] = pair.substringAfter('=', "").toFloatOrNull() ?: continue
-            }
-            for ((key, value) in effect.migrate(raw)) if (effect.params.any { it.key == key }) v = v.with(key, value)
-            return v
-        }
-    }
-
-    private fun param(key: String): EffectParam =
-        effect.params.firstOrNull { it.key == key } ?: throw IllegalArgumentException("${effect.id} has no parameter $key")
-}
-
-/**
- * The whole per-frame step the outputs run: write brightness 0..1 per cell into [out]
- * (size × size, row-major). Called once per frame in order.
- */
-fun interface FrameRenderer {
-    fun render(frame: Int, a: AudioFeatures, out: FloatArray)
-}
-
-/**
- * What an effect draws for one frame from the [MusicPulse]: brightness 0..1 per cell into [out]
- * (cleared to 0 before). Called once per frame in order, so it may keep state.
- */
-fun interface EffectDraw {
-    fun draw(m: MusicPulse, out: FloatArray)
-}
-
-/** Grid helpers: on the Phone (3) [n] = 25, [c] = 12, [r] = 12. */
-class Grid(val n: Int) {
-    val c: Double = (n - 1) / 2.0
-    val r: Double = c
-    val last: Int = n - 1
-    /** Scales 25-wide constants to other sizes. */
-    fun s(v: Double): Double = v * n / 25.0
-    fun dist(x: Number, y: Number, cx: Double = c, cy: Double = c): Double {
-        val dx = x.toDouble() - cx; val dy = y.toDouble() - cy
-        return sqrt(dx * dx + dy * dy)
-    }
-    fun angle(x: Int, y: Int): Double = atan2(y - c, x - c)
-
-    private val surface by lazy { MatrixSurface(n) }
-
-    /** True where the matrix has an LED (the Phone (3)'s circle, for any size). */
-    fun isLed(x: Int, y: Int): Boolean = surface.isLed(x, y)
-}
-
-/** The sections of the effect picker, in order. */
-enum class EffectCategory(val label: String) {
-    MUSIC("Music"),
-    COVER("Album art"),
-    MOTION("Motion"),
-    RETRO("Retro"),
-    CITY("City"),
-    PLAYFUL("Playful"),
-    EYES("Eyes"),
-    TEXT("Text"),
-    CLASSIC("Classic"),
-}
-
-/**
- * A light effect. Its settings are its own shape and look settings, then the shared ones:
- * Look (brightness, contrast, background glow) and Music sync (react, follow, sensitivity, fade),
- * whose starting values are tuned per effect ([sync], [look]). Then its own music settings.
- *
- * Every effect runs the same pipeline: [MusicSync] turns the audio into a [MusicPulse], the
- * effect draws from it, and the shared [Look] stage finishes the frame.
- */
-abstract class RingtoneEffect(
-    override val id: String,
-    override val title: String,
-    override val description: String,
-    own: List<EffectParam>,
-    val category: EffectCategory = EffectCategory.CLASSIC,
-    /** Non-null for effects that show text: the text they start with. */
-    override val defaultText: String? = null,
-    sync: SyncDefaults = SyncDefaults(),
-    look: LookDefaults = LookDefaults(),
-) : Tunable {
-    override val section: String get() = category.label
-
-    override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
-        own.filter { it.group == ParamGroup.LOOK } + MusicSync.lookParams(look) +
-        MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC }.map { it.needing(MusicSync.REACT.key, 0.5f) } + Transitions.params()
-
-    init {
-        require(params.map { it.key }.toSet().size == params.size) { "$id has two settings with the same key" }
-    }
-
-    override fun migrate(stored: Map<String, Float>) = BaseSettings.migrate(stored, BaseSettings.Sharpen.CURVE)
-
-    /** The full pipeline for one run of the effect: music sync, drawing, look. */
-    fun renderer(grid: Grid, v: EffectValues): FrameRenderer {
-        val sync = MusicSync(v)
-        val look = Look(v, grid)
-        val draw = draw(grid, v)
-        return FrameRenderer { frame, a, out ->
-            draw.draw(sync.update(frame, a), out)
-            look.apply(out)
-        }
-    }
-
-    protected abstract fun draw(grid: Grid, v: EffectValues): EffectDraw
-}
-
-/** Brightness 1 inside [edge], 0 outside, with a soft edge [soft] wide (anti-aliased shapes). */
-internal fun soft(edge: Double, x: Double, soft: Double = 0.6) = (0.5 - x / soft + edge / soft).coerceIn(0.0, 1.0)
-
-/** Brightness of a ring of radius [r0], [width] wide, at distance [d]. */
-internal fun ringAt(d: Double, r0: Double, width: Double) = soft(width / 2, abs(d - r0))
-
-/** An effect drawn by [make], with its own settings [own]. */
-internal fun effect(
-    id: String, title: String, description: String,
-    sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
-    category: EffectCategory = EffectCategory.CLASSIC,
-    make: (Grid, EffectValues) -> EffectDraw,
-) = object : RingtoneEffect(id, title, description, own.toList(), category, sync = sync, look = look) {
-    override fun draw(grid: Grid, v: EffectValues) = make(grid, v)
-}
-
-/** A setting with a range: the shorthand the effect lists use. */
-internal fun p(key: String, label: String, min: Float, max: Float, default: Float, step: Float = 0f, group: ParamGroup = SHAPE, unit: String = "") =
-    EffectParam(key, label, min, max, default, step, group = group, unit = unit)
-
-/** Per-frame share a fading value keeps, for a fade (release) of [ms]. */
-internal fun fadeKeep(ms: Float): Double = exp(-1.0 / (ms / 1000.0 * FPS))
-
-/** The largest value in [range], at least 0. */
-internal fun FloatArray.maxIn(range: IntRange): Float {
-    var m = 0f
-    for (i in range) if (this[i] > m) m = this[i]
-    return m
-}
-
-internal fun DoubleArray.maxIn(range: IntRange): Double {
-    var m = 0.0
-    for (i in range) if (this[i] > m) m = this[i]
-    return m
-}
-
 private fun FloatArray.put(n: Int, x: Int, y: Int, v: Double) {
     if (x in 0 until n && y in 0 until n) this[y * n + x] = v.toFloat()
 }
 
 private fun FloatArray.maxPut(n: Int, x: Int, y: Int, v: Double) {
     if (x in 0 until n && y in 0 until n) this[y * n + x] = max(this[y * n + x], v.toFloat())
-}
-
-/** Band value at a fractional position 0..1 across the spectrum. */
-internal fun bandAt(bands: FloatArray, pos: Double): Double {
-    val x = (pos.coerceIn(0.0, 1.0) * (bands.size - 1))
-    val i = x.toInt().coerceAtMost(bands.size - 2)
-    val f = x - i
-    return bands[i] * (1 - f) + bands[i + 1] * f
 }
 
 /**
@@ -370,8 +38,8 @@ object RingtoneEffects {
         p("waveHeight", "Wave height", 0f, 2f, 1f),
         p("waveSpeed", "Wave speed", 0f, 2f, 1f),
         p("lineThickness", "Line thickness", 0f, 1f, 0.35f),
-        p("baselineBrightness", "Resting line", 0f, 1f, 0.35f, group = LOOK, unit = "%"),
-        p("spike", "Beat spike", 0f, 1f, 0.8f, group = MUSIC, unit = "%"),
+        pct("baselineBrightness", "Resting line", 0.35f, LOOK),
+        pct("spike", "Beat spike", 0.8f, MUSIC),
     ) { g, v ->
         var phase = 0.0
         val spikes = DoubleArray(4) { -100.0 }
@@ -410,8 +78,8 @@ object RingtoneEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(),
         p("pulseSpeed", "Ring speed", 0.3f, 2f, 1f),
         p("ringThickness", "Ring width", 0.2f, 1f, 0.5f),
-        p("fadeIntensity", "Fade towards the rim", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
-        p("core", "Centre glow", 0f, 1f, 0.6f, group = LOOK, unit = "%"),
+        pct("fadeIntensity", "Fade towards the rim", 0.5f, LOOK),
+        pct("core", "Centre glow", 0.6f, LOOK),
     ) { g, v ->
         val radius = DoubleArray(8) { 99.0 }
         val strength = DoubleArray(8)
@@ -444,7 +112,7 @@ object RingtoneEffects {
         p("waveComplexity", "Complexity", 0f, 2f, 1f),
         p("movementSpeed", "Speed", 0f, 2f, 1f),
         p("patternDensity", "Density", 0f, 1f, 0.8f),
-        p("variation", "Beat wobble", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
+        pct("variation", "Beat wobble", 0.5f, MUSIC),
     ) { g, v ->
         var t = 0.0
         EffectDraw { m, out ->
@@ -468,8 +136,8 @@ object RingtoneEffects {
         p("rotationSpeed", "Rotation speed", 0f, 2f, 1f),
         p("bladeCount", "Blades", 3f, 8f, 4f, step = 1f),
         p("bladeLength", "Blade length", 0.3f, 1f, 1f),
-        p("centerBrightness", "Centre glow", 0f, 1f, 0.3f, group = LOOK, unit = "%"),
-        p("kick", "Beat kick", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("centerBrightness", "Centre glow", 0.3f, LOOK),
+        pct("kick", "Beat kick", 0.6f, MUSIC),
     ) { g, v ->
         var angle = 0.0
         var kick = 0.0
@@ -496,8 +164,8 @@ object RingtoneEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 140f), LookDefaults(),
         p("barSensitivity", "Bar height", 0.5f, 2f, 1f),
         p("frequencyRange", "Range", 0.3f, 1f, 1f),
-        p("peakHold", "Peak hold", 0f, 1f, 0.3f, group = LOOK, unit = "%"),
-        p("flash", "Beat flash", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("peakHold", "Peak hold", 0.3f, LOOK),
+        pct("flash", "Beat flash", 0.6f, MUSIC),
     ) { g, v ->
         val peaks = DoubleArray(g.n)
         val peakAge = IntArray(g.n)
@@ -523,7 +191,7 @@ object RingtoneEffects {
         p("spokeCount", "Spokes", 8f, 32f, 16f, step = 1f),
         p("spokeLength", "Spoke length", 0.3f, 1f, 0.95f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
-        p("kick", "Beat kick", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
+        pct("kick", "Beat kick", 0.5f, MUSIC),
     ) { g, v ->
         var rot = 0.0
         var kick = 0.0
@@ -552,7 +220,7 @@ object RingtoneEffects {
         p("blobCount", "Blobs", 2f, 5f, 3f, step = 1f),
         p("blobSize", "Blob size", 0f, 2f, 1f),
         p("blobSpeed", "Blob speed", 0f, 2f, 1f),
-        p("mergeIntensity", "Merge", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
+        pct("mergeIntensity", "Merge", 0.5f, LOOK),
     ) { g, v ->
         var t = 0.0
         val count = v.int("blobCount")
@@ -583,9 +251,9 @@ object RingtoneEffects {
     val trebleSparkles = effect(
         "treblesparkles", "Treble sparkles", "Sparkles burst on hi-hats and cymbals",
         SyncDefaults(Follow.TREBLE, fadeMs = 150f), LookDefaults(),
-        p("sparkleCount", "Count", 0f, 1f, 0.6f, unit = "%"),
-        p("sparkleDuration", "Duration", 0f, 1f, 0.4f, unit = "%"),
-        p("sparkleSize", "Size", 0f, 1f, 0.5f, unit = "%"),
+        pct("sparkleCount", "Count", 0.6f),
+        pct("sparkleDuration", "Duration", 0.4f),
+        pct("sparkleSize", "Size", 0.5f),
     ) { g, v ->
         val pool = 96
         val sx = DoubleArray(pool); val sy = DoubleArray(pool)
@@ -627,9 +295,9 @@ object RingtoneEffects {
     val peakDetectors = effect(
         "peakdetectors", "Peak detectors", "Blooms around the ring where a band peaks, bass at the top",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
-        p("threshold", "Threshold", 0f, 1f, 0.4f, unit = "%"),
+        pct("threshold", "Threshold", 0.4f),
         p("bloomSize", "Bloom size", 0f, 2f, 1f),
-        p("peakHold", "Peak hold", 0f, 1f, 0.3f, group = LOOK, unit = "%"),
+        pct("peakHold", "Peak hold", 0.3f, LOOK),
     ) { g, v ->
         val held = DoubleArray(AudioAnalysis.BANDS)
         EffectDraw { m, out ->
@@ -657,7 +325,7 @@ object RingtoneEffects {
         p("dotSize", "Ball size", 0f, 1f, 0.65f),
         p("movementSpeed", "Swing", 0f, 1.5f, 1f),
         p("smoothing", "Smoothing", 0f, 0.95f, 0.75f),
-        p("trail", "Trail", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
+        pct("trail", "Trail", 0.5f, LOOK),
     ) { g, v ->
         var pos = 0.0
         val trail = FloatArray(g.n * g.n)
@@ -685,7 +353,7 @@ object RingtoneEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 200f), LookDefaults(),
         p("squareSize", "Square size", 0f, 1f, 0.5f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
-        p("colorShift", "Swap on beats", 0f, 1f, 0.7f, group = MUSIC, unit = "%"),
+        pct("colorShift", "Swap on beats", 0.7f, MUSIC),
     ) { g, v ->
         var rot = 0.0
         var parity = 0
@@ -710,7 +378,7 @@ object RingtoneEffects {
         "huecycle", "Shade cycle", "A brightness sweep around the circle that turns faster with the music",
         SyncDefaults(Follow.ENERGY, fadeMs = 300f), LookDefaults(),
         p("cycleSpeed", "Cycle speed", 0f, 2f, 1f),
-        p("saturation", "Depth", 0f, 1f, 0.8f, group = LOOK, unit = "%"),
+        pct("saturation", "Depth", 0.8f, LOOK),
     ) { g, v ->
         var offset = 0.0
         EffectDraw { m, out ->
@@ -787,7 +455,7 @@ object RingtoneEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 180f), LookDefaults(),
         p("noteRange", "Height", 0.3f, 1f, 1f),
         p("threshold", "Threshold", 0f, 0.8f, 0.3f, unit = "%"),
-        p("noteHold", "Hold", 0f, 1f, 0.4f, group = LOOK, unit = "%"),
+        pct("noteHold", "Hold", 0.4f, LOOK),
     ) { g, v ->
         val held = DoubleArray(g.n)
         EffectDraw { m, out ->
@@ -808,7 +476,7 @@ object RingtoneEffects {
         p("blobCount", "Clouds", 3f, 8f, 5f, step = 1f),
         p("flowIntensity", "Flow", 0f, 2f, 1f),
         p("softness", "Softness", 0f, 1f, 0.6f),
-        p("colorShift", "Variation", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
+        pct("colorShift", "Variation", 0.5f, LOOK),
     ) { g, v ->
         var t = 0.0
         val blobs = v.int("blobCount")
@@ -838,29 +506,4 @@ object RingtoneEffects {
     val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
-}
-
-/** Runs an effect over a whole analysed clip and produces the ringtone light track. */
-object TrackGenerator {
-    fun generate(
-        analysis: AudioAnalysis,
-        surface: MatrixSurface,
-        effect: RingtoneEffect,
-        values: EffectValues = effect.defaults(),
-        onProgress: (Float) -> Unit = {},
-    ): GlyphTrack {
-        val lights = LiveLights(surface, effect, values)
-        val rows = List(analysis.frameCount) { f ->
-            if (f % FPS == 0) onProgress(f / analysis.frameCount.toFloat())
-            lights.next(analysis[f])
-        }
-        with(Transitions) { Transitions.Spec(values).track(rows, surface) }
-        onProgress(1f)
-        return GlyphTrack(surface.channelCount, rows)
-    }
-}
-
-/** Effect output (0..1 per cell) as a row in raw units, dark outside the LED circle. */
-internal fun FloatArray.toRow(surface: MatrixSurface): IntArray = IntArray(surface.channelCount) { i ->
-    if (surface.isLed(i)) (this[i].coerceIn(0f, 1f) * GlyphTrack.MAX_VALUE).roundToInt() else 0
 }

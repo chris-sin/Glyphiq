@@ -306,7 +306,7 @@ class MusicSync(v: EffectValues) {
 
         val REACT = EffectParam.toggle("react", "React to music", true, ParamGroup.MUSIC)
         val FOLLOW = EffectParam.choice("follow", "Follow", Follow.entries.map { it.label }, 0, ParamGroup.MUSIC)
-        val SENSITIVITY = EffectParam("sensitivity", "Sensitivity", 0f, 1f, 0.5f, group = ParamGroup.MUSIC, unit = "%")
+        val SENSITIVITY = pct("sensitivity", "Sensitivity", 0.5f, ParamGroup.MUSIC)
         val FADE = EffectParam("response", "Fade", 50f, 800f, 200f, step = 10f, group = ParamGroup.MUSIC, unit = " ms")
         val BRIGHTNESS = BaseSettings.BRIGHTNESS
         val CONTRAST = BaseSettings.CONTRAST
@@ -326,6 +326,9 @@ class MusicSync(v: EffectValues) {
         )
     }
 }
+
+/** Per-frame share a fading value keeps, for a fade (release) of [ms]. */
+internal fun fadeKeep(ms: Float): Double = exp(-1.0 / (ms / 1000.0 * FPS))
 
 /** The shared look stage after every effect: Contrast (as a curve, [BaseSettings.curve]), background glow, Brightness, then the [FlashGuard]. */
 internal class Look(v: EffectValues, grid: Grid) {

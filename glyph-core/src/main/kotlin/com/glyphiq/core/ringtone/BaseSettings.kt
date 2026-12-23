@@ -19,7 +19,7 @@ import kotlin.math.pow
  */
 object BaseSettings {
     val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.1f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
-    val CONTRAST = EffectParam("contrast_level", "Contrast", 0f, 1f, AS_DRAWN, group = ParamGroup.LOOK, unit = "%")
+    val CONTRAST = pct("contrast_level", "Contrast", AS_DRAWN, ParamGroup.LOOK)
     val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
 
     /** The keys kept per light rather than per effect. */
@@ -100,11 +100,8 @@ object BaseSettings {
         PER_LIGHT.fold(values) { v, key -> perLightParam(effect, key)?.let { v.with(it.key, it.default) } ?: v }
 
     /** Kept per-light settings as saved text (`key=value;...`) and back; bad entries are skipped. */
-    fun encodeKept(kept: Map<String, Float>): String = kept.entries.joinToString(";") { "${it.key}=${it.value}" }
-    fun decodeKept(stored: String?): Map<String, Float> = stored.orEmpty().split(';').mapNotNull { pair ->
-        val key = pair.substringBefore('=', "").takeIf { it in PER_LIGHT } ?: return@mapNotNull null
-        pair.substringAfter('=', "").toFloatOrNull()?.let { key to it }
-    }.toMap()
+    fun encodeKept(kept: Map<String, Float>): String = encodeSettings(kept)
+    fun decodeKept(stored: String?): Map<String, Float> = decodeSettings(stored).filterKeys { it in PER_LIGHT }
 
     /**
      * The cards a settings screen shows, in order: the effect's own settings first, then the

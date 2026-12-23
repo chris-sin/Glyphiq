@@ -1,18 +1,12 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.oxkrish.glyphiq.trigger.TriggerSettings
-import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
-import com.oxkrish.glyphiq.ui.components.SectionLabel
-import com.oxkrish.glyphiq.ui.components.SegmentedChoice
-import com.oxkrish.glyphiq.ui.components.TilePreviews
-import com.oxkrish.glyphiq.ui.components.TunablePickerCard
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.moments.EffectLooks
@@ -26,6 +20,12 @@ import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.OneShotScene
+import com.oxkrish.glyphiq.trigger.TriggerSettings
+import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
+import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SegmentedChoice
+import com.oxkrish.glyphiq.ui.components.TilePreviews
+import com.oxkrish.glyphiq.ui.components.TunablePickerCard
 
 // The look picker and settings of the moment lights, shared by Call and Notification lights and the event lights.
 

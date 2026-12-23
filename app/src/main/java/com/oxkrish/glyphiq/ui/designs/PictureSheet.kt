@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -49,13 +48,7 @@ fun PictureSheet(picture: Imported.Picture, surface: MatrixSurface, onClose: () 
         ) {
             Text(if (picture.cells.size > 1) "New design from a GIF" else "New design from a picture", style = MaterialTheme.typography.titleLarge)
             DesignMatrix(design, Modifier.widthIn(max = 260.dp).align(Alignment.CenterHorizontally))
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it.take(DesignMeta.TITLE_MAX) },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            DesignNameField(title, { title = it })
             EffectSettingsCard(
                 PictureLook, values,
                 onParam = { key, v -> values = values.with(key, v) },

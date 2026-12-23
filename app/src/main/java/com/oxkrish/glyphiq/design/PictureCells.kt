@@ -10,8 +10,9 @@ fun Bitmap.cells(n: Int): FloatArray {
     val px = IntArray(w * height).also { getPixels(it, 0, w, 0, 0, w, height) }
     return VideoSampler(w, height, 0, VideoCrop(), n).sample { x, y ->
         val c = px[y * w + x]
-        val a = c ushr 24
-        val luma = (299 * (c shr 16 and 255) + 587 * (c shr 8 and 255) + 114 * (c and 255)) / 1000
-        luma * a / 255
+        luma(c) * (c ushr 24) / 255
     }
 }
+
+/** An ARGB colour's brightness, 0..255 (Rec. 601, as video decoders use). */
+fun luma(argb: Int): Int = (299 * (argb shr 16 and 255) + 587 * (argb shr 8 and 255) + 114 * (argb and 255)) / 1000

@@ -268,3 +268,16 @@ internal class BandLayout(count: Int, sampleRate: Int, fftSize: Int) {
         fun normLevel(level: Float): Float = (level / FULL_LEVEL).coerceAtMost(1f)
     }
 }
+
+/** The largest value in [range], at least 0. */
+internal fun FloatArray.maxIn(range: IntRange): Float {
+    var m = 0f
+    for (i in range) if (this[i] > m) m = this[i]
+    return m
+}
+
+internal fun DoubleArray.maxIn(range: IntRange): Double {
+    var m = 0.0
+    for (i in range) if (this[i] > m) m = this[i]
+    return m
+}

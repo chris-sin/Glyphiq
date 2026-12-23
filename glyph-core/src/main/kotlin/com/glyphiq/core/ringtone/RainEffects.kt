@@ -24,7 +24,7 @@ object RainEffects {
             p("trail", "Trail", 1f, 8f, 4f, 1f),
             p("speed", "Speed", 0.3f, 2.5f, 1f, unit = "×"),
             EffectParam.toggle("spectrum", "Columns follow their band", spectrum, ParamGroup.MUSIC),
-            p("burst", "Push on hits", 0f, 1f, 0.5f, group = ParamGroup.MUSIC, unit = "%"),
+            pct("burst", "Push on hits", 0.5f, ParamGroup.MUSIC),
         ),
         category, text,
         sync = SyncDefaults(Follow.BEAT, fadeMs = 300f),

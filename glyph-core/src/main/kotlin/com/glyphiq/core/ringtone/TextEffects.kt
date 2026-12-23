@@ -17,7 +17,7 @@ object TextEffects {
     const val DEFAULT_TEXT = "GLYPHIQ"
 
     private val SPEED = EffectParam("speed", "Speed", 1f, 10f, 5f, 1f)
-    private val BEAT = EffectParam("beat", "Pulse depth", 0f, 1f, 0.35f, group = ParamGroup.MUSIC, unit = "%")
+    private val BEAT = pct("beat", "Pulse depth", 0.35f, ParamGroup.MUSIC)
     val FONT = EffectParam.choice("font", "Font", TextFont.entries.map { it.label }, TextFont.SANS.ordinal)
 
     private fun text(id: String, title: String, style: TextStyle) = object : RingtoneEffect(

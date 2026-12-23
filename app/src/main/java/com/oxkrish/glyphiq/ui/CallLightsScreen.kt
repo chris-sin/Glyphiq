@@ -2,44 +2,40 @@ package com.oxkrish.glyphiq.ui
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.events.PhoneEvent
+import com.glyphiq.core.moments.Moment
+import com.glyphiq.core.moments.MomentKind
 import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
-import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.ReadingDirectionRow
 import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 import com.oxkrish.glyphiq.ui.components.startSafely
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.glyphiq.core.events.PhoneEvent
 import com.oxkrish.glyphiq.ui.events.eventLooks
 import com.oxkrish.glyphiq.ui.events.setLights
-import com.glyphiq.core.moments.Moment
-import com.glyphiq.core.moments.MomentKind
 
 /**
  * Call lights (Home → System): who is calling, on the back of the phone while it rings. The name
@@ -54,10 +50,10 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     val context = LocalContext.current
     val s = remember { TriggerSettings(context) }
     val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
-    var on by remember { mutableStateOf(s.calls) }
+    var on by rememberSetting(s::calls)
     val looks = remember { MomentLookState(s, MomentKind.CALL, s.callLook) }
-    var firstName by remember { mutableStateOf(s.callFirstName) }
-    var rtl by remember { mutableStateOf(s.callRtl) }
+    var firstName by rememberSetting(s::callFirstName)
+    var rtl by rememberSetting(s::callRtl)
     var sample by remember { mutableStateOf("John Doe") }
     val surface = glyph.matrix
     // The preview's call: the sample name, split as a real caller's would be, and Glyphiq's icon as the app's.
@@ -96,7 +92,6 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 enabled = access,
             ) {
                 on = it
-                s.calls = it
                 showDuring = false
             }
             TileDivider()
@@ -124,13 +119,9 @@ fun CallLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                     checked = firstName,
                 ) {
                     firstName = it
-                    s.callFirstName = it
                 }
                 TileDivider()
-                ReadingDirectionRow(rtl) {
-                    rtl = it
-                    s.callRtl = it
-                }
+                ReadingDirectionRow(rtl) { rtl = it }
                 TileDivider()
                 Column(Modifier.padding(16.dp)) {
                     OutlinedTextField(
@@ -187,7 +178,7 @@ private fun RingtoneStepsPanel() {
     }
     val rang = GlyphNotificationListener.Recent.callApps().isNotEmpty() && apps.isNotEmpty()
     GroupPanel {
-        RingtoneStep(
+        StepRow(
             "Phone calls",
             "Nothing plays your ringtone's own Glyph lights, and they cover Glyphiq's. In Settings › Sound, " +
                 "choose your ringtone and turn on Keep Glyph lights off.",
@@ -195,7 +186,7 @@ private fun RingtoneStepsPanel() {
         ) { context.startSafely(Intent(Settings.ACTION_SOUND_SETTINGS)) }
         TileDivider()
         val names = apps.joinToString(", ") { it.second }
-        RingtoneStep(
+        StepRow(
             "WhatsApp and other calling apps",
             (if (rang) "$names rang recently. " else "") +
                 "These apps play their own ringtone. Unless it's one of Nothing's, Nothing lights its default " +
@@ -203,19 +194,6 @@ private fun RingtoneStepsPanel() {
                 "Settings › Notifications › Calls › Ringtone).",
             apps.firstOrNull()?.let { "Open ${it.second}" },
         ) { apps.firstOrNull()?.let { context.startSafely(it.third) } }
-    }
-}
-
-@Composable
-private fun RingtoneStep(title: String, text: String, button: String?, onClick: () -> Unit) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        NoteText(text)
-        if (button != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                OutlinedButton(onClick = onClick) { Text(button) }
-            }
-        }
     }
 }
 

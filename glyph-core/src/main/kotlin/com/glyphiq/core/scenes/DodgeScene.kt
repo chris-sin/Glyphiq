@@ -1,9 +1,9 @@
 package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
-import com.glyphiq.core.ringtone.DT
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max

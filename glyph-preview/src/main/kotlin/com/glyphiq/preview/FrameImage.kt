@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  */
 object FrameImage {
 
-    fun ledColor(brightness: Int): Color = LedLook.grey(brightness).let { Color(it, it, it) }
+    private fun ledColor(brightness: Int): Color = LedLook.grey(brightness).let { Color(it, it, it) }
 
     fun render(frame: GlyphFrame, cell: Int = 16): BufferedImage {
         val s = frame.surface

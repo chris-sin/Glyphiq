@@ -13,6 +13,7 @@ import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
 import com.nothing.ketchum.GlyphMatrixFrame
+import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 
 /**
@@ -91,7 +92,7 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
         Sender.handler.post { closeNow(gm) }
     }
 
-    private fun closeNow(gm: com.nothing.ketchum.GlyphMatrixManager) {
+    private fun closeNow(gm: GlyphMatrixManager) {
         if (MatrixOwners.appBlocked) return
         try {
             gm.closeAppMatrix()

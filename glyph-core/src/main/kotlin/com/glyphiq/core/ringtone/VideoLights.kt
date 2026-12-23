@@ -109,11 +109,8 @@ object VideoLights : Tunable {
     override val defaultText: String? = null
     override val section = "Video"
 
-    private const val OUTLINE = 1
-    private const val TWO_TONE = 2
-
     override val params: List<EffectParam> = listOf(
-        EffectParam.choice("style", "Style", listOf("Shades", "Outline", "Two-tone")),
+        EffectParam.choice("style", "Style", Cover.STYLES),
         EffectParam.toggle("invert", "Invert", false),
         p("intensity", "Brightness", 0.1f, 1f, 1f, group = LOOK, unit = "%"),
         p("contrast", "Contrast", 0.5f, 3f, 1.4f, group = LOOK, unit = "×"),
@@ -150,7 +147,7 @@ object VideoLights : Tunable {
             val prev = held
             if (prev != null && smooth > 0f) for (i in x.indices) x[i] = prev[i] * smooth + x[i] * (1 - smooth)
             held = x.copyOf()
-            val shaped = if (style == OUTLINE) outline(x) else x
+            val shaped = if (style == Cover.OUTLINE) pictureEdges(x, n) else x
             for (i in shaped.indices) {
                 if (!surface.isLed(i)) { shaped[i] = 0f; continue }
                 var b = shaped[i].coerceIn(0f, 1f)
@@ -158,7 +155,7 @@ object VideoLights : Tunable {
                 b = ((b - 0.5f) * contrast + 0.5f).coerceIn(0f, 1f)
                 if (gamma != 1f && b > 0f) b = b.pow(gamma)
                 b = if (b <= black) 0f else (b - black) / (1 - black)
-                if (style == TWO_TONE) b = if (b >= 0.5f) 1f else 0f
+                if (style == Cover.TWO_TONE) b = if (b >= 0.5f) 1f else 0f
                 shaped[i] = b * intensity
             }
             guard.apply(shaped)
@@ -174,8 +171,6 @@ object VideoLights : Tunable {
             val range = max(hi - lo, MIN_RANGE)
             for (i in x.indices) x[i] = ((x[i] - lo) / range).coerceIn(0f, 1f)
         }
-
-        private fun outline(x: FloatArray): FloatArray = pictureEdges(x, n)
 
         private companion object {
             /** How fast auto levels follow a new scene: about half a second at 60 fps. */
@@ -213,9 +208,7 @@ object VideoLights : Tunable {
             out += renderer.next(frames[f]).toRow(surface)
             if (r % 120 == 0) onProgress(r / rows.toFloat())
         }
-        with(Transitions) { Transitions.Spec(values).track(out, surface) }
-        onProgress(1f)
-        return GlyphTrack(surface.channelCount, out)
+        return lightsTrack(out, surface, values, onProgress)
     }
 }
 

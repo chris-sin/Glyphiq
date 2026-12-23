@@ -11,13 +11,13 @@ import com.glyphiq.core.ringtone.ParamGroup
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.MatrixScene
+import com.glyphiq.core.scene.NEVER
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.NameLayouts
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import com.glyphiq.core.scene.NEVER
 
 /** What a moment light is for: a call (rings until it ends) or a notification (plays a few seconds). */
 enum class MomentKind { CALL, NOTIFICATION }

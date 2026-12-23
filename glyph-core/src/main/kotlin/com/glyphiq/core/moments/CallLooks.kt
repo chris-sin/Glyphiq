@@ -1,15 +1,17 @@
 package com.glyphiq.core.moments
 
-import com.glyphiq.core.moments.MomentLooks.look
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.dot
 import com.glyphiq.core.render.outline
+import com.glyphiq.core.render.outlined
 import com.glyphiq.core.render.pointOn
+import com.glyphiq.core.render.progressRing
 import com.glyphiq.core.render.stroke
 import com.glyphiq.core.render.strokes
 import com.glyphiq.core.render.unit
+import com.glyphiq.core.render.waveAt
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import kotlin.math.PI
@@ -27,7 +29,7 @@ internal object CallLooks {
     private const val FULL = 255
 
     private fun own(id: String, title: String, description: String, vararg params: EffectParam, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
-        look(id, title, description, MomentSection.IN_CALL, *params, centre = false, pass = { 4000 }, draw = draw)
+        OwnLooks.own(id, title, description, MomentSection.IN_CALL, 4000, *params, draw = draw)
 
     /** Gently up and down, 0..1, once every [ms]. */
     private fun sway(t: Long, ms: Double, phase: Double = 0.0) = 0.5 + 0.5 * sin(2 * PI * t / ms + phase)
@@ -42,8 +44,7 @@ internal object CallLooks {
     ) { c, t, m ->
         val ms = listOf(10_000L, 30_000L, 60_000L)[m.num("round", 2f).toInt().coerceIn(0, 2)]
         val q = (t % ms).toDouble() / ms
-        c.arcStroke(12.0, 12.0, 11.0, 0.0, q, FULL)
-        c.arcStroke(12.0, 12.0, 11.0, q, 1.0, m.shade(60))
+        c.progressRing(q, FULL, m.shade(60))
         if (m.flag("hand")) {
             val (x, y) = pointOn(12.0, 12.0, 7.5, q)
             c.stroke(12.0, 12.0, x, y, FULL)
@@ -70,8 +71,7 @@ internal object CallLooks {
             val tail = if (side == 0) -1 else 1
             fun bubble(u: Double, v: Double) = hypot((u - cx) / rx, (v - cy) / ry) <= 1 ||
                 (abs(u - (cx + tail * 2.5) - tail * (v - cy - ry) * 0.6) <= 0.9 && (v - cy - ry) * 1.0 in -0.5..1.8)
-            c.outline(FULL) { u, v -> bubble(u, v) }
-            c.area(m.shade(50)) { u, v -> bubble(u, v) }
+            c.outlined(m.shade(50)) { u, v -> bubble(u, v) }
             if (m.flag("dots") && s > 0.5) for (k in -1..1) c.dot(cx + k * 2.0, cy, 0.5, FULL)
         }
     }
@@ -83,7 +83,7 @@ internal object CallLooks {
         c.receiver(12.0, 13.0, 0.9)
         val n = m.num("waves", 2f).toInt()
         for (k in 0 until n) {
-            val r = 7.5 + ((t % 3000) / 3000.0 + k.toDouble() / n) % 1.0 * 3.5
+            val r = 7.5 + waveAt(t, 3000, k, n) * 3.5
             c.arcStroke(12.0, 12.0, r, 0.05, 0.2, FULL)
             c.arcStroke(12.0, 12.0, r, 0.55, 0.7, FULL)
         }
@@ -123,8 +123,7 @@ internal object CallLooks {
         EffectParam("hum", "Hum", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
     ) { c, t, m ->
         for (cx in listOf(4.5, 19.5)) {
-            c.outline(FULL) { u, v -> abs(u - cx) <= 2.5 && v in 9.0..15.0 }
-            c.area(m.shade(50)) { u, v -> abs(u - cx) <= 2.5 && v in 9.0..15.0 }
+            c.outlined(m.shade(50)) { u, v -> abs(u - cx) <= 2.5 && v in 9.0..15.0 }
         }
         val k = m.num("hum", 0.5f) * 1.5
         val pts = (7..17).map { x -> x.toDouble() to 12 + k * sin(PI * (x - 7) / 10) * sin(t * 0.006 + x * 0.4) }
@@ -161,8 +160,7 @@ internal object CallLooks {
         "call-satellite", "Satellite", "A satellite circling the globe, carrying your call",
         EffectParam("orbits", "Satellites", 1f, 2f, 1f, 1f),
     ) { c, t, m ->
-        c.outline(FULL) { u, v -> hypot(u - 12, v - 12) <= 5.0 }
-        c.area(m.shade(60)) { u, v -> hypot(u - 12, v - 12) <= 5.0 }
+        c.outlined(m.shade(60)) { u, v -> hypot(u - 12, v - 12) <= 5.0 }
         c.stroke(7.5, 12.0, 16.5, 12.0, FULL)
         c.arcStroke(12.0, 12.0, 9.0, 0.0, 1.0, m.shade(50))
         val n = m.num("orbits", 1f).toInt()

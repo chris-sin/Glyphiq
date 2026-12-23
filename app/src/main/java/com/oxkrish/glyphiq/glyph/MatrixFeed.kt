@@ -56,7 +56,7 @@ class MatrixFeed(
     private var connection: MatrixConnection? = null
     private var matrix: GlyphMatrixManager? = null
     private var open = false
-    private var retryDelay = RETRY_MIN_MS
+    private val retry = Backoff()
     private var lastSent: IntArray? = null
     private val drops = FrameDropLog(owner)
 
@@ -120,7 +120,7 @@ class MatrixFeed(
         if (!open) return
         matrix = gm
         surface = profile.surface as? MatrixSurface
-        retryDelay = RETRY_MIN_MS
+        retry.reset()
         surface?.let(onReady)
     }
 
@@ -130,13 +130,22 @@ class MatrixFeed(
         shown = false
         lastSent = null
         onProblem("Glyph service: $message. Reconnecting…")
-        handler.postDelayed({ if (open) connect() }, retryDelay)
-        retryDelay = (retryDelay * 2).coerceAtMost(RETRY_MAX_MS)
+        handler.postDelayed({ if (open) connect() }, retry.next())
     }
 
     private companion object {
         const val TAG = "MatrixFeed"
-        const val RETRY_MIN_MS = 1_000L
-        const val RETRY_MAX_MS = 30_000L
+    }
+}
+
+/** Retry delays that double from [minMs] up to [maxMs] while something keeps failing. */
+internal class Backoff(private val minMs: Long = 1_000L, private val maxMs: Long = 30_000L) {
+    private var delayMs = minMs
+
+    /** The delay to wait now; the next one is twice as long. */
+    fun next(): Long = delayMs.also { delayMs = (it * 2).coerceAtMost(maxMs) }
+
+    fun reset() {
+        delayMs = minMs
     }
 }

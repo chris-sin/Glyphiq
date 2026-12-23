@@ -5,10 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.oxkrish.glyphiq.MainActivity
 import com.oxkrish.glyphiq.R
 
@@ -64,6 +66,18 @@ fun Service.enterForeground(id: Int, notification: Notification, tag: String): B
     true
 } catch (e: Exception) {
     Log.w(tag, "startForeground refused", e)
+    false
+}
+
+/**
+ * Starts [service] in the foreground; false (logged as "Could not start [what]") when Android
+ * refuses, e.g. ForegroundServiceStartNotAllowedException from the background.
+ */
+fun Context.startForegroundMode(service: Class<out Service>, tag: String, what: String): Boolean = try {
+    ContextCompat.startForegroundService(this, Intent(this, service))
+    true
+} catch (e: Exception) {
+    Log.w(tag, "Could not start $what", e)
     false
 }
 

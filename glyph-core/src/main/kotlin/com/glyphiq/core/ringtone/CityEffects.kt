@@ -56,8 +56,6 @@ internal class Skyline(private val g: Grid, private val width: Double, private v
  * [Skyline]; everything else from the [Field] kit.
  */
 object CityEffects {
-    private const val TAU = 2 * PI
-
     /** A skyline where each building is a band; windows flicker with the treble; a train crosses every few beats. */
     val nightCity = fieldEffect(
         "night-city", "Night city", "A skyline where every building is a part of the music: windows flicker with the treble and a train runs past on the beat",
@@ -133,7 +131,7 @@ object CityEffects {
         CITY, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.15f),
         p("speed", "Speed", 0.3f, 2f, 1f),
         toggle("window", "Window frame", true, LOOK),
-        p("rock", "Rock on beats", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("rock", "Rock on beats", 0.6f, MUSIC),
     ) { g, v ->
         val far = Skyline(g, g.s(3.0), 11)
         val speed = v["speed"].toDouble()
@@ -157,9 +155,7 @@ object CityEffects {
             }
             if (window) {
                 for (y in 0 until g.n) for (x in 0 until g.n) if (x < lo || x > hi || y < lo || y > hi) out[y * g.n + x] = 0f
-                for ((a, b) in listOf(lo to lo, hi to hi)) {
-                    line(lo, a, hi, b, 0.4); line(a, lo, b, hi, 0.4)
-                }
+                box(lo, lo, hi, hi, 0.4)
             }
         }
     }
@@ -314,7 +310,7 @@ object CityEffects {
         "neon-sign", "Neon sign", "A buzzing neon tube that flickers in the quiet and blazes on the beat; a second tube inside it follows the bass",
         CITY, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         choice("shape", "Shape", listOf("Heart", "Star", "Circle", "Infinity"), 0),
-        p("flicker", "Flicker", 0f, 1f, 0.5f, unit = "%"),
+        pct("flicker", "Flicker", 0.5f),
         toggle("inner", "Inner tube", true, LOOK),
     ) { g, v ->
         val shape = listOf(PathShape.HEART, PathShape.STAR, PathShape.CIRCLE, PathShape.INFINITY)[v.int("shape")]

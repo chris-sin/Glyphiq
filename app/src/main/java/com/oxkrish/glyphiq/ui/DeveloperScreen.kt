@@ -2,13 +2,6 @@
 
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.oxkrish.glyphiq.ui.components.SubScreenFrame
-import com.oxkrish.glyphiq.ui.components.SettingsJump
-import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
-import com.oxkrish.glyphiq.ui.components.settingsTarget
-import com.oxkrish.glyphiq.ui.components.Help
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -27,12 +20,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,27 +34,33 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.oxkrish.glyphiq.live.LiveVisualizer
-import com.oxkrish.glyphiq.show.GlyphShow
-import com.oxkrish.glyphiq.ui.components.DefaultSlider
-import com.oxkrish.glyphiq.ui.components.GroupPanel
-import com.oxkrish.glyphiq.ui.components.SectionLabel
-import com.oxkrish.glyphiq.ui.components.InfoNote
-import com.oxkrish.glyphiq.ui.components.LiveDot
-import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
-import com.oxkrish.glyphiq.ui.components.SectionCard
-import com.oxkrish.glyphiq.ui.components.SwitchRow
-import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.glyphiq.core.debug.PatternKind
 import com.glyphiq.core.debug.PatternSpec
 import com.glyphiq.core.debug.TestPattern
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
-import kotlinx.coroutines.delay
+import com.oxkrish.glyphiq.live.LiveVisualizer
+import com.oxkrish.glyphiq.show.GlyphShow
+import com.oxkrish.glyphiq.ui.components.DefaultSlider
+import com.oxkrish.glyphiq.ui.components.GroupPanel
+import com.oxkrish.glyphiq.ui.components.Help
+import com.oxkrish.glyphiq.ui.components.InfoNote
+import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
+import com.oxkrish.glyphiq.ui.components.SectionCard
+import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SettingsJump
+import com.oxkrish.glyphiq.ui.components.StatusText
+import com.oxkrish.glyphiq.ui.components.SubScreenFrame
+import com.oxkrish.glyphiq.ui.components.SwitchRow
+import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
+import com.oxkrish.glyphiq.ui.components.settingsTarget
+import com.oxkrish.glyphiq.ui.theme.NothingRed
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val FULL_SCALES = listOf(1023, 2047, 4095, 8191, 16383, 32767, 65535, 131071, 262143)
 
@@ -140,19 +140,15 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
         },
         controls = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (sending) LiveDot()
-                    Text(
-                        when {
-                            glyph.status !is DeviceStatus.Connected -> "Preview only · no Glyph Matrix connected"
-                            glyph.liveOwnsMatrix -> "The music visualizer or an animation has the matrix"
-                            sending -> "Sending · $sentPerSecond frames/s"
-                            else -> "Preview only"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                StatusText(
+                    when {
+                        glyph.status !is DeviceStatus.Connected -> "Preview only · no Glyph Matrix connected"
+                        glyph.liveOwnsMatrix -> "The music visualizer or an animation has the matrix"
+                        sending -> "Sending · $sentPerSecond frames/s"
+                        else -> "Preview only"
+                    },
+                    dot = if (sending) NothingRed else null,
+                )
                 PatternReadout(surface, spec, cursorCh) { raw }
             }
         },

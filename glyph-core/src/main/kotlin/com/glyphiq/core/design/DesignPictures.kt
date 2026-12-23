@@ -2,8 +2,8 @@ package com.glyphiq.core.design
 
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.EffectValues
-import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.ringtone.ParamGroup
+import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.ringtone.VideoLights
 import kotlin.math.roundToInt
 

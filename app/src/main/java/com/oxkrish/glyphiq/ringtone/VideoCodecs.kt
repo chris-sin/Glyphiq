@@ -13,6 +13,7 @@ import android.net.Uri
 import android.util.Log
 import com.glyphiq.core.ringtone.VideoCrop
 import com.glyphiq.core.ringtone.VideoSampler
+import com.oxkrish.glyphiq.design.luma
 
 private const val TAG = "VideoCodec"
 
@@ -89,11 +90,7 @@ object VideoDecoder {
                 val w = bitmap.width
                 val px = IntArray(w * bitmap.height)
                 bitmap.getPixels(px, 0, w, 0, 0, w, bitmap.height)
-                // Rec. 601 luma, as video decoders use.
-                return Luma(w, bitmap.height, ByteArray(px.size) { i ->
-                    val c = px[i]
-                    ((299 * (c shr 16 and 0xFF) + 587 * (c shr 8 and 0xFF) + 114 * (c and 0xFF)) / 1000).toByte()
-                })
+                return Luma(w, bitmap.height, ByteArray(px.size) { i -> luma(px[i]).toByte() })
             }
         }
     }

@@ -1,11 +1,7 @@
 package com.oxkrish.glyphiq.ui
 
-import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,26 +28,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.ui.components.AllowRow
+import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.NavTile
 import com.oxkrish.glyphiq.ui.components.NoteText
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
-import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.NothingModal
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.oxkrish.glyphiq.ui.components.hasPermission
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -217,8 +216,7 @@ private fun PersonModal(name: String, s: TriggerSettings, onRemove: () -> Unit, 
     }
 }
 
-private fun hasContacts(context: Context) =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+private fun hasContacts(context: Context) = context.hasPermission(Manifest.permission.READ_CONTACTS)
 
 /** Contact names matching [q] (Android's own filter: any part of the name), with permission only. */
 private fun contactNames(context: Context, q: String): List<String> = runCatching {

@@ -16,7 +16,7 @@ internal object PlayfulLooks {
     val hourglass = look(
         "hourglass", "Hourglass", "Glinting sand pours through an hourglass, then it flips over and starts again",
         MomentSection.PLAYFUL,
-        EffectParam.toggle("glass", "Glass outline", true, LOOK),
+        LookParams.GLASS,
         EffectParam("pour", "Pour time", 1.5f, 6f, 3.4f, group = TIMING, unit = " s"),
         centre = false, pass = { pour(it) + FLIP_MS },
     ) { c, t, m ->

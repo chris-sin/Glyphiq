@@ -1,7 +1,5 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,9 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +32,7 @@ import com.oxkrish.glyphiq.ui.components.ChoiceModal
 import com.oxkrish.glyphiq.ui.components.ChoiceRow
 import com.oxkrish.glyphiq.ui.components.ModalAction
 import com.oxkrish.glyphiq.ui.components.NoteText
+import com.oxkrish.glyphiq.ui.components.rememberSetting
 
 // When Notification lights play: the schedule and reminders.
 
@@ -43,20 +43,17 @@ private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 @Composable
 internal fun SchedulePanel(s: TriggerSettings) {
     val context = LocalContext.current
-    var mode by remember { mutableIntStateOf(s.scheduleMode) }
-    var from by remember { mutableIntStateOf(s.quietFrom) }
-    var to by remember { mutableIntStateOf(s.quietTo) }
-    var days by remember { mutableIntStateOf(s.scheduleDays) }
+    var mode by rememberSetting(s::scheduleMode)
+    var from by rememberSetting(s::quietFrom)
+    var to by rememberSetting(s::quietTo)
+    var days by rememberSetting(s::scheduleDays)
     var picking by remember { mutableStateOf<Boolean?>(null) } // true = from, false = until
     val h24 = DateFormat.is24HourFormat(context)
     ChoiceRow("Schedule") {
         ChipRow(
             listOf(TriggerSettings.SCHEDULE_ALWAYS to "Always", TriggerSettings.SCHEDULE_QUIET to "Quiet hours", TriggerSettings.SCHEDULE_ONLY to "Only during"),
             mode,
-        ) {
-            mode = it
-            s.scheduleMode = it
-        }
+        ) { mode = it }
         NoteText(
             when (mode) {
                 TriggerSettings.SCHEDULE_QUIET -> "No lights from ${clock(from, h24)} to ${clock(to, h24)} on ${dayList(days)}."
@@ -77,10 +74,7 @@ internal fun SchedulePanel(s: TriggerSettings) {
                             .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
                             .clickable {
                                 val next = days xor (1 shl i)
-                                if (next != 0) { // at least one day
-                                    days = next
-                                    s.scheduleDays = next
-                                }
+                                if (next != 0) days = next // at least one day
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -97,13 +91,7 @@ internal fun SchedulePanel(s: TriggerSettings) {
     }
     picking?.let { isFrom ->
         TimeModal(if (isFrom) "From" else "Until", if (isFrom) from else to, h24, onClose = { picking = null }) { m ->
-            if (isFrom) {
-                from = m
-                s.quietFrom = m
-            } else {
-                to = m
-                s.quietTo = m
-            }
+            if (isFrom) from = m else to = m
             picking = null
         }
     }
@@ -145,7 +133,7 @@ private fun dayList(days: Int): String = when (days) {
 /** Remind: the light again while a notification waits unread and the phone lies unused. */
 @Composable
 internal fun RemindPanel(s: TriggerSettings) {
-    var every by remember { mutableIntStateOf(s.remindEvery) }
+    var every by rememberSetting(s::remindEvery)
     ChoiceRow(
         "Remind me",
         note = if (every == 0) {
@@ -156,9 +144,6 @@ internal fun RemindPanel(s: TriggerSettings) {
                 "take turns."
         },
     ) {
-        ChipRow(listOf(0 to "Off", 2 to "2 min", 5 to "5 min", 10 to "10 min"), every) {
-            every = it
-            s.remindEvery = it
-        }
+        ChipRow(listOf(0 to "Off", 2 to "2 min", 5 to "5 min", 10 to "10 min"), every) { every = it }
     }
 }

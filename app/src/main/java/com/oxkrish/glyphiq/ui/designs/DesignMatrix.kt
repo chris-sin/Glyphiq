@@ -7,7 +7,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.border
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onVisibilityChanged
 import com.glyphiq.core.design.GlyphDesign
 import com.glyphiq.core.render.GlyphFrame
@@ -26,3 +31,8 @@ fun DesignMatrix(design: GlyphDesign, modifier: Modifier = Modifier) {
     if (design.animated && shown) LaunchedEffect(design) { frameTicks { index = design.indexAt(it) } }
     GlyphSurfacePreview({ frames[index] }, design.surface, modifier.onVisibilityChanged { shown = it })
 }
+
+/** The outline that marks the picked design or frame (kept, see-through, when not picked, so nothing moves). */
+@Composable
+internal fun Modifier.pickedBorder(picked: Boolean, shape: Shape): Modifier =
+    border(2.dp, if (picked) MaterialTheme.colorScheme.primary else Color.Transparent, shape)

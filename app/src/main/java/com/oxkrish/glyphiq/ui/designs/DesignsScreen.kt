@@ -2,7 +2,6 @@ package com.oxkrish.glyphiq.ui.designs
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -197,7 +195,7 @@ private fun DesignTile(saved: SavedDesign, picked: Boolean, modifier: Modifier, 
     val shape = RoundedCornerShape(16.dp)
     Column(
         modifier.clip(shape)
-            .border(2.dp, if (picked) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
+            .pickedBorder(picked, shape)
             .clickable(onClickLabel = "Pick", onClick = onClick)
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

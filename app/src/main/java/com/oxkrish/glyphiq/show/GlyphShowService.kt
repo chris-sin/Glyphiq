@@ -1,22 +1,18 @@
 package com.oxkrish.glyphiq.show
 
 import android.app.Notification
-import android.app.NotificationManager
-import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import com.oxkrish.glyphiq.MainActivity
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
-import com.oxkrish.glyphiq.glyph.MatrixFeed
-import com.oxkrish.glyphiq.glyph.enterForeground
+import com.oxkrish.glyphiq.glyph.MatrixModeService
 import com.oxkrish.glyphiq.glyph.foregroundNotification
+import com.oxkrish.glyphiq.glyph.setIfWatched
 import com.oxkrish.glyphiq.show.GlyphShow.TAG
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.show.ShowPlayer
 
 /**
@@ -25,95 +21,58 @@ import com.glyphiq.core.show.ShowPlayer
  *
  * It draws at 30 fps (two 60 Hz animation steps per tick) and sends only frames that changed, so
  * a slow message costs little. It takes no wake lock. A lost Glyph service is reconnected with
- * backoff ([MatrixFeed]); START_STICKY and app start bring it back after process death.
- * Everything runs on one background thread.
+ * backoff ([com.oxkrish.glyphiq.glyph.MatrixFeed]); START_STICKY and app start bring it back
+ * after process death. Everything runs on one background thread ([MatrixModeService]).
  */
-class GlyphShowService : Service() {
+class GlyphShowService : MatrixModeService("glyph-show", "show", NOTIFICATION_ID, ACTION_STOP, TAG) {
 
-    private lateinit var thread: HandlerThread
-    private lateinit var handler: Handler
     private lateinit var settings: ShowSettings
-    private lateinit var feed: MatrixFeed
+    override val prefs: SharedPreferences get() = settings.prefs
+    override var enabled: Boolean
+        get() = settings.enabled
+        set(value) {
+            settings.enabled = value
+        }
 
     // Handler thread only.
-    private var started = false
     private var player: ShowPlayer? = null
     private var ticks = 0
 
     override fun onCreate() {
         super.onCreate()
         settings = ShowSettings(this)
-        thread = HandlerThread("glyph-show").also { it.start() }
-        handler = Handler(thread.looper)
-        feed = MatrixFeed(
-            this, owner = "show", handler = handler,
-            onReady = { rebuild() },
-            onProblem = { GlyphShow._problem.value = it },
-        )
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { // from our own notification: already in the foreground
-            settings.enabled = false
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (!enterForeground(NOTIFICATION_ID, notification(), TAG)) {
-            GlyphShow._problem.value = BACKGROUND_START_REFUSED
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (!settings.enabled || sleepTimerDone()) {
-            settings.enabled = false
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        GlyphShow._problem.value = null
-        GlyphShow.setRunning(true)
-        handler.post { if (!started) begin() }
-        return START_STICKY
+    override fun shouldRun() = settings.enabled && !sleepTimerDone()
+
+    override fun startNotification() = notification()
+
+    override fun onStartRefused() {
+        GlyphShow._problem.value = BACKGROUND_START_REFUSED
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onDestroy() {
-        handler.post {
-            playOut()
-            end()
-        }
-        thread.quitSafely()
-        GlyphShow.setRunning(false)
-        super.onDestroy()
+    override fun onRunning(running: Boolean) {
+        if (running) GlyphShow._problem.value = null
+        GlyphShow.setRunning(running)
     }
 
-    private fun begin() {
-        started = true
-        settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        feed.connect()
+    override fun onBegin() {
         handler.post(tick)
         Log.i(TAG, "Started")
     }
 
-    private fun end() {
-        if (!started) return
-        started = false
-        settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
-        handler.removeCallbacksAndMessages(null)
-        feed.close()
+    override fun onEnd() {
+        playOut()
         GlyphShow.frames.value = null
-        Log.i(TAG, "Stopped")
     }
 
     /** The animation's Out, if it has one, played to the end before the matrix is let go (at most 2 s). */
     private fun playOut() {
         val p = player ?: return
-        if (!started) return
         handler.removeCallbacks(tick)
         p.leave()
         while (!p.done) {
-            var row: IntArray? = null
-            repeat(STEPS_PER_TICK) { row = p.next() }
-            row?.let { feed.send(it) }
+            feed.send(perTick { p.next() })
             SystemClock.sleep(TICK_MS)
         }
     }
@@ -128,17 +87,19 @@ class GlyphShowService : Service() {
                 stopSelf()
                 return
             }
-            val p = player
-            if (p != null) {
-                var row: IntArray? = null
-                repeat(STEPS_PER_TICK) { row = p.next() }
-                row?.let { r ->
-                    feed.send(r)
-                    if (GlyphShow.frames.subscriptionCount.value > 0) GlyphShow.frames.value = r
-                }
+            player?.let { p ->
+                val row = perTick { p.next() }
+                feed.send(row)
+                GlyphShow.frames.setIfWatched(row)
             }
             handler.postAtTime(this, now + TICK_MS)
         }
+    }
+
+    override fun onMatrixReady(surface: MatrixSurface) = rebuild()
+
+    override fun onMatrixProblem(message: String) {
+        GlyphShow._problem.value = message
     }
 
     private fun rebuild() {
@@ -152,7 +113,7 @@ class GlyphShowService : Service() {
         }
     }
 
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+    override fun onPrefChanged(key: String?) {
         if (key in settings.specKeys) handler.post {
             rebuild()
             notifyChanged()
@@ -162,8 +123,7 @@ class GlyphShowService : Service() {
     private fun sleepTimerDone(): Boolean = settings.stopAt.let { it > 0L && System.currentTimeMillis() >= it }
 
     private fun notifyChanged() {
-        if (!started) return
-        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification()) }
+        if (started) updateNotification(notification())
     }
 
     private fun notification(): Notification {
@@ -182,8 +142,6 @@ class GlyphShowService : Service() {
         const val ACTION_STOP = "com.oxkrish.glyphiq.show.STOP"
         private val CHANNEL = ForegroundChannel("glyph_show", "Live animation and designs", "Shown while an animation or a design plays on the Glyph Matrix")
         private const val NOTIFICATION_ID = 8
-        private const val TICK_MS = 33L
-        private const val STEPS_PER_TICK = 2
         private const val TICKS_PER_SECOND = 30
     }
 }

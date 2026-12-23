@@ -1,17 +1,14 @@
 package com.oxkrish.glyphiq.ui
 
-import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.oxkrish.glyphiq.show.GlyphShow
 import com.oxkrish.glyphiq.show.ShowSettings
 import com.oxkrish.glyphiq.ui.components.ServiceControls
+import com.oxkrish.glyphiq.ui.components.rememberPrefsValue
 
 /** What the shared player ([GlyphShow]) can have on the back. */
 enum class ShowMode { ANIMATION, DESIGN }
@@ -22,14 +19,7 @@ fun rememberShowPlaying(): ShowMode? {
     val context = LocalContext.current
     val settings = remember { ShowSettings(context) }
     val running by GlyphShow.running.collectAsStateWithLifecycle()
-    var design by remember { mutableStateOf(settings.playsDesign) }
-    DisposableEffect(settings) {
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == ShowSettings.KEY_PLAYS_DESIGN) design = settings.playsDesign
-        }
-        settings.prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { settings.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
+    val design = rememberPrefsValue(settings.prefs, ShowSettings.KEY_PLAYS_DESIGN) { settings.playsDesign }
     return if (!running) null else if (design) ShowMode.DESIGN else ShowMode.ANIMATION
 }
 

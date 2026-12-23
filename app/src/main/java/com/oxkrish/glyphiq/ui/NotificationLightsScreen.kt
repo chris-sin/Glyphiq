@@ -1,8 +1,5 @@
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.oxkrish.glyphiq.ui.components.SubScreenFrame
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,27 +8,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.moments.Moment
+import com.glyphiq.core.moments.MomentKind
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.ChipRow
-import com.oxkrish.glyphiq.ui.components.NoteText
-import com.oxkrish.glyphiq.ui.components.ReadingDirectionRow
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
+import com.oxkrish.glyphiq.ui.components.NoteText
+import com.oxkrish.glyphiq.ui.components.ReadingDirectionRow
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SubScreenFrame
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.components.settingsTarget
-import com.glyphiq.core.moments.Moment
-import com.glyphiq.core.moments.MomentKind
 
 /**
  * Notification lights: a light on the back when a notification comes from an app, person or
@@ -43,17 +42,17 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
     val context = LocalContext.current
     val s = remember { TriggerSettings(context) }
     val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
-    var on by remember { mutableStateOf(s.notify) }
+    var on by rememberSetting(s::notify)
     val looks = remember { MomentLookState(s, MomentKind.NOTIFICATION, s.notifyLook) }
-    var screenOff by remember { mutableStateOf(s.screenOffOnly) }
-    var shows by remember { mutableIntStateOf(s.notifyShows) }
-    var words by remember { mutableStateOf(s.notifyWords) }
-    var rtl by remember { mutableStateOf(s.notifyRtl) }
-    var apps by remember { mutableStateOf(s.apps) }
-    var allApps by remember { mutableStateOf(s.allApps) }
-    var except by remember { mutableStateOf(s.exceptApps) }
-    var keywords by remember { mutableStateOf(s.keywords) }
-    var people by remember { mutableStateOf(s.people) }
+    var screenOff by rememberSetting(s::screenOffOnly)
+    var shows by rememberSetting(s::notifyShows)
+    var words by rememberSetting(s::notifyWords)
+    var rtl by rememberSetting(s::notifyRtl)
+    var apps by rememberSetting(s::apps)
+    var allApps by rememberSetting(s::allApps)
+    var except by rememberSetting(s::exceptApps)
+    var keywords by rememberSetting(s::keywords)
+    var people by rememberSetting(s::people)
     val installed = rememberInstalledApps()
     val surface = glyph.matrix
     // The preview's sample: a message from Alex in Glyphiq (its icon as the app's), shown as "What it shows" says.
@@ -89,7 +88,6 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
                 enabled = access,
             ) {
                 on = it
-                s.notify = it
             }
         }
         // Always shown: Nothing's own notification lights cover ours, and no setting says whether any are on.
@@ -106,25 +104,22 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
         SectionLabel("What it shows")
         ShowsPanel(
             shows, words, rtl,
-            onShows = { shows = it; s.notifyShows = it },
-            onWords = { words = it; s.notifyWords = it },
-            onRtl = { rtl = it; s.notifyRtl = it },
+            onShows = { shows = it },
+            onWords = { words = it },
+            onRtl = { rtl = it },
         )
 
         SectionLabel("Apps")
         AppsPanel(
             installed, allApps, apps, except,
-            onAll = { allApps = it; s.allApps = it },
-            onApps = { apps = it; s.apps = it },
-            onExcept = { except = it; s.exceptApps = it },
+            onAll = { allApps = it },
+            onApps = { apps = it },
+            onExcept = { except = it },
             s = s,
         )
 
         SectionLabel("People and groups")
-        PeoplePanel(people, s) {
-            people = it
-            s.people = it
-        }
+        PeoplePanel(people, s) { people = it }
 
         SectionLabel("Keywords")
         GroupPanel {
@@ -132,10 +127,7 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
                 "Any notification whose title or text contains one of these words. Capitals don't matter.",
                 "A word, like urgent",
                 keywords,
-            ) {
-                keywords = it
-                s.keywords = it
-            }
+            ) { keywords = it }
         }
 
         SectionLabel("When")
@@ -146,7 +138,6 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
                 checked = screenOff,
             ) {
                 screenOff = it
-                s.screenOffOnly = it
             }
             TileDivider()
             SchedulePanel(s)

@@ -2,20 +2,22 @@ package com.oxkrish.glyphiq.toy
 
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.SystemClock
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.Log
-import com.oxkrish.glyphiq.glyph.SceneRunner
 import com.oxkrish.glyphiq.glyph.FrameDropLog
 import com.oxkrish.glyphiq.glyph.MatrixConnection
+import com.oxkrish.glyphiq.glyph.SceneRunner
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.input.NodDetector
 import com.glyphiq.core.input.TiltPad
@@ -25,10 +27,10 @@ import com.glyphiq.core.scene.ToyScene
 import com.glyphiq.core.scenes.BatteryScene
 import com.glyphiq.core.scenes.ClockScene
 import com.glyphiq.core.scenes.FocusTimerScene
-import android.text.format.DateFormat
 import com.glyphiq.core.scenes.Scenes
 import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphToy
+import kotlin.math.abs
 
 /**
  * A Glyph Toy that plays one glyph-core scene. The system binds it when the user selects the toy
@@ -42,26 +44,27 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
     private var connection: MatrixConnection? = null
     private var runner: SceneRunner? = null
 
+    /** The toys' options, best scores and saved states. */
+    protected val toyPrefs by lazy { ToyPrefs(this) }
+
     /** The toy's scene with the user's options. */
     protected open fun createScene(): GlyphScene =
         Scenes.create(sceneId).also {
             (it as? ToyScene)?.let { s ->
-                val p = ToyPrefs(this)
-                p.applyTo(sceneId, s)
-                s.best = p.best(sceneId)
+                toyPrefs.applyTo(sceneId, s)
+                s.best = toyPrefs.best(sceneId)
             }
         }
 
     /** A game's best as last stored: a new best is saved the moment the game raises it. */
     private var savedBest = 0
 
-    /** Options changed in the app reach the toy while it's open. */
-    private var prefs: ToyPrefs? = null
-    private val optionsChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        val p = prefs ?: return@OnSharedPreferenceChangeListener
-        if (!p.isOptionOf(sceneId, key)) return@OnSharedPreferenceChangeListener
+    /** Options changed in the app reach the toy while it's open (listening from [start] to [onUnbind]). */
+    private var listening = false
+    private val optionsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (!listening || !toyPrefs.isOptionOf(sceneId, key)) return@OnSharedPreferenceChangeListener
         val r = runner ?: return@OnSharedPreferenceChangeListener
-        (r.scene as? ToyScene)?.let { p.applyTo(sceneId, it) }
+        (r.scene as? ToyScene)?.let { toyPrefs.applyTo(sceneId, it) }
         updateSensors(r.scene)
     }
 
@@ -110,7 +113,7 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
             if (!tilting) return
             val tilt = tiltPad.update(now, e.values[0], e.values[1], e.values[2])
             if (now - lastTiltAt < TILT_INTERVAL_MS) return
-            if (!lastTilt.isNaN() && kotlin.math.abs(tilt.x - lastTilt) < TILT_STEP && kotlin.math.abs(tilt.y - lastTiltY) < TILT_STEP) return
+            if (!lastTilt.isNaN() && abs(tilt.x - lastTilt) < TILT_STEP && abs(tilt.y - lastTiltY) < TILT_STEP) return
             lastTilt = tilt.x
             lastTiltY = tilt.y
             lastTiltAt = now
@@ -133,7 +136,7 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
                     tiltPad.reset() // a restart also takes the way the phone is held now as level
                     r.send { GlyphEvent.LongPress(it) }
                     // A long press may change the toy's look: keep it, and the sensors it needs.
-                    (r.scene as? ToyScene)?.let { s -> s.lookKey?.let { ToyPrefs(this@SceneToyService).setOption(sceneId, it, s.option(it)) } }
+                    (r.scene as? ToyScene)?.let { s -> s.lookKey?.let { toyPrefs.setOption(sceneId, it, s.option(it)) } }
                     updateSensors(r.scene)
                 }
                 GlyphToy.EVENT_AOD -> r.send { GlyphEvent.AodTick(it) }
@@ -165,7 +168,7 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
         runner = SceneRunner(scene, profile.surface) { frame ->
             if (game != null && game.best > savedBest) {
                 savedBest = game.best
-                ToyPrefs(this).offerBest(sceneId, savedBest)
+                toyPrefs.offerBest(sceneId, savedBest)
             }
             try {
                 gm.setMatrixFrame(frame.toHardware(profile))
@@ -174,7 +177,8 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
             }
         }.also { it.start() }
         updateSensors(scene)
-        prefs = ToyPrefs(this).also { it.prefs.registerOnSharedPreferenceChangeListener(optionsChanged) }
+        toyPrefs.prefs.registerOnSharedPreferenceChangeListener(optionsChanged)
+        listening = true
         val r = runner
         feeds = startFeeds(scene) { event -> r?.send(event) }
         Log.i(TAG, "$sceneId started on ${profile.displayName}")
@@ -199,8 +203,8 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        prefs?.prefs?.unregisterOnSharedPreferenceChangeListener(optionsChanged)
-        prefs = null
+        if (listening) toyPrefs.prefs.unregisterOnSharedPreferenceChangeListener(optionsChanged)
+        listening = false
         sensors?.unregisterListener(gravity)
         sensors = null
         feeds.forEach { it.stop() }
@@ -264,12 +268,12 @@ class FocusToyService : SceneToyService("focus") {
 
     /** Restored here, after the runner's start (which resets the scene). */
     override fun startFeeds(scene: GlyphScene, send: SendEvent): List<ToyFeed> {
-        ToyPrefs(this).focusState?.let { (scene as? FocusTimerScene)?.restore(it) }
+        toyPrefs.focusState?.let { (scene as? FocusTimerScene)?.restore(it) }
         return listOf(clockFeed(send))
     }
 
     override fun onClosing(scene: GlyphScene) {
-        (scene as? FocusTimerScene)?.let { ToyPrefs(this).focusState = it.save() }
+        (scene as? FocusTimerScene)?.let { toyPrefs.focusState = it.save() }
     }
 }
 

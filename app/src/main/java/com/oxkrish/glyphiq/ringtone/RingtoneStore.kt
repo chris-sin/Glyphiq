@@ -61,7 +61,7 @@ object RingtoneStore {
     fun save(context: Context, bytes: ByteArray, title: String, folder: RingtoneFolder): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "${fileName(title)}.ogg")
+            put(MediaStore.Audio.Media.DISPLAY_NAME, oggName(title))
             put(MediaStore.Audio.Media.TITLE, title)
             put(MediaStore.Audio.Media.MIME_TYPE, "audio/ogg")
             put(MediaStore.Audio.Media.RELATIVE_PATH, folder.relativePath)
@@ -92,8 +92,11 @@ object RingtoneStore {
     }
 
     /** A safe file name: letters, digits and a few separators only, so a title can't escape the folder. */
-    fun fileName(title: String): String =
+    private fun fileName(title: String): String =
         title.trim().replace(Regex("[^A-Za-z0-9 _().-]"), "_").trim('.', ' ').take(60).ifBlank { "glyph_ringtone" }
+
+    /** The file a save of [title] asks MediaStore for. */
+    fun oggName(title: String): String = "${fileName(title)}.ogg"
 
     /** True when we may change the system ringtone; otherwise call [requestWriteSettings]. */
     fun canSetRingtone(context: Context) = Settings.System.canWrite(context)

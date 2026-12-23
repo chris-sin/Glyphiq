@@ -14,7 +14,6 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -37,7 +36,7 @@ object EventMonitor {
     private var settings: TriggerSettings? = null
 
     /** The light [e] shows, as set by the user. */
-    fun light(s: TriggerSettings, e: PhoneEvent): LightMaker {
+    private fun light(s: TriggerSettings, e: PhoneEvent): LightMaker {
         val look = s.eventLook(e)
         val values = s.eventValues(e, look)
         val moment = e.moment()
@@ -151,7 +150,7 @@ object EventMonitor {
         val c = app ?: return
         val s = settings ?: return
         val sensors = c.getSystemService(SensorManager::class.java)
-        val want = s.lights(PhoneEvent.SHAKE) && c.getSystemService(PowerManager::class.java).isInteractive
+        val want = s.lights(PhoneEvent.SHAKE) && c.screenOn()
         shakes.threshold = ShakeDetector.LEVELS.getOrElse(s.shakeLevel) { ShakeDetector.LEVELS[1] }.second
         if (want == shaking) return
         shaking = want
@@ -188,12 +187,7 @@ object EventMonitor {
         val c = context.applicationContext
         app = c
         settings = TriggerSettings(c).also { it.prefs.registerOnSharedPreferenceChangeListener(prefsListener) }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(VOLUME_CHANGED)
-        }
-        ContextCompat.registerReceiver(c, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        c.listenFor(receiver, Intent.ACTION_SCREEN_OFF, Intent.ACTION_SCREEN_ON, VOLUME_CHANGED)
         // System UI (an app, not the system) sends the unlock, so a not-exported receiver never gets it.
         // Only the system may send this protected broadcast, so exporting it is safe.
         ContextCompat.registerReceiver(c, receiver, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)

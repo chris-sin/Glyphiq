@@ -3,10 +3,9 @@ package com.oxkrish.glyphiq.show
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import android.util.Log
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
+import com.oxkrish.glyphiq.glyph.startForegroundMode
 import com.oxkrish.glyphiq.live.EffectPrefs
 import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.prefs.float
@@ -83,12 +82,7 @@ object GlyphShow {
     }
 
     private fun launch(context: Context) {
-        try {
-            ContextCompat.startForegroundService(context, Intent(context, GlyphShowService::class.java))
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not start the animation", e)
-            _problem.value = BACKGROUND_START_REFUSED
-        }
+        if (!context.startForegroundMode(GlyphShowService::class.java, TAG, "the animation")) _problem.value = BACKGROUND_START_REFUSED
     }
 }
 

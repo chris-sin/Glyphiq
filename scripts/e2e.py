@@ -771,7 +771,8 @@ def step_events():
     wait_text("Try it", 6)
     t = device_time()
     tap("Try it", scroll=False)
-    expect_frames(t, min_frames=20, min_lit=1, what="Volume and torch 'Try it'")
+    # Nothing logs about 20 frames of it, the first and last of which may be dark (fading).
+    expect_frames(t, min_frames=12, min_lit=1, distinct=3, what="Volume and torch 'Try it'")
     time.sleep(3)
     back()
 

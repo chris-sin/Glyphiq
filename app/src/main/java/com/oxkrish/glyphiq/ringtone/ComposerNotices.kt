@@ -14,6 +14,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
+/** A one-off message from the ringtone editor, shown as a snackbar. */
+data class Notice(val text: String, val kind: Kind = Kind.INFO, val action: Action? = null) {
+    enum class Kind { INFO, SUCCESS, ERROR }
+    enum class Action { SET_AS }
+}
+
 /**
  * The ringtone editor's outcomes ("Saved", errors, "Cancelled") as Nothing-style snackbars. Shown
  * at app level, not inside the editor, because the editor closes itself when a load fails or is
@@ -29,12 +35,12 @@ fun ComposerNotices(composer: RingtoneComposer, modifier: Modifier = Modifier) {
             scope.launch {
                 val use = composer.use
                 val r = snackbar.showSnackbar(NoticeVisuals(n, use.action))
-                if (r == SnackbarResult.ActionPerformed && n.action == RingtoneComposer.Notice.Action.SET_AS) composer.setAs(use)
+                if (r == SnackbarResult.ActionPerformed && n.action == Notice.Action.SET_AS) composer.setAs(use)
             }
         }
     }
     SnackbarHost(snackbar, modifier) { data ->
-        val error = (data.visuals as? NoticeVisuals)?.notice?.kind == RingtoneComposer.Notice.Kind.ERROR
+        val error = (data.visuals as? NoticeVisuals)?.notice?.kind == Notice.Kind.ERROR
         Snackbar(
             data,
             // Nothing-style toast: dark pill, white text; red only for errors.
@@ -47,12 +53,12 @@ fun ComposerNotices(composer: RingtoneComposer, modifier: Modifier = Modifier) {
     }
 }
 
-private class NoticeVisuals(val notice: RingtoneComposer.Notice, setAs: String) : SnackbarVisuals {
+private class NoticeVisuals(val notice: Notice, setAs: String) : SnackbarVisuals {
     override val message: String = notice.text
-    override val actionLabel: String? = if (notice.action == RingtoneComposer.Notice.Action.SET_AS) setAs else null
+    override val actionLabel: String? = if (notice.action == Notice.Action.SET_AS) setAs else null
     override val withDismissAction: Boolean = true
     override val duration: SnackbarDuration =
-        if (notice.action != null || notice.kind == RingtoneComposer.Notice.Kind.ERROR || notice.text.length > 80) {
+        if (notice.action != null || notice.kind == Notice.Kind.ERROR || notice.text.length > 80) {
             SnackbarDuration.Long
         } else {
             SnackbarDuration.Short

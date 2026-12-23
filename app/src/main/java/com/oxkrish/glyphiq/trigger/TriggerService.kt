@@ -5,11 +5,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import android.util.Log
 import com.oxkrish.glyphiq.MainActivity
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
 import com.oxkrish.glyphiq.glyph.enterForeground
 import com.oxkrish.glyphiq.glyph.foregroundNotification
+import com.oxkrish.glyphiq.glyph.startForegroundMode
 
 /**
  * Keeps the battery and event lights listening when there's no notification access to do it (Android
@@ -48,8 +48,7 @@ class TriggerService : Service() {
         private const val NOTIFICATION_ID = 9
 
         fun start(context: Context) {
-            runCatching { context.startForegroundService(Intent(context, TriggerService::class.java)) }
-                .onFailure { Log.w(TAG, "Could not start the battery lights", it) }
+            context.startForegroundMode(TriggerService::class.java, TAG, "the battery lights")
         }
 
         fun stop(context: Context) {

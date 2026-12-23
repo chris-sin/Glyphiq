@@ -1,7 +1,7 @@
 package com.glyphiq.core.moments
 
-import com.glyphiq.core.moments.MomentLooks.look
-import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.moments.OwnLooks.own
+import com.glyphiq.core.render.DIE_PIPS
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.bell
@@ -10,12 +10,16 @@ import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.insideFlame
 import com.glyphiq.core.render.insideStar
 import com.glyphiq.core.render.outline
+import com.glyphiq.core.render.outlined
 import com.glyphiq.core.render.pointOn
 import com.glyphiq.core.render.smooth
+import com.glyphiq.core.render.soundWave
+import com.glyphiq.core.render.spell
 import com.glyphiq.core.render.stroke
 import com.glyphiq.core.render.strokes
 import com.glyphiq.core.render.turnsOf
 import com.glyphiq.core.render.unit
+import com.glyphiq.core.render.waveAt
 import com.glyphiq.core.render.window
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.EffectParam
@@ -35,9 +39,6 @@ import kotlin.math.sin
  */
 internal object DeviceLooks {
     private const val FULL = 255
-
-    private fun own(id: String, title: String, description: String, section: MomentSection, pass: Long, vararg params: EffectParam, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
-        look(id, title, description, section, *params, centre = false, pass = { pass }, draw = draw)
 
     /** A slow wobble in -1..1, its own for each [seed]: the sum of two sines, so it never repeats exactly. */
     private fun drift(t: Long, seed: Int, ms: Double = 1700.0): Double {
@@ -64,7 +65,7 @@ internal object DeviceLooks {
         }
         val n = m.num("waves", 2f).toInt()
         for (k in 0 until n) {
-            val r = 3 + ((t % 1500) / 1500.0 + k.toDouble() / n) % 1.0 * 9
+            val r = 3 + waveAt(t, 1500, k, n) * 9
             c.arcStroke(12.0, 16.0, r, sway - 0.07, sway + 0.07, FULL)
         }
     }
@@ -75,8 +76,7 @@ internal object DeviceLooks {
         EffectParam.toggle("sea", "Sea", true, LOOK),
     ) { c, t, m ->
         fun tower(u: Double, v: Double) = v in 12.5..21.0 && abs(u - 12) <= 1.6 + (v - 12.5) * 0.18
-        c.outline(FULL) { u, v -> tower(u, v) }
-        c.area(m.shade(60)) { u, v -> tower(u, v) }
+        c.outlined(m.shade(60)) { u, v -> tower(u, v) }
         c.dot(12.0, 10.5, 1.6, FULL)
         val beams = m.num("beams", 1f).toInt()
         val turn = t / 3000.0
@@ -95,8 +95,7 @@ internal object DeviceLooks {
         EffectParam("flicker", "Flicker", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
     ) { c, t, m ->
         fun glass(u: Double, v: Double) = abs(u - 12) <= 5.5 && v in 7.5..19.5
-        c.outline(FULL) { u, v -> glass(u, v) }
-        c.area(m.shade(50)) { u, v -> glass(u, v) }
+        c.outlined(m.shade(50)) { u, v -> glass(u, v) }
         c.arcStroke(12.0, 7.0, 3.0, 0.75, 1.25, FULL)
         c.stroke(8.0, 20.5, 16.0, 20.5, FULL)
         val k = m.num("flicker", 0.5f)
@@ -109,8 +108,7 @@ internal object DeviceLooks {
         "torch-candle", "Candle", "A tall candle, its flame swaying and a glow around it", MomentSection.TORCH, 3000,
         EffectParam.toggle("halo", "Glow", true, LOOK),
     ) { c, t, m ->
-        c.outline(FULL) { u, v -> abs(u - 12) <= 2.5 && v in 13.0..23.0 }
-        c.area(m.shade(50)) { u, v -> abs(u - 12) <= 2.5 && v in 13.0..23.0 }
+        c.outlined(m.shade(50)) { u, v -> abs(u - 12) <= 2.5 && v in 13.0..23.0 }
         c.stroke(12.0, 12.8, 12.0, 11.8, FULL)
         val lean = 0.5 * drift(t, 3, 1500.0)
         c.area(FULL) { u, v -> insideFlame(u - lean * (11.5 - v) / 6, v, 12.0, 11.5, 6.0 + 0.6 * drift(t, 4, 800.0), 1.8) }
@@ -122,8 +120,7 @@ internal object DeviceLooks {
         EffectParam("rays", "Rays", 4f, 12f, 8f, 1f),
     ) { c, t, m ->
         fun glass(u: Double, v: Double) = hypot(u - 12, v - 10) <= 5.0 || (abs(u - 12) <= 2.6 && v in 10.0..16.0)
-        c.outline(FULL) { u, v -> glass(u, v) }
-        c.area(m.shade(60)) { u, v -> glass(u, v) }
+        c.outlined(m.shade(60)) { u, v -> glass(u, v) }
         for (y in listOf(17.0, 18.5)) c.stroke(10.0, y, 14.0, y, FULL)
         c.strokes(listOf(10.8 to 12.5, 11.6 to 10.5, 12.4 to 12.5, 13.2 to 10.5), FULL)
         val n = m.num("rays", 8f).toInt()
@@ -170,8 +167,7 @@ internal object DeviceLooks {
         val p = m.num("points", 5f).toInt()
         val turns = t / 12000.0
         val r = 9.0 + 1.2 * sin(2 * PI * t / 1800.0)
-        c.outline(FULL) { u, v -> insideStar(u, v, 12.0, 12.0, r, p, turns, 0.42) }
-        c.area(m.shade(60)) { u, v -> insideStar(u, v, 12.0, 12.0, r, p, turns, 0.42) }
+        c.outlined(m.shade(60)) { u, v -> insideStar(u, v, 12.0, 12.0, r, p, turns, 0.42) }
         c.dot(12.0, 12.0, 1.5, FULL)
     }
 
@@ -182,7 +178,7 @@ internal object DeviceLooks {
         val n = m.num("rings", 3f).toInt()
         c.dot(12.0, 12.0, 2.0, FULL)
         for (k in 0 until n) {
-            val r = 3.5 + ((t % 2400) / 2400.0 + k.toDouble() / n) % 1.0 * 8
+            val r = 3.5 + waveAt(t, 2400, k, n) * 8
             c.arcStroke(12.0, 12.0, r, 0.0, 1.0, FULL)
         }
         c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) > 3 }
@@ -245,9 +241,8 @@ internal object DeviceLooks {
             val face = if (s > 0.15) 1 + (hash01((t / 140).toInt(), d) * 6).toInt() else 1 + (hash01(17, d) * 6).toInt()
             val co = cos(angle); val si = sin(angle)
             fun local(u: Double, v: Double) = (co * (u - cx) + si * (v - cy)) to (-si * (u - cx) + co * (v - cy))
-            c.outline(FULL) { u, v -> val (x, y) = local(u, v); abs(x) <= half && abs(y) <= half }
-            c.area(m.shade(50)) { u, v -> val (x, y) = local(u, v); abs(x) <= half && abs(y) <= half }
-            for ((px, py) in PIPS[face - 1]) {
+            c.outlined(m.shade(50)) { u, v -> val (x, y) = local(u, v); abs(x) <= half && abs(y) <= half }
+            for ((px, py) in DIE_PIPS[face - 1]) {
                 val ox = px * half * 0.5; val oy = py * half * 0.5
                 c.dot(cx + co * ox - si * oy, cy + si * ox + co * oy, if (n == 1) 1.0 else 0.7, FULL)
             }
@@ -265,8 +260,7 @@ internal object DeviceLooks {
             val r = 7.5 * (1 + k * sin(3 * a + t * 0.03) + k * 0.6 * sin(2 * a - t * 0.021))
             return hypot(u - 12, (v - 14) * 1.25) <= r && v <= 20
         }
-        c.outline(FULL) { u, v -> inside(u, v) }
-        c.area(m.shade(60)) { u, v -> inside(u, v) }
+        c.outlined(m.shade(60)) { u, v -> inside(u, v) }
         if (m.flag("face")) {
             val dx = 6 * k * sin(t * 0.03)
             c.dot(9.5 + dx, 12.5, 0.9, FULL); c.dot(14.5 + dx, 12.5, 0.9, FULL)
@@ -284,8 +278,7 @@ internal object DeviceLooks {
         // Its own frame: the handle's end at (12, 22), the head above it.
         fun local(u: Double, v: Double) = (co * (u - 12) + si * (v - 22)) to (-si * (u - 12) + co * (v - 22))
         fun world(x: Double, y: Double) = (12 + co * x - si * y) to (22 + si * x + co * y)
-        c.outline(FULL) { u, v -> val (x, y) = local(u, v); hypot(x / 5.5, (y + 14) / 7.0) <= 1 }
-        c.area(m.shade(50)) { u, v -> val (x, y) = local(u, v); hypot(x / 5.5, (y + 14) / 7.0) <= 1 }
+        c.outlined(m.shade(50)) { u, v -> val (x, y) = local(u, v); hypot(x / 5.5, (y + 14) / 7.0) <= 1 }
         val (h0x, h0y) = world(0.0, 0.0); val (h1x, h1y) = world(0.0, -7.0)
         c.stroke(h0x, h0y, h1x, h1y, FULL, 1.4)
         val n = m.num("beads", 5f).toInt()
@@ -321,8 +314,7 @@ internal object DeviceLooks {
         EffectParam("bubbles", "Bubbles", 4f, 14f, 8f, 1f),
     ) { c, t, m ->
         fun bottle(u: Double, v: Double) = (abs(u - 12) <= 4.5 && v in 10.0..22.0) || (abs(u - 12) <= 1.8 && v in 4.0..10.0) || (abs(u - 12) <= 4.5 - (10 - v) && v in 7.0..10.0)
-        c.outline(FULL) { u, v -> bottle(u, v) }
-        c.area(m.shade(50)) { u, v -> bottle(u, v) }
+        c.outlined(m.shade(50)) { u, v -> bottle(u, v) }
         val n = m.num("bubbles", 8f).toInt()
         val fizz = window(t, 100, 1500)
         for (i in 0 until n) {
@@ -336,15 +328,14 @@ internal object DeviceLooks {
 
     val jingle = own(
         "jingle", "Jingle", "A bell rings out with every shake, then hangs still", MomentSection.SHAKE, 2400,
-        EffectParam.toggle("waves", "Sound waves", true, LOOK),
+        LookParams.SOUND_WAVES,
     ) { c, t, m ->
         val s = shaking(t)
         val swing = sin(t * 0.022)
         c.bell(12.0, 5.0, 0.5 * s * swing, FULL, -0.3 * s * swing)
         if (m.flag("waves") && s > 0.25) for (k in 0 until 2) {
             val r = 9.0 + k * 1.8
-            c.arcStroke(12.0, 11.0, r, 0.18, 0.32, FULL)
-            c.arcStroke(12.0, 11.0, r, 0.68, 0.82, FULL)
+            c.soundWave(12.0, 11.0, r, FULL)
         }
         c.rim(m.shade(60))
     }
@@ -375,8 +366,7 @@ internal object DeviceLooks {
         val n = m.num("coils", 5f).toInt()
         val pts = (0..n * 2).map { k -> (if (k == 0 || k == n * 2) 12.0 else if (k % 2 == 1) 8.0 else 16.0) to 3.5 + (bottom - 3.5) * k / (n * 2) }
         c.strokes(pts, FULL, 0.8)
-        c.outline(FULL) { u, v -> abs(u - 12) <= 3.5 && v in bottom..bottom + 5 }
-        c.area(m.shade(60)) { u, v -> abs(u - 12) <= 3.5 && v in bottom..bottom + 5 }
+        c.outlined(m.shade(60)) { u, v -> abs(u - 12) <= 3.5 && v in bottom..bottom + 5 }
     }
 
     val word = own(
@@ -384,24 +374,13 @@ internal object DeviceLooks {
         EffectParam("jitter", "Jitter", 0.3f, 1f, 0.7f, group = LOOK, unit = "%"),
     ) { c, t, m ->
         val k = m.num("jitter", 0.7f) * shaking(t) * 3
-        var x = ((c.size - com.glyphiq.core.render.PixelFont.width("SHAKE")) / 2.0).roundToInt()
-        "SHAKE".forEachIndexed { i, ch ->
+        c.spell("SHAKE", FULL) { i ->
             val dx = (k * (hash01((t / 70).toInt(), i) * 2 - 1)).roundToInt()
             val dy = (k * (hash01((t / 70).toInt(), i + 50) * 2 - 1)).roundToInt()
-            c.text(ch.toString(), x + dx, (c.unit * 10).roundToInt() + dy, FULL)
-            x += com.glyphiq.core.render.PixelFont.width(ch.toString()) + 1
+            dx to (c.unit * 10).roundToInt() + dy
         }
         c.rim(m.shade(60))
     }
-
-    private val PIPS = listOf(
-        listOf(0.0 to 0.0),
-        listOf(-1.0 to -1.0, 1.0 to 1.0),
-        listOf(-1.0 to -1.0, 0.0 to 0.0, 1.0 to 1.0),
-        listOf(-1.0 to -1.0, 1.0 to -1.0, -1.0 to 1.0, 1.0 to 1.0),
-        listOf(-1.0 to -1.0, 1.0 to -1.0, 0.0 to 0.0, -1.0 to 1.0, 1.0 to 1.0),
-        listOf(-1.0 to -1.0, 1.0 to -1.0, -1.0 to 0.0, 1.0 to 0.0, -1.0 to 1.0, 1.0 to 1.0),
-    )
 
     val torch = listOf(beam, lighthouse, lantern, candle, bulb, spot, fireflies, star, floodlight, campfire)
     val shake = listOf(snowGlobe, dice, jelly, maraca, seismo, soda, jingle, scatter, spring, word)

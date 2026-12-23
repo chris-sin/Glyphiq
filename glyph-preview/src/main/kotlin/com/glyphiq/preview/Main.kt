@@ -87,13 +87,15 @@ private class LiveViewer {
         }
     }.apply { preferredSize = Dimension(540, 540) }
 
-    private fun nowMs() = (System.nanoTime() - startNs) / 1_000_000 - sceneStartMs
+    private fun sinceStartMs() = (System.nanoTime() - startNs) / 1_000_000
+
+    private fun nowMs() = sinceStartMs() - sceneStartMs
 
     private fun newPlayer() = ScenePlayer(scene, profile.surface) { frame = it; canvas.repaint() }
 
     private fun switchScene(next: GlyphScene) {
         scene = next
-        sceneStartMs = (System.nanoTime() - startNs) / 1_000_000
+        sceneStartMs = sinceStartMs()
         player = newPlayer()
         player.restart()
     }

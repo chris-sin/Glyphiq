@@ -1,6 +1,5 @@
 package com.glyphiq.core.ringtone
 
-import com.glyphiq.core.device.MatrixSurface
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -172,22 +171,5 @@ class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
         const val NORMALISED_RMS = 0.3
         /** Per-frame glide towards the latest capture. */
         const val GLIDE = 0.4f
-    }
-}
-
-/**
- * Runs a ringtone effect live: one call to [next] per 60 Hz frame gives the matrix row in raw
- * units (0..4095, the ringtone and SDK scale), dark outside the LED circle.
- */
-class LiveLights(private val surface: MatrixSurface, effect: RingtoneEffect, values: EffectValues = effect.defaults()) {
-    private val renderer = effect.renderer(Grid(surface.size), values)
-    private val buf = FloatArray(surface.channelCount)
-    private var frame = 0
-
-    fun next(features: AudioFeatures): IntArray {
-        buf.fill(0f)
-        renderer.render(frame, features, buf)
-        frame = if (frame == Int.MAX_VALUE) 0 else frame + 1
-        return buf.toRow(surface)
     }
 }

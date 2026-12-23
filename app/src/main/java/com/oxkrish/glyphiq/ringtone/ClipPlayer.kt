@@ -26,7 +26,6 @@ class ClipPlayer(clip: AudioClip) {
     private var startFrame = 0
 
     val durationMs: Double = frames * 1000.0 / rate
-    val playing: Boolean get() = running
     val positionMs: Double get() = currentFrame() * 1000.0 / rate
     /** Every sample has been played. */
     val finished: Boolean get() = currentFrame() >= frames

@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.render.PathShape
+import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.render.Solid
 import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
@@ -28,8 +29,6 @@ import kotlin.math.sqrt
  * looping. All drawn with the shared [Field] kit and props (the record, wireframes, springs).
  */
 object RetroEffects {
-    private const val TAU = 2 * PI
-
     /** The shared record, spun by the music: grooves are the spectrum, the shine turns with it, beats jog it back. */
     val turntable = fieldEffect(
         "turntable", "Turntable", "A spinning record whose grooves light with the spectrum; every beat jogs it back like a scratch",
@@ -62,50 +61,43 @@ object RetroEffects {
     }
 
     /** A cassette: reels turn with the energy, tape winds from one to the other, a beat wobbles the shell. */
-    val mixtape = object : RingtoneEffect(
+    val mixtape = fieldEffect(
         "mixtape", "Mixtape", "A cassette: the reels turn with the music, the tape winds across and the tape turns over from side A to B",
-        listOf(
-            p("speed", "Reel speed", 0.2f, 2f, 1f),
-            count("spokes", "Spokes", 2, 6, 3),
-            p("wobble", "Wobble on beats", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
-        ),
-        RETRO, sync = SyncDefaults(Follow.BEAT, fadeMs = 220f),
-    ) {
-        override fun draw(grid: Grid, v: EffectValues): EffectDraw {
-            val g = grid
-            val field = Field(g)
-            val shake = Spring(stiffness = 0.2, damping = 0.7)
-            var spin = 0.0
-            val spokes = v.int("spokes")
-            val w = g.s(9.5); val h = g.s(6.0)
-            return EffectDraw { m, out ->
-                field.out = out
-                if (m.hit) shake.kick(0.35 * v["wobble"])
-                val dy = shake.step()
-                spin += v["speed"] * (0.02 + 0.08 * m.energy) * 2
-                val cy = g.c + dy
-                val beat = 0.5 + 0.5 * m.pulse
-                // The shell: a rounded outline, brighter on the beat.
-                field.area(g.c, cy, w + 1.5) { x, y ->
-                    val ex = max(abs(x - g.c) - (w - 2), 0.0); val ey = max(abs(y - cy) - (h - 2), 0.0)
-                    0.55 * beat * ringAt(hypot(ex, ey), 2.0, 0.9)
-                }
-                // Tape left on each reel: winds from left to right over 40 s, then the tape turns over.
-                val wound = (m.frame / (40.0 * FPS)) % 1.0
-                val label = if ((m.frame / (40 * FPS)) % 2 == 0) "A" else "B"
-                for ((side, full) in listOf(-1 to 1 - wound, 1 to wound)) {
-                    val rx = g.c + side * g.s(4.2); val ry = cy + g.s(1.0)
-                    val r = g.s(1.6) + g.s(1.4) * full
-                    field.ring(rx, ry, r, 0.35 + 0.35 * m.energy, 1.0)
-                    for (k in 0 until spokes) {
-                        val a = spin * side + k * TAU / spokes
-                        field.line(rx, ry, rx + cos(a) * g.s(1.3), ry + sin(a) * g.s(1.3), 0.7 * beat)
-                    }
-                }
-                // The tape between the reels, and the label with the words.
-                field.line(g.c - g.s(4.2), cy + g.s(3.4), g.c + g.s(4.2), cy + g.s(3.4), 0.3 + 0.4 * m.energy)
-                field.canvas { text(label, ((size - com.glyphiq.core.render.PixelFont.width(label)) / 2.0).toInt(), (cy - g.s(4.6)).toInt(), (120 + 120 * beat).toInt()) }
+        RETRO, SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
+        p("speed", "Reel speed", 0.2f, 2f, 1f),
+        count("spokes", "Spokes", 2, 6, 3),
+        pct("wobble", "Wobble on beats", 0.6f, MUSIC),
+    ) { g, v ->
+        val shake = Spring(stiffness = 0.2, damping = 0.7)
+        var spin = 0.0
+        val spokes = v.int("spokes")
+        val w = g.s(9.5); val h = g.s(6.0);
+        { m ->
+            if (m.hit) shake.kick(0.35 * v["wobble"])
+            val dy = shake.step()
+            spin += v["speed"] * (0.02 + 0.08 * m.energy) * 2
+            val cy = g.c + dy
+            val beat = 0.5 + 0.5 * m.pulse
+            // The shell: a rounded outline, brighter on the beat.
+            area(g.c, cy, w + 1.5) { x, y ->
+                val ex = max(abs(x - g.c) - (w - 2), 0.0); val ey = max(abs(y - cy) - (h - 2), 0.0)
+                0.55 * beat * ringAt(hypot(ex, ey), 2.0, 0.9)
             }
+            // Tape left on each reel: winds from left to right over 40 s, then the tape turns over.
+            val wound = (m.frame / (40.0 * FPS)) % 1.0
+            val label = if ((m.frame / (40 * FPS)) % 2 == 0) "A" else "B"
+            for ((side, full) in listOf(-1 to 1 - wound, 1 to wound)) {
+                val rx = g.c + side * g.s(4.2); val ry = cy + g.s(1.0)
+                val r = g.s(1.6) + g.s(1.4) * full
+                ring(rx, ry, r, 0.35 + 0.35 * m.energy, 1.0)
+                for (k in 0 until spokes) {
+                    val a = spin * side + k * TAU / spokes
+                    line(rx, ry, rx + cos(a) * g.s(1.3), ry + sin(a) * g.s(1.3), 0.7 * beat)
+                }
+            }
+            // The tape between the reels, and the label with the words.
+            line(g.c - g.s(4.2), cy + g.s(3.4), g.c + g.s(4.2), cy + g.s(3.4), 0.3 + 0.4 * m.energy)
+            canvas { text(label, ((size - PixelFont.width(label)) / 2.0).toInt(), (cy - g.s(4.6)).toInt(), (120 + 120 * beat).toInt()) }
         }
     }
 
@@ -114,9 +106,9 @@ object RetroEffects {
         "vu-meter", "VU meter", "A hi-fi needle meter: it overshoots on every hit and settles; the red zone glows when the music peaks",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 300f), LookDefaults(contrast = 1.1f),
         choice("meters", "Meters", listOf("One", "Bass and treble"), 0),
-        p("weight", "Needle weight", 0f, 1f, 0.5f, unit = "%"),
+        pct("weight", "Needle weight", 0.5f),
         toggle("ticks", "Scale", true, LOOK),
-        p("kick", "Kick on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("kick", "Kick on hits", 0.6f, MUSIC),
     ) { g, v ->
         val pair = v.int("meters") == 1
         val stiff = 0.04 + 0.16 * (1 - v["weight"])
@@ -158,7 +150,7 @@ object RetroEffects {
         count("horizon", "Horizon", -3, 5, 2),
         count("lines", "Grid lines", 3, 9, 5),
         toggle("mountains", "Mountains", true, LOOK),
-        p("dip", "Dip on drops", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
+        pct("dip", "Dip on drops", 0.5f, MUSIC),
     ) { g, v ->
         val dip = Spring(stiffness = 0.15, damping = 0.75)
         val verticals = v.int("lines");
@@ -200,7 +192,7 @@ object RetroEffects {
         RETRO, SyncDefaults(Follow.BASS, fadeMs = 360f), LookDefaults(contrast = 1.3f),
         choice("lamp", "Lamp", listOf("Classic", "Globe", "None"), 0),
         count("blobs", "Blobs", 3, 8, 5),
-        p("goo", "Gooeyness", 0f, 1f, 0.5f, unit = "%"),
+        pct("goo", "Gooeyness", 0.5f),
     ) { g, v ->
         val n = v.int("blobs")
         val lamp = v.int("lamp")
@@ -244,7 +236,7 @@ object RetroEffects {
         count("tiles", "Tile size", 1, 3, 2),
         p("spin", "Spin", 0f, 1f, 0.4f),
         toggle("beams", "Specks round the edge", true, LOOK),
-        p("sparkle", "Sparkle", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("sparkle", "Sparkle", 0.6f, MUSIC),
     ) { g, v ->
         val tile = v.int("tiles")
         val r = g.s(7.5)
@@ -328,7 +320,7 @@ object RetroEffects {
         choice("shape", "Shape", listOf("Cube", "Pyramid", "Diamond", "Coin"), 0),
         p("spin", "Spin", 0f, 1.5f, 0.6f),
         p("width", "Edge width", 0.8f, 2f, 1.1f),
-        p("knock", "Knock on beats", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("knock", "Knock on beats", 0.6f, MUSIC),
     ) { g, v ->
         val solid = listOf(Solid.cube, Solid.pyramid, Solid.diamond, Solid.coin()).getOrElse(v.int("shape")) { Solid.cube }
         val knock = Spring(stiffness = 0.0, damping = 0.9)
@@ -350,7 +342,7 @@ object RetroEffects {
     val boombox = fieldEffect(
         "boombox", "Boombox", "A 90s boombox: its two speakers pump with the bass and the tape deck's meters dance between them",
         RETRO, SyncDefaults(Follow.BASS, fadeMs = 220f), LookDefaults(contrast = 1.15f),
-        p("pump", "Speaker pump", 0f, 1f, 0.7f, group = MUSIC, unit = "%"),
+        pct("pump", "Speaker pump", 0.7f, MUSIC),
         toggle("handle", "Handle", true, LOOK),
         toggle("meters", "Meters", true, LOOK),
     ) { g, v ->
@@ -358,10 +350,7 @@ object RetroEffects {
         val handle = v.flag("handle")
         val meters = v.flag("meters")
         val cones = List(2) { Spring(0.0, 0.25, 0.6) }
-        val x0 = g.s(2.0); val x1 = g.s(22.0); val y0 = g.s(8.0); val y1 = g.s(18.5)
-        fun Field.box(a: Double, b: Double, c: Double, d: Double, v: Double) {
-            line(a, b, c, b, v); line(a, d, c, d, v); line(a, b, a, d, v); line(c, b, c, d, v)
-        };
+        val x0 = g.s(2.0); val x1 = g.s(22.0); val y0 = g.s(8.0); val y1 = g.s(18.5);
         { m ->
             box(x0, y0, x1, y1, 0.35)
             if (handle) {
@@ -390,7 +379,7 @@ object RetroEffects {
         "channel-surf", "Channel surf", "An old CRT flicking through channels on the beat: test bars, a bouncing ball, a waveform and snow, with scanlines",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.1f),
         choice("every", "Change every", listOf("1 beat", "2 beats", "4 beats", "8 beats"), 2),
-        p("snow", "Snow", 0f, 1f, 0.3f, unit = "%"),
+        pct("snow", "Snow", 0.3f),
         toggle("scanlines", "Scanlines", true, LOOK),
     ) { g, v ->
         val every = 1 shl v.int("every")
@@ -404,7 +393,7 @@ object RetroEffects {
         val inside = { x: Int, y: Int -> x > lo && x < hi && y > top && y < bottom };
         frame@{ m ->
             if (m.hit && m.beats % every == 0) { channel = (channel + 1) % 4; switching = 6 }
-            line(lo, top, hi, top, 0.3); line(lo, bottom, hi, bottom, 0.3); line(lo, top, lo, bottom, 0.3); line(hi, top, hi, bottom, 0.3)
+            box(lo, top, hi, bottom, 0.3)
             if (switching > 0) {
                 switching--
                 val w = (hi - lo) * switching / 6.0
@@ -457,7 +446,7 @@ object RetroEffects {
         var vx = 0.71; var vy = -0.7
         var flash = 0.0
         fun Field.shape(cx: Double, cy: Double, v: Double) = when (shape) {
-            0 -> { line(cx - size, cy - size, cx + size, cy - size, v); line(cx - size, cy + size, cx + size, cy + size, v); line(cx - size, cy - size, cx - size, cy + size, v); line(cx + size, cy - size, cx + size, cy + size, v) }
+            0 -> box(cx - size, cy - size, cx + size, cy + size, v)
             1 -> ring(cx, cy, size, v)
             else -> { line(cx, cy - size, cx + size, cy, v); line(cx + size, cy, cx, cy + size, v); line(cx, cy + size, cx - size, cy, v); line(cx - size, cy, cx, cy - size, v) }
         };

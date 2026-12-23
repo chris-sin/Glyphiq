@@ -29,8 +29,8 @@ class Cover private constructor(val size: Int, private val shades: FloatArray, p
         /** Cells across a cover: enough to zoom and turn it smoothly on 25 dots. */
         const val SIZE = 48
         val STYLES = listOf("Shades", "Outline", "Two-tone")
-        private const val OUTLINE = 1
-        private const val TWO_TONE = 2
+        internal const val OUTLINE = 1
+        internal const val TWO_TONE = 2
 
         /** A cover from [cells] (size × size, 0..1, row-major), its levels stretched to 0..1. */
         fun of(cells: FloatArray, size: Int = SIZE): Cover {

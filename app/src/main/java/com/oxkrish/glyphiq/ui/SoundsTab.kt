@@ -1,33 +1,12 @@
 package com.oxkrish.glyphiq.ui
 
-import com.oxkrish.glyphiq.ringtone.RingtoneUse
-import com.oxkrish.glyphiq.ui.components.PillTabs
-import androidx.compose.material.icons.outlined.Call
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import com.oxkrish.glyphiq.ui.components.ModalAction
-import com.oxkrish.glyphiq.ui.components.ChoiceModal
-import com.oxkrish.glyphiq.ringtone.composerHelp
-import com.oxkrish.glyphiq.ringtone.RINGTONE_TYPES
-import com.oxkrish.glyphiq.ringtone.INPUT_TYPES
-import com.oxkrish.glyphiq.ringtone.VIDEO_TYPES
-import com.oxkrish.glyphiq.ringtone.RingtoneComposer
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.rememberLauncherForActivityResult
-import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.oxkrish.glyphiq.ui.components.NavTile
-import com.oxkrish.glyphiq.ui.components.GroupPanel
-import com.oxkrish.glyphiq.ui.components.FloatingTabsClearance
-import android.provider.Settings
-import android.content.Intent
-import android.content.Context
 import android.content.ActivityNotFoundException
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.runtime.remember
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.PlayArrow
-import com.oxkrish.glyphiq.ui.components.GlyphiqIcons
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -37,18 +16,37 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.oxkrish.glyphiq.ringtone.INPUT_TYPES
+import com.oxkrish.glyphiq.ringtone.RINGTONE_TYPES
+import com.oxkrish.glyphiq.ringtone.RingtoneComposer
+import com.oxkrish.glyphiq.ringtone.RingtoneUse
+import com.oxkrish.glyphiq.ringtone.VIDEO_TYPES
+import com.oxkrish.glyphiq.ringtone.composerHelp
+import com.oxkrish.glyphiq.ui.components.ChoiceModal
+import com.oxkrish.glyphiq.ui.components.FloatingTabsClearance
+import com.oxkrish.glyphiq.ui.components.GlyphiqIcons
+import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.InfoNote
+import com.oxkrish.glyphiq.ui.components.ModalAction
+import com.oxkrish.glyphiq.ui.components.NavTile
+import com.oxkrish.glyphiq.ui.components.PillTabs
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.TileDivider
 
 /**
  * The Sounds tab, like the Sounds tab of Nothing's Glyph app: the title, a Notifications |
@@ -60,24 +58,9 @@ import com.oxkrish.glyphiq.ui.components.SectionLabel
 @Composable
 fun SoundsTab(composer: RingtoneComposer, onEdit: () -> Unit) {
     val context = LocalContext.current
-    val pickSong = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            composer.loadAudio(uri)
-            onEdit()
-        }
-    }
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            composer.loadVideo(uri)
-            onEdit()
-        }
-    }
-    val pickRingtone = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            composer.importRingtone(uri)
-            onEdit()
-        }
-    }
+    val pickSong = rememberOpener(composer::loadAudio, onEdit)
+    val pickVideo = rememberOpener(composer::loadVideo, onEdit)
+    val pickRingtone = rememberOpener(composer::importRingtone, onEdit)
     // Starting another while one with unsaved lights is in progress asks first.
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun guarded(action: () -> Unit) {
@@ -177,6 +160,16 @@ fun SoundsTab(composer: RingtoneComposer, onEdit: () -> Unit) {
         )
     }
 }
+
+/** A file picker whose pick starts [load] and opens the editor, which shows the busy modal meanwhile. */
+@Composable
+private fun rememberOpener(load: (Uri) -> Unit, onEdit: () -> Unit) =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            load(uri)
+            onEdit()
+        }
+    }
 
 /** Android's sound settings, where the ringtone and the notification sound are chosen. */
 private fun Context.openSoundSettings() {

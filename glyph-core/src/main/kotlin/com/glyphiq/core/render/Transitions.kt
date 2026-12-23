@@ -62,7 +62,6 @@ object Transitions {
     const val IN_TIME = "intro_s"
     const val OUT = "outro"
     const val OUT_TIME = "outro_s"
-    val KEYS = setOf(IN, IN_TIME, OUT, OUT_TIME)
 
     private val labels = Transition.entries.map { it.label }
 

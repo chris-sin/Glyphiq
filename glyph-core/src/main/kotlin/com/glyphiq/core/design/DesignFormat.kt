@@ -2,6 +2,7 @@ package com.glyphiq.core.design
 
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
+import java.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -12,7 +13,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.io.IOException
 
 /**
  * The open Glyph art format (glyphmuseum.com/developers), which Glyphiq also saves its own designs in:

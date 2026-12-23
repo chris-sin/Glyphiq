@@ -96,8 +96,6 @@ internal fun Field.eye(cx: Double, cy: Double, r: Double, shape: EyeShape, close
  * springs ([Spring]) and the [Particles] pool.
  */
 object PlayfulEffects {
-    private const val TAU = 2 * PI
-
     /** A little creature dancing a different move each bar, jumping on hits and dozing off in silence. */
     val pixelPet = fieldEffect(
         "pixel-pet", "Pixel pet", "A little creature that dances a new move every bar, jumps on hits and dozes off when it goes quiet",
@@ -163,7 +161,7 @@ object PlayfulEffects {
         choice("mood", "Mood", listOf("Chill", "Hyped", "Paranoid"), 1),
         choice("eyes", "Eyes", listOf("Auto", "Dot", "Heart", "Star"), 0),
         toggle("wink", "Wink on beats", true, MUSIC),
-        p("sing", "Sings with the bass", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("sing", "Sings with the bass", 0.6f, MUSIC),
     ) { g, v ->
         val mood = v.int("mood")
         val bop = Spring(0.0, 0.15, 0.75)
@@ -207,10 +205,10 @@ object PlayfulEffects {
     val slime = fieldEffect(
         "slime", "Slime", "A wobbly jelly blob: it squashes on the bass, sloshes about and splashes droplets on hits that fall back in",
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.2f),
-        p("wobble", "Wobbliness", 0f, 1f, 0.6f, unit = "%"),
+        pct("wobble", "Wobbliness", 0.6f),
         p("size", "Size", 0.6f, 1f, 0.85f, unit = "%"),
         toggle("eyes", "Eyes", true, LOOK),
-        p("splash", "Droplets", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("splash", "Droplets", 0.6f, MUSIC),
     ) { g, v ->
         val modes = List(3) { Spring(0.0, 0.06 + 0.03 * it, 0.9) }
         val squash = Spring(1.0, 0.12, 0.8)
@@ -270,7 +268,7 @@ object PlayfulEffects {
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.1f),
         p("amount", "Amount", 0.2f, 1f, 0.6f, unit = "%"),
         p("size", "Size", 0.5f, 1.5f, 1f),
-        p("pop", "Pop on hits", 0f, 1f, 0.7f, group = MUSIC, unit = "%"),
+        pct("pop", "Pop on hits", 0.7f, MUSIC),
     ) { g, v ->
         val bubbles = Particles(18)
         val pops = Particles(10)
@@ -319,7 +317,7 @@ object PlayfulEffects {
         "heartbreak", "Heartbreak", "A heart that beats with the kick, cracks a little on each hit, breaks apart on the drop and mends again",
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(contrast = 1.2f),
         choice("style", "Style", listOf("Filled", "Outline"), 0),
-        p("beat", "Beat", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("beat", "Beat", 0.6f, MUSIC),
         count("breakEvery", "Breaks every", 8, 32, 16),
     ) { g, v ->
         val apart = Spring(0.0, 0.05, 0.85)
@@ -353,7 +351,7 @@ object PlayfulEffects {
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         choice("burst", "Burst", listOf("Peony", "Ring", "Willow"), 0),
         count("sparks", "Sparks", 8, 24, 18),
-        p("trail", "Trail", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
+        pct("trail", "Trail", 0.5f, LOOK),
     ) { g, v ->
         val rockets = Particles(6)
         val sparks = Particles(80)

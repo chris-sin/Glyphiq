@@ -35,39 +35,39 @@ import kotlin.math.sqrt
  * Shapes are soft distance fields, so they stay smooth on 25 x 25 dots.
  */
 object EyeEffects {
-    private fun pupil(default: Float = 0.5f) = EffectParam("pupil", "Pupil size", 0f, 1f, default, unit = "%")
+    private fun pupil(default: Float = 0.5f) = pct("pupil", "Pupil size", default)
     private fun spin(default: Float) = EffectParam("spin", "Spin", -1f, 1f, default)
-    private fun gaze(default: Float) = EffectParam("gaze", "Look around", 0f, 1f, default, unit = "%")
-    private fun rim(default: Float) = EffectParam("rim", "Rim", 0f, 1f, default, group = LOOK, unit = "%")
+    private fun gaze(default: Float) = pct("gaze", "Look around", default)
+    private fun rim(default: Float) = pct("rim", "Rim", default, LOOK)
     private fun iris(default: Float) = EffectParam("iris", "Iris fill", 0f, 0.4f, default, group = LOOK, unit = "%")
     private fun pupilStyle(default: Int = 0) = EffectParam.choice("pupilStyle", "Pupil", listOf("Solid", "Ring", "Hidden"), default, LOOK)
-    private fun dilate(default: Float) = EffectParam("dilate", "Pupil reacts", 0f, 1f, default, group = MUSIC, unit = "%")
-    private fun blink(default: Float) = EffectParam("blink", "Blink on beats", 0f, 1f, default, group = MUSIC, unit = "%")
+    private fun dilate(default: Float) = pct("dilate", "Pupil reacts", default, MUSIC)
+    private fun blink(default: Float) = pct("blink", "Blink on beats", default, MUSIC)
     // The lids only show while the eye blinks.
-    private fun lidCurve() = EffectParam("lidCurve", "Lid curve", 0f, 1f, 0.5f, group = LOOK, unit = "%").needing("blink")
+    private fun lidCurve() = pct("lidCurve", "Lid curve", 0.5f, LOOK).needing("blink")
     private fun lidStyle() = EffectParam.choice("lidStyle", "Lids close", listOf("Top and bottom", "From the sides"), 0, LOOK).needing("blink")
     private fun blinkStyle() = EffectParam.choice("blinkStyle", "Blink", listOf("Lids", "Squash"), 0, LOOK).needing("blink")
-    private fun nerves() = EffectParam("nerves", "Nerves", 0f, 1f, 0f, group = MUSIC, unit = "%")
-    private fun whirl(default: Float) = EffectParam("whirl", "Beat whirl", 0f, 1f, default, group = MUSIC, unit = "%")
+    private fun nerves() = pct("nerves", "Nerves", 0f, MUSIC)
+    private fun whirl(default: Float) = pct("whirl", "Beat whirl", default, MUSIC)
 
     /** The shared eye: rim, iris fill, pupil, gaze, blinks and spin. One per running effect. */
-    private class Eye(private val g: Grid, private val v: EffectValues) {
-        private val rim = v.getOrNull("rim") ?: 0f
-        private val iris = v.getOrNull("iris") ?: 0f
+    private class Eye(private val g: Grid, v: EffectValues) {
+        private val rim = v["rim"]
+        private val iris = v["iris"]
         /** Pupil style: 0 solid, 1 ring, 2 hidden. */
-        val style = (v.getOrNull("pupilStyle") ?: 0f).toInt()
-        private val dilate = v.getOrNull("dilate") ?: 0f
-        private val blink = v.getOrNull("blink") ?: 0f
-        private val lidCurve = v.getOrNull("lidCurve") ?: 0.5f
+        val style = v["pupilStyle"].toInt()
+        private val dilate = v["dilate"]
+        private val blink = v["blink"]
+        private val lidCurve = v["lidCurve"]
         /** Lids meeting in a vertical line from left and right, like a reptile's (a dragon's eye). */
-        private val sideLids = (v.getOrNull("lidStyle") ?: 0f).toInt() == 1
-        private val gaze = v.getOrNull("gaze") ?: 0f
+        private val sideLids = v["lidStyle"].toInt() == 1
+        private val gaze = v["gaze"]
         private val pupilSize = v.getOrNull("pupil") ?: 0.5f
         private val spin = v.getOrNull("spin") ?: 0f
         private val whirl = v.getOrNull("whirl") ?: 0f
         /** Blinks squash the whole eye flat, cartoon style, instead of closing lids over it. */
-        private val squash = (v.getOrNull("blinkStyle") ?: 0f).toInt() == 1
-        private val nerves = v.getOrNull("nerves") ?: 0f
+        private val squash = v["blinkStyle"].toInt() == 1
+        private val nerves = v["nerves"]
         /** Glances: held, then a quick dart on a hit (shared with the playful characters). */
         private val glances = Poser(g.s(2.8) * gaze, minHold = 30, maxHold = 120, seed = 13)
         private val squashed = FloatArray(g.n * g.n)
@@ -196,16 +196,34 @@ object EyeEffects {
         }
     }
 
+    /**
+     * An eye: its own settings [own], then the parts every eye shares (rim, iris fill, pupil style,
+     * beat whirl when given, pupil reacts, blink and lids, nerves). [make]'s drawing runs with the
+     * [Eye] already updated for the frame.
+     */
+    private fun eyeEffect(
+        id: String, title: String, description: String, sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
+        rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null,
+        make: (Grid, EffectValues, Eye) -> EffectDraw,
+    ) = effect(
+        id, title, description, sync, look,
+        *own, rim(rim), iris(iris), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
+        dilate(dilate), blink(blink), lidCurve(), lidStyle(), blinkStyle(), nerves(),
+        category = EffectCategory.EYES,
+    ) { g, v ->
+        val eye = Eye(g, v)
+        val draw = make(g, v, eye)
+        EffectDraw { m, out -> eye.update(m); draw.draw(m, out) }
+    }
+
     /** Comma marks orbiting the pupil, their tails trailing; they whirl on every beat. */
-    val tomoe = effect(
+    val tomoe = eyeEffect(
         "tomoe", "Tomoe eye", "Comma marks circle the pupil and whirl forward on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
-        EffectParam("orbit", "Orbit line", 0f, 1f, 0.35f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        whirl(0.65f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("orbit", "Orbit line", 0.35f, LOOK),
+        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f,
+    ) { g, v, e ->
         val marks = v["marks"].toInt()
         val orbit = g.s(6.4)
         val tail = v["tail"].toDouble()
@@ -215,7 +233,6 @@ object EyeEffects {
         val py = DoubleArray(px.size)
         val pr = DoubleArray(px.size)
         EffectDraw { m, out ->
-            e.update(m)
             val head = g.s(1.55) * (0.85 + 0.3 * e.level)
             // Head centres, then tail points along the orbit behind each, spiralling slightly outwards.
             for (k in 0 until marks) for (s in 0..samples) {
@@ -237,16 +254,14 @@ object EyeEffects {
     }
 
     /** Rings drifting out from the pupil; each lights with its own part of the spectrum, bass inside. */
-    val ripple = effect(
+    val ripple = eyeEffect(
         "ripple-eye", "Ripple eye", "Rings drift out from the pupil, each lit by its own part of the music; beats push them out",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(contrast = 1.3f),
         count("rings", "Rings", 3, 7, 5), EffectParam("width", "Ring width", 0.5f, 1.6f, 0.9f),
         EffectParam("flow", "Drift", 0f, 1f, 0.3f), pupil(0.4f), gaze(0f),
-        rim(0.5f), iris(0.03f), pupilStyle(),
-        EffectParam("push", "Beat ripple", 0f, 1f, 0.6f, group = MUSIC, unit = "%"), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("push", "Beat ripple", 0.6f, MUSIC),
+        rim = 0.5f, iris = 0.03f, dilate = 0.5f, blink = 0f,
+    ) { g, v, e ->
         val rings = v["rings"].toInt()
         val width = v["width"].toDouble()
         val push = v["push"]
@@ -254,7 +269,6 @@ object EyeEffects {
         val radius = DoubleArray(rings)
         val bright = DoubleArray(rings)
         EffectDraw { m, out ->
-            e.update(m)
             phase = (phase + v["flow"] * 0.006 * (1 + 2 * m.energy)) % 1.0
             val gap = (g.r - 1.4 - e.pupilR) / rings
             for (k in 0 until rings) {
@@ -273,20 +287,17 @@ object EyeEffects {
     }
 
     /** Curved blades from the pupil to the rim, turning; louder music, wider blades. */
-    val pinwheel = effect(
+    val pinwheel = eyeEffect(
         "pinwheel-eye", "Pinwheel eye", "Curved blades turn around the pupil, widen with the music and whirl on beats",
         SyncDefaults(Follow.ENERGY, fadeMs = 220f), LookDefaults(contrast = 1.2f),
         count("blades", "Blades", 3, 8, 5), EffectParam("curve", "Curve", -0.6f, 0.6f, 0.3f), spin(0.3f), pupil(0.4f), gaze(0f),
-        EffectParam("edge", "Blade edge", 0f, 1f, 0.45f, group = LOOK, unit = "%"), rim(0.5f), iris(0.04f), pupilStyle(),
-        whirl(0.5f), dilate(0.5f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("edge", "Blade edge", 0.45f, LOOK),
+        rim = 0.5f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.5f,
+    ) { g, v, e ->
         val blades = v["blades"].toInt()
         val curve = v["curve"].toDouble()
         val edge = v["edge"]
         EffectDraw { m, out ->
-            e.update(m)
             val sharp = (1.5 + 5 * edge) * (1.25 - 0.75 * e.level) // lower = wider blades
             val bladeB = 0.35 + 0.65 * e.level + 0.2 * e.flash
             e.paint(out) { x, y, de, _ ->
@@ -297,18 +308,15 @@ object EyeEffects {
     }
 
     /** A cat's eye: the slit pupil narrows as it gets louder, and it blinks on beats. */
-    val slit = effect(
+    val slit = eyeEffect(
         "slit-eye", "Slit eye", "A cat's slit pupil narrows with loud music; it glances around and blinks on beats",
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.2f),
         EffectParam("slit", "Slit width", 0.2f, 1f, 0.6f), gaze(0.35f),
-        EffectParam("streaks", "Iris streaks", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0.08f), pupilStyle(),
-        dilate(0.45f), blink(0.5f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("streaks", "Iris streaks", 0.5f, LOOK),
+        rim = 0.5f, iris = 0.08f, dilate = 0.45f, blink = 0.5f,
+    ) { g, v, e ->
         val streaks = v["streaks"]
         EffectDraw { m, out ->
-            e.update(m)
             val halfW = g.s(0.5) + g.s(3.0) * v["slit"] * (1 - 0.7 * v["dilate"] * e.level)
             val halfH = g.r * 0.8
             val slitPupil = { x: Int, y: Int, _: Double ->
@@ -330,20 +338,17 @@ object EyeEffects {
     }
 
     /** A lifelike iris: fibres that flare with the music, a collarette, a pupil that widens. */
-    val iris = effect(
+    val iris = eyeEffect(
         "iris-eye", "Iris", "A lifelike iris: fibres flare with the music, the pupil widens, and it glances around on beats",
         SyncDefaults(Follow.ENERGY, fadeMs = 240f), LookDefaults(contrast = 1.3f),
         count("fibres", "Fibres", 8, 32, 16), pupil(0.5f), gaze(0.6f),
-        EffectParam("collarette", "Collarette", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.6f), iris(0.04f), pupilStyle(),
-        dilate(0.7f), blink(0.35f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("collarette", "Collarette", 0.5f, LOOK),
+        rim = 0.6f, iris = 0.04f, dilate = 0.7f, blink = 0.35f,
+    ) { g, v, e ->
         val fibres = v["fibres"].toInt()
         val collarette = v["collarette"]
         val irisR = g.r - 1.3
         EffectDraw { m, out ->
-            e.update(m)
             e.paint(out) { x, y, de, _ ->
                 var b = 0.0
                 if (de > e.pupilR) {
@@ -365,21 +370,18 @@ object EyeEffects {
     }
 
     /** Spiral arms winding into the pupil; they turn with the music and push out on beats. */
-    val spiral = effect(
+    val spiral = eyeEffect(
         "spiral-eye", "Hypno eye", "Spiral arms wind into the pupil, turning with the music and pulsing outwards on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 300f), LookDefaults(contrast = 1.2f),
         count("arms", "Arms", 1, 4, 2), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.8f), spin(0.5f), pupil(0.3f), gaze(0f),
-        EffectParam("width", "Arm width", 0f, 1f, 0.5f, group = LOOK, unit = "%"), rim(0.5f), iris(0f), pupilStyle(),
-        whirl(0.6f), dilate(0.4f), blink(0f), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
-    ) { g, v ->
-        val e = Eye(g, v)
+        pct("width", "Arm width", 0.5f, LOOK),
+        rim = 0.5f, iris = 0f, dilate = 0.4f, blink = 0f, whirl = 0.6f,
+    ) { g, v, e ->
         val arms = v["arms"].toInt()
         val twist = v["twist"] * 3.0
         val sharp = 1.0 + (1 - v["width"]) * 4
         var zoom = 0.0
         EffectDraw { m, out ->
-            e.update(m)
             zoom += 0.004 * (1 + m.energy) + 0.025 * m.pulse
             val armB = 0.3 + 0.7 * max(e.level, m.energy * 0.6) + 0.15 * e.flash
             e.paint(out) { x, y, de, _ ->

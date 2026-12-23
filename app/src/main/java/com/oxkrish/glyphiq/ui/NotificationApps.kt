@@ -1,14 +1,8 @@
 package com.oxkrish.glyphiq.ui
 
-import com.oxkrish.glyphiq.ui.components.SearchField
-import com.oxkrish.glyphiq.ui.components.rememberDebounced
-
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.content.Intent
 import android.graphics.drawable.Icon
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +32,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -48,20 +44,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
-import com.oxkrish.glyphiq.trigger.TriggerSettings
-import com.oxkrish.glyphiq.ui.components.ChipRow
-import com.oxkrish.glyphiq.ui.components.NoteText
-import com.oxkrish.glyphiq.ui.components.GroupPanel
-import com.oxkrish.glyphiq.ui.components.TileDivider
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
-import com.oxkrish.glyphiq.ui.components.EffectBrowserSheet
 import com.glyphiq.core.moments.MomentLooks
+import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
+import com.oxkrish.glyphiq.trigger.TriggerSettings
+import com.oxkrish.glyphiq.ui.components.ChipRow
+import com.oxkrish.glyphiq.ui.components.EffectBrowserSheet
+import com.oxkrish.glyphiq.ui.components.GroupPanel
+import com.oxkrish.glyphiq.ui.components.NoteText
+import com.oxkrish.glyphiq.ui.components.SearchField
+import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.oxkrish.glyphiq.ui.components.rememberDebounced
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -181,6 +179,12 @@ private fun AppSheet(
     val shown = remember(installed, searched) { installed.filter { searched.isBlank() || it.label.contains(searched.trim(), ignoreCase = true) } }
     val byPkg = shown.associateBy { it.pkg }
     val recentShown = recent.mapNotNull { byPkg[it] }.take(8)
+    val row: @Composable (PickableApp) -> Unit = { app ->
+        AppRow(app, lit(app.pkg), looks[app.pkg], { set(listOf(app.pkg), it) }) { look ->
+            s.setAppLook(app.pkg, look)
+            looks = looks + (app.pkg to look)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -202,20 +206,10 @@ private fun AppSheet(
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
             if (recentShown.isNotEmpty()) {
                 item { SheetHeading("Recently notified") }
-                items(recentShown, key = { "r" + it.pkg }) { app ->
-                    AppRow(app, lit(app.pkg), looks[app.pkg], { set(listOf(app.pkg), it) }) { look ->
-                        s.setAppLook(app.pkg, look)
-                        looks = looks + (app.pkg to look)
-                    }
-                }
+                items(recentShown, key = { "r" + it.pkg }) { row(it) }
                 item { SheetHeading("All apps") }
             }
-            items(shown, key = { it.pkg }) { app ->
-                AppRow(app, lit(app.pkg), looks[app.pkg], { set(listOf(app.pkg), it) }) { look ->
-                    s.setAppLook(app.pkg, look)
-                    looks = looks + (app.pkg to look)
-                }
-            }
+            items(shown, key = { it.pkg }) { row(it) }
             if (shown.isEmpty()) {
                 item { NoteText("No app matches.", Modifier.padding(16.dp)) }
             }

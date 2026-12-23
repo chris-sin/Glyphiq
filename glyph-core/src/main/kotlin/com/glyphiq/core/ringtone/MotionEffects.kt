@@ -23,17 +23,15 @@ import kotlin.math.sin
  * spectrum, comets or ripples).
  */
 object MotionEffects {
-    private const val TAU = 2 * PI
-
     val radar = effect(
         "radar", "Radar", "A spoke sweeps round with a fading trail; it speeds up with the music, kicks on beats and leaves blips",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(contrast = 1.3f),
         p("arms", "Spokes", 1f, 4f, 1f, step = 1f),
         p("trail", "Trail", 0.1f, 1f, 0.5f, unit = "%"),
         p("speed", "Speed", 0f, 2f, 1f),
-        p("hub", "Centre", 0f, 1f, 0.3f, group = LOOK, unit = "%"),
-        p("kick", "Beat kick", 0f, 1f, 0.5f, group = MUSIC, unit = "%"),
-        p("blips", "Blips on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("hub", "Centre", 0.3f, LOOK),
+        pct("kick", "Beat kick", 0.5f, MUSIC),
+        pct("blips", "Blips on hits", 0.6f, MUSIC),
         category = EffectCategory.MOTION,
     ) { g, v ->
         val arms = v.int("arms").coerceAtLeast(1)
@@ -85,11 +83,11 @@ object MotionEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 200f), LookDefaults(contrast = 1.4f),
         p("tilt", "Angle", 0f, 165f, 0f, step = 15f, unit = "°"),
         p("thickness", "Thickness", 1f, 5f, 2f, step = 1f),
-        p("trail", "Trail", 0f, 1f, 0.45f, unit = "%"),
+        pct("trail", "Trail", 0.45f),
         p("speed", "Speed", 0f, 2f, 1f),
         EffectParam.choice("motion", "Motion", listOf("Sweep", "Bounce"), 1),
-        p("eq", "Spectrum along the bar", 0f, 1f, 0.7f, group = MUSIC, unit = "%"),
-        p("push", "Beat push", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("eq", "Spectrum along the bar", 0.7f, MUSIC),
+        pct("push", "Beat push", 0.6f, MUSIC),
         EffectParam.toggle("turn", "Turn on beats", false, MUSIC),
         category = EffectCategory.MOTION,
     ) { g, v ->
@@ -143,8 +141,8 @@ object MotionEffects {
         p("width", "Ring width", 1f, 3f, 2f, step = 1f),
         p("comets", "Comets", 1f, 4f, 2f, step = 1f),
         p("spin", "Spin", -1f, 1f, 0.4f),
-        p("inner", "Inner rings", 0f, 1f, 0.6f, group = LOOK, unit = "%"),
-        p("flash", "Beat flash", 0f, 1f, 0.4f, group = MUSIC, unit = "%"),
+        pct("inner", "Inner rings", 0.6f, LOOK),
+        pct("flash", "Beat flash", 0.4f, MUSIC),
         category = EffectCategory.MOTION,
     ) { g, v ->
         // Depth of each LED from the edge (1 = outermost), by steps to the nearest missing LED.
@@ -213,7 +211,7 @@ object MotionEffects {
         EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         EffectParam.count("stars", "Stars", 10, 40, 24),
         p("streak", "Streak length", 0.5f, 3f, 1.5f),
-        p("jump", "Jump on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("jump", "Jump on hits", 0.6f, MUSIC),
     ) { g, v ->
         val stars = Particles(v.int("stars"))
         var boost = 0.0 // extra speed from hits, dying away (it used to build up for good and fill the matrix)
@@ -273,7 +271,7 @@ object MotionEffects {
         EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.2f),
         EffectParam.choice("pattern", "Pattern", listOf("Moiré", "Zebra", "Tunnel"), 0),
         p("density", "Line density", 0.5f, 1.5f, 1f),
-        p("bend", "Bend on bass", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("bend", "Bend on bass", 0.6f, MUSIC),
     ) { g, v ->
         val pattern = v.int("pattern")
         val k = v["density"] * 1.2 * 25.0 / g.n;
@@ -305,7 +303,7 @@ object MotionEffects {
     val balance = fieldEffect(
         "balance", "Balance", "Two swirling halves where the bass and the treble fight for room: a bass-heavy song grows one side, bright parts the other",
         EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
-        p("swing", "How far it swings", 0f, 1f, 0.7f, unit = "%"),
+        pct("swing", "How far it swings", 0.7f),
         p("spin", "Spin", 0f, 1f, 0.4f),
         EffectParam.toggle("dots", "Dots", true, LOOK),
     ) { g, v ->

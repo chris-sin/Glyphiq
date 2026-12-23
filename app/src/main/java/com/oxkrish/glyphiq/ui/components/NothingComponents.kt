@@ -2,84 +2,68 @@
 
 package com.oxkrish.glyphiq.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Card
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.oxkrish.glyphiq.ui.LocalAppSettings
 import com.oxkrish.glyphiq.ui.theme.NothingRed
 
 /*
  * The few building blocks every screen shares, in the style of Nothing's own Settings app (see
  * ui/theme/Theme.kt): filled groups split by thin gaps, grey sentence-case section names above
- * them, a big dot-matrix title that collapses beside a plain back arrow, one red "live" dot.
+ * them, one red "live" dot. The screen frame (back arrow, collapsing title) is in ScreenFrames.kt.
  */
 
 /** A filled group of rows or controls: the container every screen is built from. */
@@ -147,68 +131,6 @@ fun LiveDot(color: Color = NothingRed) {
     Canvas(Modifier.size(8.dp)) { drawCircle(color) }
 }
 
-/** Nothing's back control: a plain arrow, no circle behind it. */
-@Composable
-fun BackArrow(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-}
-
-private val barColors
-    @Composable get() = TopAppBarDefaults.topAppBarColors(
-        containerColor = MaterialTheme.colorScheme.background,
-        scrolledContainerColor = MaterialTheme.colorScheme.background,
-    )
-
-/**
- * Nothing Settings' header: back arrow on top, a big dot-matrix title under it that slides up
- * beside the arrow as the page scrolls ([scrollBehavior] = exitUntilCollapsed).
- */
-@Composable
-internal fun LargeNothingTopBar(
-    title: String,
-    onBack: (() -> Unit)?,
-    scrollBehavior: TopAppBarScrollBehavior,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    val shown = LocalAppSettings.current.title(title)
-    LargeTopAppBar(
-        windowInsets = WindowInsets(0),
-        navigationIcon = { if (onBack != null) BackArrow(onBack) },
-        title = { Text(shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        actions = {
-            actions()
-            Spacer(Modifier.width(8.dp))
-        },
-        colors = barColors,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
-/** Compact bar (screens with their own pinned header): dot-matrix title, optional subtitle, back arrow. */
-@Composable
-fun NothingTopBar(
-    title: String,
-    subtitle: String? = null,
-    onBack: (() -> Unit)? = null,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    TopAppBar(
-        windowInsets = WindowInsets(0),
-        colors = barColors,
-        navigationIcon = { if (onBack != null) BackArrow(onBack) },
-        title = {
-            TitleBlock(
-                LocalAppSettings.current.title(title), subtitle,
-                MaterialTheme.typography.titleLarge, MaterialTheme.typography.labelMedium,
-            )
-        },
-        actions = {
-            actions()
-            Spacer(Modifier.width(8.dp)) // keep the last action off the screen edge
-        },
-    )
-}
-
 /**
  * One row of a settings-style list: optional icon, title, summary, and a chevron (or [trailing]).
  * Rows of one group go in one [GroupPanel], split by [TileDivider].
@@ -237,6 +159,25 @@ fun NavTile(
 fun AllowRow(title: String, summary: String, leading: (@Composable () -> Unit)? = null, onAllow: () -> Unit) =
     NavTile(title, summary, onAllow, leading, trailing = { OutlinedButton(onClick = onAllow) { Text("Allow") } })
 
+/** Something Android still has to allow: what it's for, and how to ask (through Permissions.kt). */
+class Allow(val icon: ImageVector, val title: String, val why: String, val ask: () -> Unit)
+
+/**
+ * What a screen still needs Android to allow, under [label] ("Allow to get started" when required,
+ * "Allow" when recommended): one [AllowRow] each. Nothing missing = no section.
+ */
+@Composable
+fun AllowSection(label: String, missing: List<Allow>) {
+    if (missing.isEmpty()) return
+    SectionLabel(label)
+    GroupPanel {
+        missing.forEachIndexed { i, m ->
+            if (i > 0) TileDivider()
+            AllowRow(m.title, m.why, leading = { IconBadge(m.icon) }, onAllow = m.ask)
+        }
+    }
+}
+
 /** A labelled switch row (title, summary, switch), styled like [NavTile]. */
 @Composable
 fun SwitchRow(title: String, summary: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
@@ -248,6 +189,12 @@ fun SwitchRow(title: String, summary: String, checked: Boolean, enabled: Boolean
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     )
+}
+
+/** A control that belongs to the [SwitchRow] above it (a level, a choice), indented as its text. */
+@Composable
+fun SwitchDetail(content: @Composable () -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { content() }
 }
 
 /** Grey supporting text: summaries, explanations under a control. */
@@ -282,6 +229,23 @@ fun ReadingDirectionRow(rtl: Boolean, onChange: (Boolean) -> Unit) = ChoiceRow("
     ChipRow(listOf(false to "Left to right", true to "Right to left"), rtl, onChange)
 }
 
+/** A status line: small grey text ([color]), after a dot of [dot]'s colour when given. */
+@Composable
+fun StatusText(
+    text: String,
+    modifier: Modifier = Modifier,
+    dot: Color? = null,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (dot != null) {
+            LiveDot(dot)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+    }
+}
+
 /**
  * The pinned controls of a screen whose lights run as a service (Live visualizer, Animations):
  * an optional [title], the [status] line (red dot while [live], red text for a [problem]), and
@@ -301,17 +265,11 @@ fun ServiceControls(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (live) {
-                    LiveDot()
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    status,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            StatusText(
+                status,
+                dot = if (live) NothingRed else null,
+                color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (running) {
             OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Stop") }
@@ -404,38 +362,6 @@ fun <T> SegmentedChoice(
                 icon = { if (check) SegmentedButtonDefaults.Icon(option == selected) },
             ) { Text(label(option)) }
         }
-    }
-}
-
-/** How screens and tabs slide, as in Nothing's apps. */
-val ScreenSlide = tween<IntOffset>(320, easing = FastOutSlowInEasing)
-
-/**
- * Frame for every sub-screen, as in Nothing's Settings: back arrow, big title that collapses
- * beside it on scroll, scrolling content. System back (with its predictive animation) is handled
- * in MainActivity. [help] adds an ⓘ to the bar that explains the screen.
- */
-@Composable
-fun SubScreen(title: String, onBack: () -> Unit, help: Help? = null, content: @Composable ColumnScope.() -> Unit) {
-    SubScreenFrame(title, onBack, help) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = content,
-        )
-    }
-}
-
-/**
- * [SubScreen]'s header around content that does its own scrolling (e.g. a [PinnedPreviewPane]).
- * The title collapses first, then the content scrolls.
- */
-@Composable
-fun SubScreenFrame(title: String, onBack: () -> Unit, help: Help? = null, content: @Composable ColumnScope.() -> Unit) {
-    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Column(Modifier.fillMaxSize().nestedScroll(bar.nestedScrollConnection)) {
-        LargeNothingTopBar(title, onBack, bar, actions = { if (help != null) HelpButton(help) })
-        content()
     }
 }
 

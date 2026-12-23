@@ -4,11 +4,51 @@ import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.PathShape
 import com.glyphiq.core.render.Solid
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
+
+/** Grid helpers: on the Phone (3) [n] = 25, [c] = 12, [r] = 12. */
+class Grid(val n: Int) {
+    val c: Double = (n - 1) / 2.0
+    val r: Double = c
+    val last: Int = n - 1
+    /** Scales 25-wide constants to other sizes. */
+    fun s(v: Double): Double = v * n / 25.0
+    fun dist(x: Number, y: Number, cx: Double = c, cy: Double = c): Double {
+        val dx = x.toDouble() - cx; val dy = y.toDouble() - cy
+        return sqrt(dx * dx + dy * dy)
+    }
+    fun angle(x: Int, y: Int): Double = atan2(y - c, x - c)
+
+    private val surface by lazy { MatrixSurface(n) }
+
+    /** True where the matrix has an LED (the Phone (3)'s circle, for any size). */
+    fun isLed(x: Int, y: Int): Boolean = surface.isLed(x, y)
+}
+
+/** A full turn in radians. */
+internal const val TAU = 2 * PI
+
+/** Brightness 1 inside [edge], 0 outside, with a soft edge [soft] wide (anti-aliased shapes). */
+internal fun soft(edge: Double, x: Double, soft: Double = 0.6) = (0.5 - x / soft + edge / soft).coerceIn(0.0, 1.0)
+
+/** Brightness of a ring of radius [r0], [width] wide, at distance [d]. */
+internal fun ringAt(d: Double, r0: Double, width: Double) = soft(width / 2, abs(d - r0))
+
+/** Band value at a fractional position 0..1 across the spectrum. */
+internal fun bandAt(bands: FloatArray, pos: Double): Double {
+    val x = (pos.coerceIn(0.0, 1.0) * (bands.size - 1))
+    val i = x.toInt().coerceAtMost(bands.size - 2)
+    val f = x - i
+    return bands[i] * (1 - f) + bands[i + 1] * f
+}
 
 /**
  * Drawing on an effect's frame (0..1 per cell, n × n): soft dots, lines, rings and wireframes.
@@ -39,6 +79,12 @@ internal class Field(val g: Grid) {
         for (y in max(0, floor(min(y0, y1) - reach).toInt())..min(g.last, ceil(max(y0, y1) + reach).toInt()))
             for (x in max(0, floor(min(x0, x1) - reach).toInt())..min(g.last, ceil(max(x0, x1) + reach).toInt()))
                 put(x, y, v * soft(width / 2, PathShape.toSegment(x.toDouble(), y.toDouble(), x0, y0, x1, y1), 0.8))
+    }
+
+    /** A rectangle's outline, corners ([x0], [y0]) and ([x1], [y1]). */
+    fun box(x0: Double, y0: Double, x1: Double, y1: Double, v: Double, width: Double = 1.0) {
+        line(x0, y0, x1, y0, v, width); line(x0, y1, x1, y1, v, width)
+        line(x0, y0, x0, y1, v, width); line(x1, y0, x1, y1, v, width)
     }
 
     /** A ring of radius [r] round ([cx], [cy]). */

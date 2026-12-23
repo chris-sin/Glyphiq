@@ -2,56 +2,54 @@
 
 package com.oxkrish.glyphiq.ui
 
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.Icons
-import com.oxkrish.glyphiq.ui.components.IconBadge
-import com.oxkrish.glyphiq.ui.components.AllowRow
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
-import com.oxkrish.glyphiq.ui.components.notificationsAllowed
-import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import com.oxkrish.glyphiq.ui.components.SubScreenFrame
-import com.oxkrish.glyphiq.ui.components.SettingsJump
-import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
-import com.oxkrish.glyphiq.ui.components.settingsTarget
-import com.glyphiq.core.ringtone.ParamGroup
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.ringtone.DemoGroove
+import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.ringtone.ParamGroup
+import com.glyphiq.core.show.ShowPlayer
 import com.oxkrish.glyphiq.show.ShowSettings
+import com.oxkrish.glyphiq.ui.components.Allow
+import com.oxkrish.glyphiq.ui.components.AllowSection
 import com.oxkrish.glyphiq.ui.components.ChipRow
+import com.oxkrish.glyphiq.ui.components.ChoiceRow
 import com.oxkrish.glyphiq.ui.components.DefaultSlider
 import com.oxkrish.glyphiq.ui.components.EffectPickerCard
 import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
 import com.oxkrish.glyphiq.ui.components.GroupPanel
-import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.Help
-import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
+import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.NoteText
+import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SettingsJump
+import com.oxkrish.glyphiq.ui.components.SubScreenFrame
+import com.oxkrish.glyphiq.ui.components.SwitchDetail
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.glyphiq.core.ringtone.DemoGroove
-import com.glyphiq.core.ringtone.EffectValues
-import com.glyphiq.core.show.ShowPlayer
-import kotlinx.coroutines.delay
+import com.oxkrish.glyphiq.ui.components.notificationsAllowed
+import com.oxkrish.glyphiq.ui.components.rememberNotificationsRequest
+import com.oxkrish.glyphiq.ui.components.rememberOnResume
+import com.oxkrish.glyphiq.ui.components.rememberPinnedPreviewState
+import com.oxkrish.glyphiq.ui.components.rememberSetting
+import com.oxkrish.glyphiq.ui.components.settingsTarget
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val ROTATE_CHOICES = listOf(30 to "30 s", 60 to "1 min", 300 to "5 min")
 private val SLEEP_CHOICES = listOf(0 to "Off", 15 to "15 min", 30 to "30 min", 60 to "1 h", 120 to "2 h")
@@ -71,10 +69,10 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     val running = rememberShowPlaying() == ShowMode.ANIMATION
     var effect by remember { mutableStateOf(settings.effect) }
     var values by remember { mutableStateOf(settings.values) }
-    var tempo by remember { mutableFloatStateOf(settings.tempo) }
-    var rotate by remember { mutableStateOf(settings.rotate) }
-    var rotateSeconds by remember { mutableIntStateOf(settings.rotateSeconds) }
-    var sleepMinutes by remember { mutableIntStateOf(settings.sleepMinutes) }
+    var tempo by rememberSetting(settings::tempo)
+    var rotate by rememberSetting(settings::rotate)
+    var rotateSeconds by rememberSetting(settings::rotateSeconds)
+    var sleepMinutes by rememberSetting(settings::sleepMinutes)
     var stopAt by remember { mutableLongStateOf(settings.stopAt) }
     val surface = glyph.matrix
     val pane = rememberPinnedPreviewState()
@@ -104,24 +102,20 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     ) {
         // As on the Music visualizer: say what Android still has to allow (it plays without, but then
         // there's no notification to stop it from, which the notes below promise).
-        if (!notifyOk) {
-            SectionLabel("Allow")
-            GroupPanel {
-                AllowRow(
-                    "Notifications",
+        AllowSection(
+            "Allow",
+            listOfNotNull(
+                Allow(
+                    Icons.Filled.Notifications, "Notifications",
                     "A quiet notification with a Stop button while it plays, so you can stop it from anywhere.",
-                    leading = { IconBadge(Icons.Filled.Notifications) },
-                    onAllow = askNotifications,
-                )
-            }
-        }
+                    askNotifications,
+                ).takeIf { !notifyOk },
+            ),
+        )
 
         // The light effect comes first, as on every other lights screen (the card has its own title).
         EffectPickerCard(effect, values, heard = null, surface = surface) {
-            if (rotate) {
-                rotate = false
-                settings.rotate = false
-            }
+            if (rotate) rotate = false
             effect = it
             settings.playsDesign = false
             settings.effect = it
@@ -137,10 +131,7 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                     default = DemoGroove.BPM.toFloat(),
                     range = 60f..180f,
                     valueText = "${tempo.roundToInt()} BPM",
-                    onChange = {
-                        tempo = it.roundToInt().toFloat()
-                        settings.tempo = tempo
-                    },
+                    onChange = { tempo = it.roundToInt().toFloat() },
                     step = 1f,
                 )
             }
@@ -149,21 +140,10 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 title = "Shuffle",
                 summary = "Play a mix of ready-made animations in turn, fading from one to the next",
                 checked = rotate,
-            ) {
-                rotate = it
-                settings.rotate = it
-            }
-            if (rotate) {
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-                    ChipRow(ROTATE_CHOICES, rotateSeconds) {
-                        rotateSeconds = it
-                        settings.rotateSeconds = it
-                    }
-                }
-            }
+            ) { rotate = it }
+            if (rotate) SwitchDetail { ChipRow(ROTATE_CHOICES, rotateSeconds) { rotateSeconds = it } }
             TileDivider()
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sleep timer", style = MaterialTheme.typography.titleMedium)
+            ChoiceRow("Sleep timer") {
                 NoteText(
                     when {
                         running && stopAt > 0 -> "Stops in ${remaining(stopAt)}"
@@ -173,7 +153,6 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
                 )
                 ChipRow(SLEEP_CHOICES, sleepMinutes) {
                     sleepMinutes = it
-                    settings.sleepMinutes = it
                     // Already playing: count from now.
                     if (running) {
                         settings.armSleepTimer()

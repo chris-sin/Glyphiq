@@ -1,16 +1,20 @@
 package com.oxkrish.glyphiq.ui.components
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlin.reflect.KMutableProperty0
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** [read] now and again each time the screen resumes: for access and permissions granted in other screens. */
 @Composable
@@ -19,6 +23,38 @@ fun <T> rememberOnResume(read: () -> T): T {
     LifecycleResumeEffect(Unit) {
         value = read()
         onPauseOrDispose { }
+    }
+    return value
+}
+
+/**
+ * A saved setting ([setting], e.g. `s::calls`) as screen state: read once, then every change is
+ * shown and saved at once.
+ */
+@Composable
+fun <T> rememberSetting(setting: KMutableProperty0<T>): MutableState<T> = remember { SettingState(setting) }
+
+private class SettingState<T>(private val setting: KMutableProperty0<T>) : MutableState<T> {
+    private val state = mutableStateOf(setting.get())
+    override var value: T
+        get() = state.value
+        set(value) {
+            state.value = value
+            setting.set(value)
+        }
+
+    override fun component1(): T = value
+    override fun component2(): (T) -> Unit = { value = it }
+}
+
+/** [read] now and again whenever [key] changes in [prefs] (e.g. from a service), while shown. */
+@Composable
+fun <T> rememberPrefsValue(prefs: SharedPreferences, key: String, read: () -> T): T {
+    var value by remember(key) { mutableStateOf(read()) }
+    DisposableEffect(key) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == key) value = read() }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     return value
 }

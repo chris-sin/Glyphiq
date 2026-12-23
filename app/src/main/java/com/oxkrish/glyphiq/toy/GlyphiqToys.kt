@@ -23,10 +23,10 @@ enum class ToySection(val title: String) {
 enum class GlyphiqToys(
     val sceneId: String,
     val service: Class<out SceneToyService>,
-    @StringRes val title: Int,
-    @StringRes val summary: Int,
+    @param:StringRes val title: Int,
+    @param:StringRes val summary: Int,
     /** The toy's icon (exported by `exportToyIcons`): a round matrix showing the game. */
-    @DrawableRes val icon: Int,
+    @param:DrawableRes val icon: Int,
     /** How to play the on-screen preview. */
     val previewHint: String,
     val section: ToySection,

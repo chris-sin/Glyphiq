@@ -66,6 +66,18 @@ internal fun MatrixCanvas.outline(brightness: Int, inside: (u: Double, v: Double
     area(brightness) { u, v -> inside(u, v) && (!inside(u - s, v) || !inside(u + s, v) || !inside(u, v - s) || !inside(u, v + s)) }
 }
 
+/** A shape's outline at [edge] with its inside at [fill] (a shading part: pass `MomentFrame.shade`). */
+internal fun MatrixCanvas.outlined(fill: Int, edge: Int = 255, inside: (u: Double, v: Double) -> Boolean) {
+    outline(edge, inside)
+    area(fill, inside)
+}
+
+/** A ring of radius [r] lit at [lit] from the top clockwise to [at] (0..1), the rest at [rest]. */
+internal fun MatrixCanvas.progressRing(at: Double, lit: Int, rest: Int, r: Double = 11.0, cx: Double = 12.0, cy: Double = 12.0) {
+    arcStroke(cx, cy, r, 0.0, at, lit)
+    arcStroke(cx, cy, r, at, 1.0, rest)
+}
+
 /**
  * A star with [points] points around ([cx], [cy]): outer radius [r], inner [r] × [inner],
  * turned [turns]; true inside.

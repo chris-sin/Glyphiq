@@ -2,8 +2,8 @@ package com.glyphiq.core.render
 
 import kotlin.math.PI
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -20,6 +20,9 @@ internal fun smooth(x: Double): Double = x.coerceIn(0.0, 1.0).let { it * it * (3
 
 /** Fast start, gentle stop (cubic), of [x] clamped to 0..1. */
 internal fun easeOut(x: Double): Double = 1 - (1 - x.coerceIn(0.0, 1.0)).pow(3)
+
+/** Where wave [k] of [n] evenly spaced ones is, 0 until 1, each flowing out once every [periodMs]. */
+internal fun waveAt(t: Long, periodMs: Long, k: Int, n: Int): Double = ((t % periodMs) / periodMs.toDouble() + k.toDouble() / n) % 1.0
 
 /** 0..1..0 over [periodMs]. */
 internal fun breathe(timeMs: Long, periodMs: Long): Double = 0.5 - 0.5 * cos(2 * PI * (timeMs % periodMs) / periodMs)

@@ -37,7 +37,7 @@ internal class RecordSpin(v: EffectValues) {
     companion object {
         private val RPM = listOf(33.3, 45.0, 78.0)
         val SPEED = choice("rpm", "Speed", listOf("33", "45", "78", "Tempo"), 1)
-        val SCRATCH = p("scratch", "Scratch on beats", 0f, 1f, 0.5f, group = MUSIC, unit = "%")
+        val SCRATCH = pct("scratch", "Scratch on beats", 0.5f, MUSIC)
     }
 }
 
@@ -62,7 +62,7 @@ object CoverEffects {
     val pulse = coverEffect(
         "cover-pulse", "Cover pulse", "The song's cover zooms in on every kick, and every few beats a ring of light runs out through it",
         SyncDefaults(Follow.BEAT, fadeMs = 240f),
-        p("zoom", "Zoom on beats", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("zoom", "Zoom on beats", 0.6f, MUSIC),
         toggle("rings", "Rings on the beat", true, MUSIC),
     ) { g, v, cover ->
         val zoom = Spring(1.0, 0.2, 0.7)
@@ -113,7 +113,7 @@ object CoverEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 260f),
         count("tile", "Tile size", 2, 6, 4),
         toggle("gaps", "Gaps between tiles", true, LOOK),
-        p("pop", "Pop on hits", 0f, 1f, 0.6f, group = MUSIC, unit = "%"),
+        pct("pop", "Pop on hits", 0.6f, MUSIC),
     ) { g, v, cover ->
         val tile = v.int("tile")
         val gaps = v.flag("gaps");

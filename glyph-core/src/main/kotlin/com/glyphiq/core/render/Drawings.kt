@@ -1,17 +1,31 @@
 package com.glyphiq.core.render
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
 /*
- * Objects the lights' own looks share (in units, see Sketch.kt): a sun, a moon, a padlock, the
- * power symbol, an eye and a bell. Each look moves them its own way.
+ * Objects the lights' own looks share (in units, see Sketch.kt): a sun, a moon, stars, a padlock,
+ * the power symbol, an eye, a bell and its sound waves, words spelled letter by letter, and die
+ * faces. Each look moves them its own way.
  */
+
+/** Each die face's pips (1..6), as steps of -1, 0 or 1 from the face's middle (x, y). */
+internal val DIE_PIPS: List<List<Pair<Int, Int>>> = listOf(
+    listOf(0 to 0),
+    listOf(-1 to -1, 1 to 1),
+    listOf(-1 to -1, 0 to 0, 1 to 1),
+    listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1),
+    listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1),
+    listOf(-1 to -1, 1 to -1, -1 to 0, 1 to 0, -1 to 1, 1 to 1),
+)
+
+/** Spots for stars in a night sky, clear of an object in the middle. */
+internal val STAR_SPOTS = listOf(4.0 to 5.0, 19.5 to 4.0, 21.0 to 11.0, 3.0 to 13.0, 18.5 to 15.5, 6.0 to 2.5, 16.0 to 7.0, 20.0 to 8.5)
 
 /** A sun of radius [r] at ([cx], [cy]) with [rays] rays [len] long, turned [turns]; parts below [horizon] are left out. */
 internal fun MatrixCanvas.sun(cx: Double, cy: Double, r: Double, rays: Int, len: Double, turns: Double, brightness: Int, horizon: Double = 99.0) {
@@ -86,4 +100,20 @@ internal fun MatrixCanvas.bell(cx: Double, top: Double, angle: Double, brightnes
     }
     val a = angle + clapper
     dot(cx - 12.0 * size * sin(a), top + 12.0 * size * cos(a), 1.1 * size, brightness)
+}
+
+/** A sound wave of radius [r] around ([cx], [cy]): a short arc on the [right] and on the [left]. */
+internal fun MatrixCanvas.soundWave(cx: Double, cy: Double, r: Double, brightness: Int, right: Boolean = true, left: Boolean = true) {
+    if (right) arcStroke(cx, cy, r, 0.18, 0.32, brightness)
+    if (left) arcStroke(cx, cy, r, 0.68, 0.82, brightness)
+}
+
+/** [word] in the small font, centred, one letter at a time: [place] gives each letter's (x shift, row). */
+internal fun MatrixCanvas.spell(word: String, brightness: Int, place: (i: Int) -> Pair<Int, Int>) {
+    var x = ((size - PixelFont.width(word)) / 2.0).roundToInt()
+    word.forEachIndexed { i, ch ->
+        val (dx, y) = place(i)
+        text(ch.toString(), x + dx, y, brightness)
+        x += PixelFont.width(ch.toString()) + 1
+    }
 }

@@ -1,9 +1,9 @@
 package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
-import com.glyphiq.core.ringtone.DT
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -101,14 +101,6 @@ class SnakeScene : GameScene() {
             if (inField(x, y) && hypot(x - c, y - c) <= size / 2.0 - 2.5 && cell !in body) free += cell
         }
         fruit = if (free.isEmpty()) -1 else free[(random() * free.size).toInt().coerceAtMost(free.size - 1)]
-    }
-
-    override fun apply(event: GlyphEvent) {
-        when (event) {
-            is GlyphEvent.Tilt -> tilt(event)
-            is GlyphEvent.LongPress -> newRound()
-            else -> Unit
-        }
     }
 
     /** The direction the tilt points to, if it is tipped far enough. */

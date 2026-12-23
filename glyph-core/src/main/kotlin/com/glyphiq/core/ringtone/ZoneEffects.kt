@@ -56,7 +56,7 @@ class ZoneEffect(
     shape + listOf(
         p("spin", "Spin", -1f, 1f, 0f),
         p("tilt", "Bass ↔ treble", -1f, 1f, 0f, group = ParamGroup.MUSIC),
-        p("punch", "Beat punch", 0f, 1f, 0.35f, group = ParamGroup.MUSIC, unit = "%"),
+        pct("punch", "Beat punch", 0.35f, ParamGroup.MUSIC),
     ),
     sync = SyncDefaults(Follow.BEAT, fadeMs = fadeMs(fade)),
     look = LookDefaults(contrast = 2.2f),

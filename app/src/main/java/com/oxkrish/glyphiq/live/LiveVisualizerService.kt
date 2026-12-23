@@ -1,23 +1,20 @@
 package com.oxkrish.glyphiq.live
 
 import android.app.Notification
-import android.app.NotificationManager
-import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
+import com.glyphiq.core.device.MatrixSurface
 import com.oxkrish.glyphiq.MainActivity
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
+import com.oxkrish.glyphiq.glyph.Backoff
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
-import com.oxkrish.glyphiq.glyph.MatrixFeed
-import com.oxkrish.glyphiq.glyph.enterForeground
+import com.oxkrish.glyphiq.glyph.MatrixModeService
 import com.oxkrish.glyphiq.glyph.foregroundNotification
+import com.oxkrish.glyphiq.glyph.setIfWatched
 import com.oxkrish.glyphiq.live.LiveVisualizer.State
 import com.oxkrish.glyphiq.live.LiveVisualizer.Status
 import com.oxkrish.glyphiq.live.LiveVisualizer.TAG
@@ -45,17 +42,20 @@ import com.oxkrish.glyphiq.toy.MediaFeed
  * - START_STICKY plus [com.oxkrish.glyphiq.RestartReceiver] bring it back after process death, reboots and app
  *   updates, as long as the user left it on.
  *
- * All state lives on one background thread ([handler]).
+ * All state lives on one background thread ([handler]); the service plumbing is [MatrixModeService].
  */
-class LiveVisualizerService : Service() {
+class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIFICATION_ID, ACTION_STOP, TAG) {
 
-    private lateinit var thread: HandlerThread
-    private lateinit var handler: Handler
     private lateinit var audio: AudioManager
     private lateinit var settings: LiveSettings
+    override val prefs: SharedPreferences get() = settings.prefs
+    override var enabled: Boolean
+        get() = settings.enabled
+        set(value) {
+            settings.enabled = value
+        }
 
     // Everything below is touched on the handler thread only.
-    private var started = false
     private val analyzer = LiveAudioAnalyzer()
     private val tap = AudioTap { fft, wave, rate, rmsMb ->
         captures++
@@ -64,7 +64,6 @@ class LiveVisualizerService : Service() {
     private var captures = 0
     private var framesSent = 0
     private var statsAt = 0L
-    private lateinit var feed: MatrixFeed
     private var lights: LiveLights? = null
 
     /** The effect's In (as music starts) and Out (as it stops). */
@@ -77,81 +76,45 @@ class LiveVisualizerService : Service() {
     private var fadingSince = 0L
     private var ticking = false
     private var tapRetryAt = 0L
-    private var tapRetryDelay = RETRY_MIN_MS
+    private val tapRetry = Backoff()
     private var notifiedStatus: Status? = null
 
     override fun onCreate() {
         super.onCreate()
         audio = getSystemService(AudioManager::class.java)
         settings = LiveSettings(this)
-        thread = HandlerThread("live-visualizer").also { it.start() }
-        handler = Handler(thread.looper)
-        feed = MatrixFeed(
-            this, owner = "live", handler = handler,
-            onReady = { onMatrixReady() },
-            onProblem = { message -> if (started) publish(Status(State.PROBLEM, message)) },
-        )
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { // from our own notification: already in the foreground
-            settings.enabled = false
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        val notification = buildNotification(LiveVisualizer.status.value.takeIf { it.running } ?: Status(State.WAITING))
-        if (!enterForeground(NOTIFICATION_ID, notification, TAG)) {
-            LiveVisualizer.update(Status(State.PROBLEM, BACKGROUND_START_REFUSED))
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        if (!settings.enabled) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        LiveVisualizer.alive.value = true
-        handler.post { if (!started) begin() }
-        return START_STICKY
-    }
+    override fun startNotification() = buildNotification(LiveVisualizer.status.value.takeIf { it.running } ?: Status(State.WAITING))
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartRefused() = LiveVisualizer.update(Status(State.PROBLEM, BACKGROUND_START_REFUSED))
 
-    override fun onDestroy() {
-        LiveVisualizer.alive.value = false
-        handler.post(::end)
-        thread.quitSafely() // runs end() first
-        super.onDestroy()
+    override fun onRunning(running: Boolean) {
+        LiveVisualizer.alive.value = running
     }
 
     // ---- lifecycle on the handler thread ----
 
-    private fun begin() {
-        if (!LiveVisualizer.hasAudioPermission(this)) {
-            // Not started, so end() won't overwrite this with OFF.
-            LiveVisualizer.update(Status(State.PROBLEM, "Allow audio access in Glyphiq to visualize music"))
-            settings.enabled = false
-            stopSelf()
-            return
-        }
-        started = true
-        settings.prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+    override fun canBegin(): Boolean {
+        if (LiveVisualizer.hasAudioPermission(this)) return true
+        // Not started, so onEnd() won't overwrite this with OFF.
+        LiveVisualizer.update(Status(State.PROBLEM, "Allow audio access in Glyphiq to visualize music"))
+        settings.enabled = false
+        stopSelf()
+        return false
+    }
+
+    override fun onBegin() {
         audio.registerAudioPlaybackCallback(playbackCallback, handler)
-        feed.connect()
         checkPlayback()
     }
 
-    private fun end() {
-        if (!started) return
-        started = false
-        settings.prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+    override fun onEnd() {
         runCatching { audio.unregisterAudioPlaybackCallback(playbackCallback) }
-        handler.removeCallbacksAndMessages(null)
         tap.close()
         followCovers(false)
-        feed.close()
         clearPreview()
         LiveVisualizer.update(Status(State.OFF))
-        Log.i(TAG, "Stopped")
     }
 
     // ---- what is playing ----
@@ -226,7 +189,7 @@ class LiveVisualizerService : Service() {
             val l = lights
             var row: IntArray? = null
             var features: AudioFeatures? = null
-            if (l != null) repeat(FRAMES_PER_TICK) { features = analyzer.next().also { row = l.next(it) } }
+            if (l != null) row = perTick { l.next(analyzer.next().also { features = it }) }
             val heard = analyzer.lastSoundMs
             val quiet = heard == Long.MIN_VALUE || now - heard > QUIET_MS
             if (quiet) {
@@ -239,9 +202,9 @@ class LiveVisualizerService : Service() {
             row?.let { r ->
                 ends?.apply(r, now)
                 if (feed.send(r)) framesSent++
-                if (LiveVisualizer.frames.subscriptionCount.value > 0) LiveVisualizer.frames.value = r
+                LiveVisualizer.frames.setIfWatched(r)
             }
-            if (LiveVisualizer.heard.subscriptionCount.value > 0) LiveVisualizer.heard.value = features
+            LiveVisualizer.heard.setIfWatched(features)
             handler.postAtTime(this, now + TICK_MS)
         }
     }
@@ -267,14 +230,13 @@ class LiveVisualizerService : Service() {
         if (!stalled || now < tapRetryAt) return
         if (tap.isOpen) Log.w(TAG, "Audio tap stalled, reopening")
         if (openTap()) return
-        tapRetryAt = now + tapRetryDelay
-        tapRetryDelay = (tapRetryDelay * 2).coerceAtMost(RETRY_MAX_MS)
+        tapRetryAt = now + tapRetry.next()
     }
 
     private fun openTap(): Boolean {
         val ok = tap.open()
         if (ok) {
-            tapRetryDelay = RETRY_MIN_MS
+            tapRetry.reset()
             tapRetryAt = 0
             if (LiveVisualizer.status.value.state == State.PROBLEM) publish(Status(State.PLAYING))
         } else {
@@ -285,7 +247,7 @@ class LiveVisualizerService : Service() {
 
     // ---- Glyph service ----
 
-    private fun onMatrixReady() {
+    override fun onMatrixReady(surface: MatrixSurface) {
         if (!started) return
         rebuildLights()
         Log.i(TAG, "Glyph matrix ready")
@@ -322,7 +284,11 @@ class LiveVisualizerService : Service() {
         }
     }
 
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+    override fun onMatrixProblem(message: String) {
+        if (started) publish(Status(State.PROBLEM, message))
+    }
+
+    override fun onPrefChanged(key: String?) {
         if (key in settings.effectKeys) handler.post(::rebuildLights)
     }
 
@@ -333,7 +299,7 @@ class LiveVisualizerService : Service() {
         LiveVisualizer.update(status)
         if (status == notifiedStatus || !started) return
         notifiedStatus = status
-        runCatching { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(status)) }
+        updateNotification(buildNotification(status))
     }
 
     private fun buildNotification(status: Status): Notification {
@@ -353,9 +319,6 @@ class LiveVisualizerService : Service() {
         private val CHANNEL = ForegroundChannel("live_visualizer", "Music visualizer", "Shown while the Glyph Matrix follows your music")
         private const val NOTIFICATION_ID = 7
 
-        /** 30 fps on the matrix; effects still step at their 60 Hz frame rate (two steps per tick). */
-        private const val TICK_MS = 33L
-        private const val FRAMES_PER_TICK = 2
         /** After this much silence inside a song the matrix goes dark and checks slowly. */
         private const val QUIET_MS = 2_000L
         private const val QUIET_TICK_MS = 250L
@@ -366,8 +329,6 @@ class LiveVisualizerService : Service() {
         private const val IN_PLAYED_MS = 60_000L
         /** No capture for this long while playing = the tap is stuck. */
         private const val STALL_MS = 3_000L
-        private const val RETRY_MIN_MS = 1_000L
-        private const val RETRY_MAX_MS = 30_000L
         private const val STATS_MS = 10_000L
     }
 }

@@ -7,11 +7,11 @@ import android.graphics.ImageDecoder
 import android.graphics.Movie
 import androidx.core.graphics.createBitmap
 import android.net.Uri
-import android.provider.OpenableColumns
 import com.glyphiq.core.design.DesignFormat
 import com.glyphiq.core.design.DesignFormatException
 import com.glyphiq.core.design.DesignMeta
 import com.glyphiq.core.design.GlyphDesign
+import com.oxkrish.glyphiq.ringtone.displayName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -98,7 +98,5 @@ object DesignImport {
     }
 
     private fun nameOf(context: Context, uri: Uri): String =
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }?.substringBeforeLast('.')?.take(DesignMeta.TITLE_MAX)?.trim().orEmpty()
+        context.displayName(uri)?.substringBeforeLast('.')?.take(DesignMeta.TITLE_MAX)?.trim().orEmpty()
 }

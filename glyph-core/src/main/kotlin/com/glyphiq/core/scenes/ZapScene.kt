@@ -1,9 +1,9 @@
 package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
-import com.glyphiq.core.ringtone.DT
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -92,14 +92,6 @@ class ZapScene : GameScene() {
 
     private val centre get() = (size - 1) / 2.0
     private val radius get() = size / 2.0 - 1.0 // where bugs come in and leave
-
-    override fun apply(event: GlyphEvent) {
-        when (event) {
-            is GlyphEvent.Tilt -> tilt(event)
-            is GlyphEvent.LongPress -> newRound()
-            else -> Unit
-        }
-    }
 
     private fun spawn() {
         val a = random() * 2 * PI
