@@ -1,5 +1,7 @@
 package com.glyphiq.core.moments
 
+import com.glyphiq.core.render.Transition
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.ParamGroup
@@ -33,9 +35,11 @@ class BatteryLook(
     override val description: String,
     light: BatteryLight,
     own: List<EffectParam> = emptyList(),
+    /** Its In and out (a fade by default, timed as the look always faded). */
+    ends: List<EffectParam> = BatteryLooks.ENDS,
     private val make: (Int, EffectValues) -> OneShotScene,
 ) : Tunable {
-    override val params: List<EffectParam> = own + BatteryLooks.SHARED
+    override val params: List<EffectParam> = own + BatteryLooks.SHARED + ends
     override val defaultText: String? = null
     override val section = light.section.label
 
@@ -46,6 +50,10 @@ object BatteryLooks {
     /** Shown on every battery look: the number, then Brightness and Speed as on the moment looks. */
     val NUMBER = EffectParam.toggle("number", "Show the level", true, ParamGroup.LOOK)
     internal val SHARED = listOf(NUMBER, MomentLook.BRIGHTNESS, MomentLook.SPEED)
+
+    /** In and out of the full animations, and of the looks that pick up from Nothing's light (quicker). */
+    internal val ENDS = Transitions.params(Transition.FADE, 0.2f, Transition.FADE, 0.6f)
+    internal val HANDOFF_ENDS = Transitions.params(Transition.FADE, 0.15f, Transition.FADE, 0.5f)
 
     private val BUBBLES = EffectParam.toggle("bubbles", "Bubbles", true, ParamGroup.LOOK)
 
@@ -69,7 +77,8 @@ object BatteryLooks {
 
     /** The charging looks, in [ChargingScene.styles] order (the hand-off ones first). */
     val charging: List<BatteryLook> = ChargingScene.styles.mapIndexed { i, name ->
-        BatteryLook(name.lowercase(), name, chargingNotes[i], BatteryLight.CHARGING, chargingSettings[i]) { level, v -> ChargingScene(level, i, v) }
+        val ends = if (i < ChargingScene.HANDOFF) HANDOFF_ENDS else ENDS
+        BatteryLook(name.lowercase(), name, chargingNotes[i], BatteryLight.CHARGING, chargingSettings[i], ends) { level, v -> ChargingScene(level, i, v) }
     }
     val low = BatteryLook(
         "low-cell", "Draining cell", "The cell draws itself, drains to your level, then beats like a heart", BatteryLight.LOW,

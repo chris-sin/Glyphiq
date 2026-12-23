@@ -53,6 +53,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.unit.dp
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.MusicSync
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.ParamGroup
 import androidx.compose.material3.Switch
 import com.glyphiq.core.ringtone.EffectValues
@@ -174,8 +175,14 @@ fun EffectSettingsCard(
         }
         first = false
         SectionCard(title, trailing = trailing) {
-            if (group == ParamGroup.MUSIC) MusicParams(params, values, onParam)
-            else params.forEach { Param(it, values, onParam) }
+            when (group) {
+                ParamGroup.MUSIC -> MusicParams(params, values, onParam)
+                ParamGroup.TRANSITION -> params.filter { it.key !in Transitions.unused(values) }.forEach { p ->
+                    // A time shows what plays: never under the transition's shortest.
+                    if (p.options == null) ParamSlider(p, Transitions.shown(p.key, values)) { onParam(p.key, it) } else Param(p, values, onParam)
+                }
+                else -> params.forEach { Param(it, values, onParam) }
+            }
         }
     }
 }

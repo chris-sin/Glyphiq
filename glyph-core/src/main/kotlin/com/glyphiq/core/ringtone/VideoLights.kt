@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import kotlin.math.max
 import kotlin.math.min
@@ -120,7 +121,7 @@ object VideoLights : Tunable {
         p("black", "Black level", 0f, 0.8f, 0.12f, group = LOOK, unit = "%"),
         EffectParam.toggle("auto", "Auto levels", true, LOOK),
         p("smooth", "Smoothing", 0f, 0.9f, 0.3f, group = ParamGroup.TIMING, unit = "%"),
-    )
+    ) + Transitions.params()
 
     /**
      * Turns frames into lights, in order (levels, smoothing and the flash guard keep state).
@@ -212,6 +213,7 @@ object VideoLights : Tunable {
             out += renderer.next(frames[f]).toRow(surface)
             if (r % 120 == 0) onProgress(r / rows.toFloat())
         }
+        with(Transitions) { Transitions.Spec(values).track(out, surface) }
         onProgress(1f)
         return GlyphTrack(surface.channelCount, out)
     }

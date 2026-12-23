@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -31,6 +32,9 @@ enum class ParamGroup(val label: String) {
     LOOK("Look"),
     MUSIC("Music sync"),
     TIMING("Timing"),
+
+    /** How the light comes on and goes off ([com.glyphiq.core.render.Transitions]). */
+    TRANSITION("In and out"),
 }
 
 /**
@@ -254,7 +258,7 @@ abstract class RingtoneEffect(
 
     override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
         own.filter { it.group == ParamGroup.LOOK } + MusicSync.lookParams(look) +
-        MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC }
+        MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC } + Transitions.params()
 
     init {
         require(params.map { it.key }.toSet().size == params.size) { "$id has two settings with the same key" }
@@ -821,6 +825,7 @@ object TrackGenerator {
             if (f % FPS == 0) onProgress(f / analysis.frameCount.toFloat())
             lights.next(analysis[f])
         }
+        with(Transitions) { Transitions.Spec(values).track(rows, surface) }
         onProgress(1f)
         return GlyphTrack(surface.channelCount, rows)
     }

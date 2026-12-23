@@ -3,6 +3,7 @@ package com.glyphiq.core.design
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
+import com.glyphiq.core.ringtone.ParamGroup
 import com.glyphiq.core.ringtone.VideoLights
 import kotlin.math.roundToInt
 
@@ -32,7 +33,7 @@ object DesignPictures {
         override val title = "Picture"
         override val description = "How the picture is turned into dots"
         override val section = "Picture"
-        override val params = VideoLights.params.map { if (it.key == "smooth") it.copy(default = 0f) else it }
+        override val params = VideoLights.params.filter { it.group != ParamGroup.TRANSITION }.map { if (it.key == "smooth") it.copy(default = 0f) else it }
     }
 
     private fun FloatArray.toLeds() = IntArray(size) { (this[it] * 255).roundToInt() }

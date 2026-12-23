@@ -13,6 +13,7 @@ import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ScenePlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import com.glyphiq.core.render.Transitions
 import org.junit.Test
 
 /** The moment lights (calls and notifications): every look, at every setting's ends, for both kinds. */
@@ -46,7 +47,7 @@ class MomentLooksTest {
             val name = "${look.id} ${v.toMap()}"
             val frames = ScenePlayer.record(s, surface, 6000, 16, listOf(GlyphEvent.End(5000)))
             assertTrue("$name shows something", frames.drop(20).any { it.litCount > 5 })
-            assertEquals(5400L, s.durationMs)
+            assertEquals(5000L + Transitions.Spec(v, MomentLook.TRANSITIONS).outMs, s.durationMs)
             assertEquals("$name is dark after it ends", 0, s.render(surface, s.durationMs).litCount)
             assertCalm(name, frames)
         }

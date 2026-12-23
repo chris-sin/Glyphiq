@@ -19,8 +19,8 @@ import com.glyphiq.core.ringtone.RingtoneEffects
 class EffectLook(val effect: RingtoneEffect) : MomentLook(
     PREFIX + effect.id, effect.title, effect.description, MomentSection.LIBRARY, emptyList(),
     hasCentre = false,
-    custom = effect.params.filter { it.group != ParamGroup.MUSIC } +
-        (if (effect.params.any { it.key == SPEED.key }) emptyList() else listOf(PACE)) + PLAYS,
+    custom = effect.params.filter { it.group != ParamGroup.MUSIC && it.group != ParamGroup.TRANSITION } +
+        (if (effect.params.any { it.key == SPEED.key }) emptyList() else listOf(PACE)) + PLAYS + TRANSITIONS,
 ) {
     override val section: String get() = effect.section
 
@@ -29,7 +29,7 @@ class EffectLook(val effect: RingtoneEffect) : MomentLook(
     override fun speed(values: EffectValues) = values.getOrNull(PACE.key)?.toDouble() ?: 1.0
 
     /** The effect already applied its own brightness and contrast: only the fade is left. */
-    override fun finishFrame(canvas: MatrixCanvas, values: EffectValues, fade: Double) = canvas.scale(fade)
+    override fun finishFrame(canvas: MatrixCanvas, values: EffectValues) = 1.0
 
     override fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame) {
         val frame = WARM_UP + t * 60 / 1000

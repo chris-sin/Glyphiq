@@ -1,6 +1,9 @@
 package com.glyphiq.core.moments
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.Transition
+import com.glyphiq.core.render.Transitions
+import com.glyphiq.core.render.transition
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.ParamGroup
@@ -91,7 +94,7 @@ abstract class MomentLook(
         (if (named) own.filter { it.group == ParamGroup.TEXT } + SECOND_LINE else emptyList()) +
         BRIGHTNESS + CONTRAST + (if (hasCentre) listOf(centreParam(defaultCentre), MOTION) else emptyList()) +
         own.filter { it.group == ParamGroup.LOOK } +
-        SPEED + PLAYS + own.filter { it.group == ParamGroup.TIMING }
+        SPEED + PLAYS + own.filter { it.group == ParamGroup.TIMING } + TRANSITIONS
 
     init {
         require(params.map { it.key }.toSet().size == params.size) { "$id has two settings with the same key" }
@@ -106,8 +109,11 @@ abstract class MomentLook(
     /** How fast the look's time runs (Speed). */
     open fun speed(values: EffectValues): Double = values[SPEED.key].toDouble()
 
-    /** Finishes a drawn frame: by default [finish] (contrast, brightness, then [fade]). */
-    open fun finishFrame(canvas: MatrixCanvas, values: EffectValues, fade: Double) = finish(canvas, values, fade)
+    /** Finishes a drawn frame before In and out: by default its contrast ([MatrixCanvas.crisp]); returns the brightness to apply. */
+    open fun finishFrame(canvas: MatrixCanvas, values: EffectValues): Double {
+        canvas.crisp(values[CONTRAST.key].toDouble())
+        return values[BRIGHTNESS.key].toDouble()
+    }
 
     companion object {
         val BRIGHTNESS = EffectParam("brightness", "Brightness", 0.2f, 1f, 1f, group = ParamGroup.LOOK, unit = "%")
@@ -123,6 +129,9 @@ abstract class MomentLook(
         val MOTION = EffectParam.choice("motion", "Centrepiece moves", listOf("Auto", "Still", "Rock", "Pulse", "Bounce"), group = ParamGroup.LOOK)
         val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
         val PLAYS = EffectParam("plays", "Plays", 1f, 5f, 1f, 1f, group = ParamGroup.TIMING, unit = "×")
+
+        /** In and out: a soft fade by default, as moment lights always had. */
+        val TRANSITIONS = Transitions.params(Transition.FADE, 0.15f, Transition.FADE, 0.4f)
         val SECOND_LINE = EffectParam.toggle("second", "Second line (surname or app)", true, ParamGroup.TEXT)
 
         fun centreParam(default: Centre) =
@@ -228,13 +237,16 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
     private val speed = look.speed(values)
     private var endAt = NEVER
 
+    private val ends = Transitions.Spec(values, MomentLook.TRANSITIONS)
+
     private val playMs: Long = (look.passMs(frame) * values[MomentLook.PLAYS.key] / speed).toLong().coerceIn(MIN_MS, MAX_NOTIFY_MS)
+        .coerceAtLeast(ends.inMs + ends.outMs + 200)
 
     override val durationMs: Long
         get() = when {
             moment.kind == MomentKind.NOTIFICATION -> playMs
             endAt == NEVER -> MAX_MS
-            else -> endAt + FADE_OUT_MS
+            else -> endAt + ends.outMs
         }
 
     override fun reset() {
@@ -250,17 +262,13 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
         val lt = (t * speed).toLong()
         frame.t = lt
         look.draw(canvas, lt, frame)
-        val fade = if (moment.kind == MomentKind.NOTIFICATION) {
-            minOf(t / 150.0, (durationMs - t) / 400.0)
-        } else {
-            minOf(t / 300.0, if (endAt == NEVER) 1.0 else 1 - (t - endAt).toDouble() / FADE_OUT_MS)
-        }.coerceIn(0.0, 1.0)
-        look.finishFrame(canvas, values, fade)
+        val gain = look.finishFrame(canvas, values)
+        val ending = moment.kind == MomentKind.NOTIFICATION || endAt != NEVER
+        canvas.transition(ends, t, if (ending) durationMs - t else null, gain)
     }
 
     companion object {
         const val MAX_MS = 90_000L
-        private const val FADE_OUT_MS = 400L
         private const val MIN_MS = 1500L
         private const val MAX_NOTIFY_MS = 30_000L
     }

@@ -9,6 +9,10 @@ import com.glyphiq.core.render.comet
 import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.render.window
+import com.glyphiq.core.moments.BatteryLooks
+import com.glyphiq.core.render.Transitions
+import com.glyphiq.core.render.transition
+import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.scene.MatrixScene
 import com.glyphiq.core.scene.OneShotScene
@@ -29,7 +33,7 @@ import kotlin.math.sin
  * the toys, previewer and tests do) draws as it always did. Speed runs its time faster or slower;
  * Brightness scales the whole light.
  */
-internal class BatteryOptions(private val values: EffectValues?) {
+internal class BatteryOptions(private val values: EffectValues?, ends: List<EffectParam>) {
     fun num(key: String, default: Float): Float = values?.getOrNull(key) ?: default
     fun flag(key: String, default: Boolean = true): Boolean = num(key, if (default) 1f else 0f) >= 0.5f
     val speed: Double = num("speed", 1f).toDouble()
@@ -37,13 +41,9 @@ internal class BatteryOptions(private val values: EffectValues?) {
 
     /** "Show the level": the number. */
     val number: Boolean = flag("number")
-}
 
-/** 0..1 fade: in over [inMs], out over the last [outMs] of [duration]. */
-private fun envelope(t: Long, duration: Long, inMs: Long = 200, outMs: Long = 600): Double {
-    val a = (t.toDouble() / inMs).coerceIn(0.0, 1.0)
-    val b = ((duration - t).toDouble() / outMs).coerceIn(0.0, 1.0)
-    return minOf(a, b)
+    /** In and out: as set, else the look's own fade. */
+    val ends = Transitions.Spec(values, ends)
 }
 
 /**
@@ -60,7 +60,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0, values: EffectV
     override val title = "Charging"
     override val frameIntervalMs = 33L
     private val style = style.mod(styles.size)
-    private val o = BatteryOptions(values)
+    private val o = BatteryOptions(values, if (this.style < HANDOFF) BatteryLooks.HANDOFF_ENDS else BatteryLooks.ENDS)
     private val baseMs = if (this.style < HANDOFF) 3600L else 4200L
     override val durationMs = (baseMs / o.speed).toLong()
 
@@ -76,7 +76,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0, values: EffectV
             4 -> converge(canvas, t, lv, f)
             else -> orbit(canvas, t, lv, f)
         }
-        canvas.scale(o.brightness * if (style < HANDOFF) envelope(t, baseMs, inMs = 150, outMs = 500) else envelope(t, baseMs))
+        canvas.transition(o.ends, t, baseMs - t, o.brightness)
     }
 
     /** The LEDs, bottom row first and left to right in a row: the order Nothing fills its liquid in. */
@@ -311,7 +311,7 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
     override val id = "battery-alert"
     override val title = "Battery alert"
     override val frameIntervalMs = 33L
-    private val o = BatteryOptions(values)
+    private val o = BatteryOptions(values, BatteryLooks.ENDS)
     override val durationMs = (BASE_MS / o.speed).toLong()
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
@@ -345,7 +345,7 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
             }
             if (o.number) canvas.textCentered(if (level >= 100) "FULL" else "$level%", 18, (200 * window(t, 1200, 1500)).roundToInt())
         }
-        canvas.scale(o.brightness * envelope(t, BASE_MS))
+        canvas.transition(o.ends, t, BASE_MS - t, o.brightness)
     }
 
     /** A soft 0..1..0 bump 180 ms wide starting at [at]. */

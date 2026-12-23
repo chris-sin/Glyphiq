@@ -36,7 +36,7 @@ class VolumeLook(
 ) : Tunable {
     override val defaultText: String? = null
     override val section = "Volume"
-    override val params = own + MomentLook.BRIGHTNESS + MomentLook.CONTRAST
+    override val params = own + MomentLook.BRIGHTNESS + MomentLook.CONTRAST + MomentLook.TRANSITIONS
 
     fun draw(canvas: MatrixCanvas, level: Double, timeMs: Long, v: EffectValues) {
         val dim = (TRACK * (1 - v[MomentLook.CONTRAST.key])).roundToInt()

@@ -19,6 +19,9 @@ class MatrixCanvas(val surface: MatrixSurface) {
 
     private val pixels = IntArray(surface.channelCount)
 
+    /** The frame being drawn, for stages that rework it whole ([transition]). */
+    internal val raw: IntArray get() = pixels
+
     fun clear() = pixels.fill(0)
 
     fun set(x: Int, y: Int, brightness: Int) {
