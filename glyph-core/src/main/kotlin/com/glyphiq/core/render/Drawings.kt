@@ -6,6 +6,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /*
  * Objects the lights' own looks share (in units, see Sketch.kt): a sun, a moon, a padlock, the
@@ -62,17 +63,27 @@ internal fun MatrixCanvas.eye(cx: Double, cy: Double, w: Double, open: Double, l
     if (pupil && open > 0.25) area(brightness) { u, v -> hypot(u - cx - look * w * 0.35, v - cy) <= 2.2 * h && abs(v - cy) < lid(u) - 0.4 }
 }
 
-/** A bell hanging from ([cx], [top]), swung [angle] radians, its clapper swung [clapper] more. */
-internal fun MatrixCanvas.bell(cx: Double, top: Double, angle: Double, brightness: Int, clapper: Double = 0.0) {
+/**
+ * A bell hanging from ([cx], [top]), swung [angle] radians, its clapper swung [clapper] more:
+ * a round dome, sides that flare to a wide lip, a clapper peeping out below. [size] 1 is about
+ * 13 units tall.
+ */
+internal fun MatrixCanvas.bell(cx: Double, top: Double, angle: Double, brightness: Int, clapper: Double = 0.0, size: Double = 1.0) {
     val s = sin(angle)
     val c = cos(angle)
-    area(brightness) { u, v ->
-        // The point in the bell's own upright frame.
-        val x = c * (u - cx) + s * (v - top)
-        val y = -s * (u - cx) + c * (v - top)
-        y in 1.0..10.0 && abs(x) <= 2 + 0.06 * (y - 1).pow(2) || y in 9.5..11.0 && abs(x) <= 6.8 || hypot(x, y - 0.4) <= 1.0
+    fun halfWidth(y: Double): Double = when {
+        y < 1.0 -> -1.0
+        y < 5.5 -> sqrt((4.5 * 4.5 - (5.5 - y).pow(2)).coerceAtLeast(0.0))
+        y < 9.5 -> 4.5 + 0.05 * (y - 5.5).pow(2)
+        y <= 10.8 -> 6.3
+        else -> -1.0
     }
-    // The clapper hangs below the rim.
+    area(brightness) { u, v ->
+        // The point in the bell's own upright frame, at size 1.
+        val x = (c * (u - cx) + s * (v - top)) / size
+        val y = (-s * (u - cx) + c * (v - top)) / size
+        abs(x) <= halfWidth(y) || (abs(x) <= 0.7 && y in 0.0..1.0)
+    }
     val a = angle + clapper
-    dot(cx - 12.2 * sin(a), top + 12.2 * cos(a), 1.0, brightness)
+    dot(cx - 12.0 * size * sin(a), top + 12.0 * size * cos(a), 1.1 * size, brightness)
 }

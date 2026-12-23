@@ -152,6 +152,12 @@ object VolumeLooks {
         }
         bar(at + 1, len - at - 1, 1, dim)
         bar(0, at, 1, 255)
+        // The scale: short marks on both sides of the track, so it reads as a fader at any level.
+        for (k in 0..4) {
+            val along = from + k * (len - 1) / 4
+            if (across) { rect(along, 6, 1, 2, 255); rect(along, 17, 1, 2, 255) }
+            else { rect(6, from + len - 1 - (along - from), 2, 1, 255); rect(17, from + len - 1 - (along - from), 2, 1, 255) }
+        }
         if (across) rect(from + at - 1, 9, 3, 7, 255) else rect(9, from + len - 1 - at - 1, 7, 3, 255)
     }
 

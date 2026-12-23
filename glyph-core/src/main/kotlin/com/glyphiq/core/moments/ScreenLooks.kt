@@ -374,11 +374,19 @@ internal object ScreenLooks {
     ) { c, t, m ->
         val beams = m.num("beams", 1f).toInt()
         val turn = t / 1400.0
-        c.area(FULL) { u, v -> v in 10.0..16.0 && hypot(u - 12, v - 13) <= 3.5 && v > 13 - 3.5 }
-        c.stroke(7.0, 17.0, 17.0, 17.0, FULL, 1.4)
-        c.area(FULL) { u, v ->
-            val d = hypot(u - 12, v - 13)
-            d in 5.0..11.5 && (0 until beams).any { b -> abs(wrap(turnsOf(u, v, 12.0, 13.0) - turn - b.toDouble() / beams + 0.5, 1.0) - 0.5) < 0.05 + 0.02 * (d - 5) / 6.5 }
+        // A dome on a base, the lamp inside it shaded.
+        fun dome(u: Double, v: Double) = hypot(u - 12, v - 15) <= 4.2 && v <= 15
+        c.outline(FULL) { u, v -> dome(u, v) }
+        c.area(m.shade(60)) { u, v -> dome(u, v) }
+        c.area(FULL) { u, v -> abs(u - 12) <= 5.5 && v in 15.5..17.5 }
+        // Each beam: two thin lines from the dome out to the edge, never down through the base.
+        for (b in 0 until beams) {
+            val at = turn + b.toDouble() / beams
+            for (side in listOf(-0.03, 0.03)) {
+                val (x0, y0) = pointOn(12.0, 15.0, 5.2, at + side * 0.4)
+                val (x1, y1) = pointOn(12.0, 15.0, 13.0, at + side)
+                if (y0 < 15) c.stroke(x0, y0, x1, y1, FULL)
+            }
         }
         c.rim(m.shade(60))
     }
@@ -458,7 +466,7 @@ internal object ScreenLooks {
         "sound-waves", "Sound waves", "A bell in the middle sends waves out to both sides", MomentSection.ALARM, 1200,
         EffectParam("waves", "Waves", 2f, 4f, 3f, 1f),
     ) { c, t, m ->
-        c.bell(12.0, 7.0, 0.0, FULL)
+        c.bell(12.0, 6.0, 0.0, FULL, size = 0.8)
         val n = m.num("waves", 3f).toInt()
         for (k in 0 until n) {
             val r = 7 + ((t % 1200) / 1200.0 + k.toDouble() / n) % 1.0 * 5

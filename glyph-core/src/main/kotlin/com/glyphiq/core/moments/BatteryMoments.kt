@@ -383,7 +383,15 @@ internal object BatteryMoments {
         NUMBER, EffectParam.toggle("ring", "Ring", true, LOOK),
     ) { c, t, m ->
         val oy = drop(m) - 2
-        if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, 0.0, easeOut(window(t, 0, 900)), FULL)
+        val p = easeOut(window(t, 0, 900))
+        if (m.flag("ring")) {
+            if (shows(m)) {
+                // Open at the bottom for the number: from bottom left, clockwise over the top, to bottom right.
+                val swept = 0.76 * p
+                c.arcStroke(12.0, 12.0, 11.0, 0.62, minOf(1.0, 0.62 + swept), FULL)
+                if (swept > 0.38) c.arcStroke(12.0, 12.0, 11.0, 0.0, swept - 0.38, FULL)
+            } else c.arcStroke(12.0, 12.0, 11.0, 0.0, p, FULL)
+        }
         c.dot(12.0, 12.0, 9.0, m.shade(40))
         val q = window(t, 900, 1600)
         val a = 7.0 to 12.5 + oy; val b = 10.5 to 16.0 + oy; val e = 17.5 to 8.5 + oy
