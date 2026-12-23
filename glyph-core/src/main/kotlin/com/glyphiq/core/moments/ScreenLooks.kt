@@ -48,6 +48,9 @@ internal object ScreenLooks {
     private const val FULL = 255
     private val WORDS = listOf("WAKE", "UP!", "RISE", "TIME")
 
+    /** Half the closed curtains' seam, in LEDs. */
+    private const val SEAM = 0.6
+
     // ------------------------------------------------------------------ shared motions
 
     /**
@@ -162,7 +165,8 @@ internal object ScreenLooks {
         "curtain-open", "Curtain", "Two curtains draw apart onto a bright ring", MomentSection.UNLOCK, 2000,
         EffectParam.choice("direction", "Opens", listOf("Sideways", "Up and down"), 0, LOOK),
     ) { c, t, m ->
-        val gap = 12.5 * easeOut(window(t, 300, 1400))
+        // The seam shows while closed, so opening moves its edges rather than lighting new ones at once.
+        val gap = SEAM + (12.5 - SEAM) * easeOut(window(t, 300, 1400))
         val upDown = m.num("direction") >= 0.5f
         fun cloth(u: Double, v: Double) = abs(if (upDown) v - 12 else u - 12) >= gap
         c.outlined(m.shade(70)) { u, v -> cloth(u, v) }

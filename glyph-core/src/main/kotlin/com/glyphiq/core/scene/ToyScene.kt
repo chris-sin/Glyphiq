@@ -136,9 +136,20 @@ abstract class ToyScene : MatrixScene(), Tunable {
      */
     protected open val waitsForFirstNod: Boolean get() = false
 
+    /**
+     * Painted in the Phone (3)'s LED positions: on a smaller matrix it is drawn at that size, fitted
+     * down, its digits set again sharp, and made crisp (every LED on or off), as faces must be.
+     */
+    protected open val paintsAtDesignSize: Boolean get() = false
+
     final override fun draw(canvas: MatrixCanvas, timeMs: Long) {
         if (waitsForFirstNod && timeMs % (2 * TURN_MS) >= TURN_MS) {
             Bits.tiltHint(canvas, 220)
+        } else if (canvas.surface.compact && paintCompact(canvas, timeMs)) {
+            // Drawn in its own layout for a small matrix.
+        } else if (paintsAtDesignSize && canvas.surface.compact) {
+            canvas.drawnAtDesignSize { paint(it, timeMs) }
+            canvas.crisp(1.0)
         } else {
             paint(canvas, timeMs)
         }
@@ -146,6 +157,9 @@ abstract class ToyScene : MatrixScene(), Tunable {
     }
 
     protected abstract fun paint(canvas: MatrixCanvas, timeMs: Long)
+
+    /** Paints a layout of its own for a small matrix (13×13); false = it has none (then [paint], fitted when [paintsAtDesignSize]). */
+    protected open fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean = false
 
     companion object {
         /** How long the toy and its instructions each show, in turn, while it waits for the first nod. */

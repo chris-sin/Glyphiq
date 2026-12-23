@@ -80,7 +80,7 @@ fun ToysScreen(glyph: GlyphController, onOpenManager: (() -> Unit)?, onBack: () 
     val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
     for (section in ToySection.entries) {
         SectionLabel(section.title)
-        for (toy in GlyphiqToys.entries.filter { it.section == section }) {
+        for (toy in GlyphiqToys.on(glyph.profile).filter { it.section == section }) {
             ToyPanel(glyph, toy, prefs, access)
         }
     }

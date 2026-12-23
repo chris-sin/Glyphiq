@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ringtone
 
+import com.oxkrish.glyphiq.glyph.composerDevice
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -452,7 +453,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
                     OpusEncoder.encode(src.clip, jobs.progressTo(0.9f))
                 }
             }
-            ByteArrayOutputStream().also { RingtoneWriter.write(it, audio, t, glyph.profile, name, Build.DEVICE) }.toByteArray()
+            ByteArrayOutputStream().also { RingtoneWriter.write(it, audio, t, glyph.profile, name, glyph.profile.composerDevice()) }.toByteArray()
         }
         jobs.status = "Writing the file…"
         // MediaStore may rename it ("name (1).ogg" when the name is taken): show the name it got.

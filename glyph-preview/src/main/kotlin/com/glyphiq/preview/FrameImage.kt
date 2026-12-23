@@ -52,6 +52,35 @@ object FrameImage {
         }
     }
 
+    /** [frames] side by side in one image, to see a light's moments at a glance. */
+    fun sheet(frames: List<GlyphFrame>, cell: Int = 8): BufferedImage {
+        val one = frames.map { render(it, cell) }
+        val img = BufferedImage(one.sumOf { it.width }, one.maxOf { it.height }, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        var x = 0
+        for (f in one) { g.drawImage(f, x, 0, null); x += f.width }
+        g.dispose()
+        return img
+    }
+
+    /** Labelled [rows] (a name and an image each) one under another, on black. */
+    fun page(rows: List<Pair<String, BufferedImage>>): BufferedImage {
+        val label = 18
+        val img = BufferedImage(rows.maxOf { it.second.width }, rows.sumOf { it.second.height + label }, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        g.font = java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 13)
+        var y = 0
+        for ((name, image) in rows) {
+            g.color = Color(0x9A, 0x9A, 0x9A)
+            g.drawString(name, 4, y + 14)
+            g.drawImage(image, 0, y + label, null)
+            y += image.height + label
+        }
+        g.dispose()
+        return img
+    }
+
     /** Pixels along one side: [units] cells plus [pad] on both ends. */
     private fun side(units: Float, cell: Int, pad: Int) = (units * cell).roundToInt() + pad * 2
 }

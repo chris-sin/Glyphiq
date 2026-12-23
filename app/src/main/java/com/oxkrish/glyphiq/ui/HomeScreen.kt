@@ -135,11 +135,11 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                 Icon(GlyphiqIcons.Gear, contentDescription = "Settings", Modifier.size(26.dp))
             }
         }
-        Text(
-            LocalAppSettings.current.title("Glyphiq"),
-            style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(LocalAppSettings.current.title("Glyphiq"), style = MaterialTheme.typography.displaySmall)
+            if (glyph.profile.beta) BetaBadge(Modifier.padding(start = 12.dp))
+        }
+        BetaBanner(glyph.profile, Modifier.padding(top = 16.dp))
 
         // The hero: a live matrix (tap for Animations).
         HeroMatrix(
@@ -234,15 +234,16 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
 
         Spacer(Modifier.size(12.dp))
         SectionLabel("Tools")
-        var toysOn by remember { mutableStateOf(GlyphiqToys.entries.associateWith { it.isEnabled(context) }) }
+        val offeredToys = GlyphiqToys.on(glyph.profile)
+        var toysOn by remember(offeredToys) { mutableStateOf(offeredToys.associateWith { it.isEnabled(context) }) }
         FeatureCard(
             title = "Glyph Toys",
-            summary = "Battery, clock, focus timer, dice and games",
+            summary = if (glyph.profile.glyphButton) "Battery, clock, focus timer, dice and games" else "Clock faces, battery and time for always-on",
             onClick = { onNavigate(Destination.TOYS) },
             checked = toysOn.values.any { it },
             onCheckedChange = { on ->
-                GlyphiqToys.entries.forEach { it.setEnabled(context, on) }
-                toysOn = GlyphiqToys.entries.associateWith { it.isEnabled(context) }
+                offeredToys.forEach { it.setEnabled(context, on) }
+                toysOn = offeredToys.associateWith { it.isEnabled(context) }
             },
         ) { ToyCircles(toysOn) }
         CardPair(

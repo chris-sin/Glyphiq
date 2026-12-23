@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import androidx.compose.runtime.compositionLocalOf
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,9 +15,16 @@ import com.glyphiq.core.scenes.Scenes
 import com.oxkrish.glyphiq.glyph.GlyphBackend
 import com.oxkrish.glyphiq.glyph.GlyphBackends
 import com.oxkrish.glyphiq.glyph.SceneRunner
+import com.oxkrish.glyphiq.glyph.ThisPhone
 
 /** Status text where the Glyph Matrix isn't available. */
-const val NEEDS_PHONE = "Needs a Nothing Phone (3)"
+const val NEEDS_PHONE = "Needs a Nothing Phone (3) or Phone (4a) Pro"
+
+/**
+ * The matrix the app draws for ([GlyphController.matrix]), for pieces deep in a screen that draw
+ * previews or offer effects (only those that read on it).
+ */
+val LocalMatrix = compositionLocalOf { DeviceProfiles.default.surface as MatrixSurface }
 
 sealed interface DeviceStatus {
     data object PreviewOnly : DeviceStatus
@@ -36,9 +44,27 @@ class GlyphController(context: Context) {
 
     var status by mutableStateOf<DeviceStatus>(if (backend == null) DeviceStatus.PreviewOnly else DeviceStatus.Connecting)
         private set
-    var profile by mutableStateOf(DeviceProfiles.default)
+    /** This phone's profile: known from its codename at once (else the Phone (3)), confirmed on connecting. */
+    private var phone by mutableStateOf(ThisPhone.real)
+
+    /**
+     * A phone to preview as instead (Developer options, in memory only): every preview, picker and
+     * light page then draws at its size. Nothing is sent to a matrix of another size.
+     */
+    var simulated by mutableStateOf<DeviceProfile?>(null)
         private set
-    var frame by mutableStateOf(GlyphFrame.blank(DeviceProfiles.default.surface))
+
+    fun simulate(other: DeviceProfile?) {
+        simulated = other?.takeIf { it != phone }
+        ThisPhone.simulated = simulated
+        if (simulated != null) setMirroring(false)
+        restart()
+    }
+
+    /** The matrix the app draws for: the simulated phone, else this one. */
+    val profile: DeviceProfile get() = simulated ?: phone
+
+    var frame by mutableStateOf(GlyphFrame.blank(profile.surface))
         private set
     var mirror by mutableStateOf(false)
         private set
@@ -52,7 +78,7 @@ class GlyphController(context: Context) {
         private set
 
     val connected: Boolean get() = status is DeviceStatus.Connected
-    val canMirror: Boolean get() = connected && !liveOwnsMatrix
+    val canMirror: Boolean get() = connected && !liveOwnsMatrix && simulated == null
 
     /** The matrix this phone has (every supported phone has one). */
     val matrix: MatrixSurface get() = profile.surface as MatrixSurface
@@ -69,10 +95,11 @@ class GlyphController(context: Context) {
     }
 
     init {
+        ThisPhone.simulated = null
         backend?.connect(
             onReady = { p ->
                 status = DeviceStatus.Connected(p)
-                profile = p
+                phone = p
                 fullScale = p.hardwareMaxBrightness
                 restart()
             },

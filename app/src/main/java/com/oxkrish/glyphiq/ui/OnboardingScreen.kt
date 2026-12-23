@@ -55,7 +55,7 @@ private val pages = listOf(
     IntroPage(
         "Welcome",
         "Glyphiq",
-        "Lights for the Glyph Matrix on the back of your Nothing Phone (3): music lights, animations, games, " +
+        "Lights for the Glyph Matrix on the back of your Nothing phone: music lights, animations, games, " +
             "alerts and ringtones.",
         listOf(
             "What you see in the circle here shows on the back of your phone too. Turn it over and have a look.",

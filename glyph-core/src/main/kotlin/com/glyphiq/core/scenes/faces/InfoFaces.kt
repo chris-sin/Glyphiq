@@ -28,6 +28,16 @@ private const val SECONDARY = 200
 private fun numericDate(t: WallTime, monthFirst: Boolean) =
     if (monthFirst) "${two(t.month)}.${two(t.day)}" else "${two(t.day)}.${two(t.month)}"
 
+/**
+ * A page of two lines on a small matrix: [upper] on rows 2-6 (where three letters fit whole) and
+ * [lower] right under it, on rows 7-11.
+ */
+private fun pageOf(canvas: MatrixCanvas, upper: String, lower: String) {
+    val lowerRow = (canvas.size - 2 * PixelFont.HEIGHT - 1) / 2 + PixelFont.HEIGHT + 1
+    canvas.textCentered(upper, lowerRow - PixelFont.HEIGHT, 255)
+    canvas.textCentered(lower, lowerRow, 255)
+}
+
 /** The weekday on top, the time, the date below. */
 class DateFace : FaceScene() {
     override val id = "face-date"
@@ -43,6 +53,17 @@ class DateFace : FaceScene() {
         if (on("weekday")) canvas.textCentered(t.weekday, TOP, SECONDARY)
         SlimDigits.draw(canvas, timeText(t), MIDDLE)
         canvas.textCentered(numericDate(t, option("order") == 1), BOTTOM, SECONDARY)
+    }
+
+    /** The weekday over the day of the month (or the day over the month, in the Date order). */
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        val t = now(timeMs)
+        when {
+            on("weekday") -> pageOf(canvas, t.weekday, t.day.toString())
+            option("order") == 1 -> pageOf(canvas, two(t.month), two(t.day))
+            else -> pageOf(canvas, two(t.day), two(t.month))
+        }
+        return true
     }
 }
 
@@ -78,6 +99,13 @@ class BatteryFace : FaceScene() {
         }
     }
 
+    /** The time, the battery round the outline (every other LED while charging). */
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        stackedTime(canvas, now(timeMs))
+        if (on("percent") || on("bar")) rimArc(canvas, battery / 100.0, if (charging) 2 else 1)
+        return true
+    }
+
     private companion object {
         val BOLT = listOf("..#", ".#.", "###", ".#.", "#..")
     }
@@ -106,6 +134,14 @@ class CalendarFace : FaceScene() {
         }
         BigDigits.draw(canvas, t.day.toString(), 11)
         if (on("weekday")) canvas.textCentered(t.weekday, 19, SECONDARY)
+    }
+
+    /** The month over the day, with the binder rings at the top edge. */
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        val t = now(timeMs)
+        pageOf(canvas, t.monthName, t.day.toString())
+        if (on("rings")) for (x in listOf(canvas.size / 2 - 2, canvas.size / 2 + 2)) canvas.light(x, 0, 255)
+        return true
     }
 }
 
@@ -143,6 +179,15 @@ class AlarmFace : FaceScene() {
         const val DAY_MS = 86_400_000L
         val BELL = listOf("..#..", ".###.", ".###.", "#####", "..#..")
     }
+
+    /** The time, and the alarm as a dot on the outline where the hour hand will point when it rings. */
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        stackedTime(canvas, now(timeMs))
+        val a = alarm()
+        val left = untilAlarm(timeMs)
+        if (a != null && left != null && left in 0 until DAY_MS) rimDot(canvas, ((a.hour % 12) + a.minute / 60.0) / 12)
+        return true
+    }
 }
 
 /** A watch's glance: the weekday, the time, then the day of the month and a battery icon. */
@@ -155,6 +200,13 @@ class GlanceFace : FaceScene() {
         ToyOption.toggle("day", "Day of the month"),
         ToyOption.toggle("battery", "Battery"),
     )
+
+    /** The time, the battery round the outline in dots. */
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        stackedTime(canvas, now(timeMs))
+        if (on("battery")) rimArc(canvas, battery / 100.0, 2)
+        return true
+    }
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         val t = now(timeMs)

@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.glyph.ThisPhone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -37,7 +38,7 @@ private const val PAUSE_MS = 700L
 
 /** The scene a page previews and tries: a call rings for [CALL_TRY_MS], a notification plays as set. */
 internal fun momentPreview(look: MomentLook, values: EffectValues, moment: Moment): MomentScene =
-    MomentScene(look, values, moment).apply { if (moment.kind == MomentKind.CALL) onEvent(GlyphEvent.End(CALL_TRY_MS)) }
+    MomentScene(look, values, moment, ThisPhone.matrix).apply { if (moment.kind == MomentKind.CALL) onEvent(GlyphEvent.End(CALL_TRY_MS)) }
 
 /** Previews of looks that play a one-shot [scene]: each plays once, then a short pause, recorded as a loop. */
 internal abstract class OneShotTiles<T : Tunable> : TilePreviews<T> {

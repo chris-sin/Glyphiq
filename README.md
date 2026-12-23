@@ -108,12 +108,15 @@ phone and never stored. Sound is only read to drive the lights; it is never reco
 ## FAQ
 
 **Which phones does it work on?**
-Nothing Phone (3) only, with a Nothing OS version that lets apps use the Glyph Matrix (system version 20250801 or
-later). On other phones you see the on-screen preview only.
+Nothing Phone (3), with a Nothing OS version that lets apps use the Glyph Matrix (system version 20250801 or
+later), and Nothing Phone (4a) Pro. The Phone (4a) Pro's matrix is smaller (13×13), so its lights have their own
+layouts: names take turns in the middle, clock faces stack the hours over the minutes, and the few effects too fine
+for it are left out. On other phones you see the on-screen preview only.
 
 **How do I add the Glyph Toys?**
 Switch the toys on in Glyphiq, then pick them in Nothing's Glyph Toys settings. Press the Glyph Button on the back
-to move between them.
+to move between them. The Phone (4a) Pro has no Glyph Button: there, toys show on the always-on display, so Glyphiq
+offers its clock faces, clock and battery.
 
 **Why don't my lights show over a toy?**
 Glyph Toys, ringtones and Nothing's own lights come first on the matrix. App lights show when none of those are
@@ -203,8 +206,9 @@ scripts/device.sh screen    # mirror the phone's screen (brew install scrcpy)
 - **New scene:** add a `MatrixScene` in `glyph-core/.../scenes`, register it in `Scenes`, then run
   `./gradlew exportToyIcons`.
 - **New toy:** `class FooToyService : SceneToyService("foo")` plus a `<service>` entry in `AndroidManifest.xml`.
-- **New matrix phone (e.g. Phone (4a) Pro, 13×13):** add a `DeviceProfile` in `DeviceProfiles` and its SDK target
-  in `matrixSdkTarget()`.
+- **New matrix phone:** add a `DeviceProfile` in `DeviceProfiles` and its SDK target in `matrixSdkTarget()`. Check
+  every light at its size with `GLYPH_EXPORT_PROFILE=<id> ./gradlew exportGlyphPreviews` (labelled `review-N.png`
+  pages), or in the app with Developer options › Simulate a phone.
 - **Light strip phone (Phone (3a)):** add a `ZoneSurface` (each LED's position), a profile, and a `GlyphBackend`
   that uses the strip SDK. Previews draw any surface from its LED positions, so they need no change.
 

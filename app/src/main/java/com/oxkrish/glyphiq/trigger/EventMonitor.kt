@@ -40,7 +40,7 @@ object EventMonitor {
         val look = s.eventLook(e)
         val values = s.eventValues(e, look)
         val moment = e.moment()
-        return { MomentScene(look, values, moment) }
+        return { surface -> MomentScene(look, values, moment, surface) }
     }
 
     private fun play(e: PhoneEvent) {

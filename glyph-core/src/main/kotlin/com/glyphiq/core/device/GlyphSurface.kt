@@ -40,6 +40,9 @@ data class GlyphLed(
  *
  * Phone (3): size 25, radius 12.5, 489 LEDs.
  */
+/** Matrices narrower than this are [MatrixSurface.compact]. */
+const val COMPACT_BELOW = 21
+
 class MatrixSurface(
     val size: Int,
     val ledRadius: Double = size / 2.0,
@@ -50,6 +53,12 @@ class MatrixSurface(
     override val height: Float = size.toFloat()
 
     private val center = (size - 1) / 2.0
+
+    /**
+     * A small matrix (the Phone (4a) Pro's 13×13): one line of letters fits, fine detail doesn't.
+     * Text takes turns in the middle there, and effects whose detail turns to haze are left out.
+     */
+    val compact: Boolean get() = size < COMPACT_BELOW
 
     private val mask = BooleanArray(channelCount) { i ->
         val x = i % size

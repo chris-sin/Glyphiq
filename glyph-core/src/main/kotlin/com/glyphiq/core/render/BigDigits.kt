@@ -28,6 +28,14 @@ open class DigitFont(val glyphWidth: Int, val glyphHeight: Int, private val glyp
 
     /** Draws [text] centred on column [cx], top at [y]. */
     fun draw(canvas: MatrixCanvas, text: String, y: Int, brightness: Int = 255, cx: Double = canvas.center, hide: Set<Char> = emptySet()) {
+        canvas.letters?.let { marks ->
+            var x = (cx - (width(text) - 1) / 2.0).roundToInt()
+            for (c in text) {
+                if (c !in hide) marks += MatrixCanvas.Letter(c, x, y, advance(c), glyphHeight, brightness)
+                x += advance(c) + gap
+            }
+            return
+        }
         for ((x, yy) in pixels(text, y, cx, hide)) canvas.lightText(x, yy, brightness)
     }
 }

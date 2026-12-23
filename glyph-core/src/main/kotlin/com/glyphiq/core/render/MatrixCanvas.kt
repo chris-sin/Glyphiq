@@ -123,7 +123,9 @@ class MatrixCanvas(val surface: MatrixSurface) {
         var cx = x
         for (ch in text.uppercase()) {
             val glyph = PixelFont.glyph(ch)
-            sprite(glyph, cx, y, brightness, scale)
+            val marks = letters
+            if (marks != null) marks += Letter(ch, cx, y, glyph[0].length * scale, glyph.size * scale, brightness)
+            else sprite(glyph, cx, y, brightness, scale)
             cx += (glyph[0].length + PixelFont.TRACKING) * scale
         }
         return cx - x - PixelFont.TRACKING * scale
@@ -200,7 +202,116 @@ class MatrixCanvas(val surface: MatrixSurface) {
 
     fun toFrame(): GlyphFrame = GlyphFrame(surface, pixels)
 
+    /**
+     * Draws [draw] as if this were a [DESIGN_SIZE] matrix, then fits it to this one: for drawings
+     * written in the Phone (3)'s LED units (moment and volume looks), so they keep their
+     * proportions on a smaller matrix. Each LED takes the share of its area the drawing covers,
+     * boosted by [RESAMPLE_GAIN] so a 1-LED line stays lit; the looks' own Contrast (crisp) then
+     * makes the edges sharp again. On a matrix [DESIGN_SIZE] or bigger it draws directly.
+     */
+    fun drawnAtDesignSize(draw: (MatrixCanvas) -> Unit) {
+        if (size >= DESIGN_SIZE) return draw(this)
+        val big = design ?: MatrixCanvas(MatrixSurface(DESIGN_SIZE)).also { design = it; it.letters = ArrayList() }
+        big.clear()
+        big.letters!!.clear()
+        draw(big)
+        resampleFrom(big)
+        relayLetters(big.letters!!, big.size)
+    }
+
+    private var design: MatrixCanvas? = null
+
+    /** A letter drawn while laying out at design size: kept as a letter, so it can be set again sharp. */
+    internal class Letter(val ch: Char, val x: Int, val y: Int, val w: Int, val h: Int, val brightness: Int)
+
+    /** Where letters go instead of being lit, on a canvas drawing at design size; null = lit as drawn. */
+    internal var letters: MutableList<Letter>? = null
+
+    /**
+     * Sets [marks] (letters drawn on a [from]-wide matrix) again sharp in [PixelFont]: letters whose
+     * rows overlap form a line, kept in order and centred where it was (in proportion), and a
+     * letter's own lift or drop (a hop, a jitter) carries over, scaled. Letters can't be resampled:
+     * at 13 LEDs a 5x7 digit or a 3x5 letter would blur into a blob.
+     */
+    private fun relayLetters(marks: List<Letter>, from: Int) {
+        if (marks.isEmpty()) return
+        val k = size.toDouble() / from
+        val lines = ArrayList<MutableList<Letter>>()
+        for (m in marks.sortedBy { it.y }) {
+            val line = lines.lastOrNull()
+            if (line != null && m.y < line.maxOf { it.y + it.h } && m.y + m.h > line.minOf { it.y }) line += m else lines += mutableListOf(m)
+        }
+        for (line in lines) {
+            val sorted = line.sortedBy { it.x }
+            val cx = (sorted.minOf { it.x } + sorted.maxOf { it.x + it.w }) / 2.0 * k
+            val ys = sorted.map { it.y + it.h / 2.0 }.sorted()
+            val mid = ys[ys.size / 2]
+            // A colon between two lines of a split time goes: the rows themselves part hours and minutes.
+            val letters = if (lineWidth(sorted) > size) sorted.filter { it.ch != ':' } else sorted
+            if (lineWidth(letters) <= size) {
+                val top = (mid * k - PixelFont.HEIGHT / 2.0).roundToInt().coerceIn(0, size - PixelFont.HEIGHT)
+                setLine(letters, cx, top, mid, k)
+            } else {
+                // Too wide for the matrix (a 5-letter word on 13 LEDs): two rows, around the middle.
+                val half = (letters.size + 1) / 2
+                val top = (size - 2 * PixelFont.HEIGHT - 1) / 2
+                setLine(letters.take(half), center, top, mid, k)
+                setLine(letters.drop(half), center, top + PixelFont.HEIGHT + 1, mid, k)
+            }
+        }
+    }
+
+    private fun lineWidth(line: List<Letter>) = line.sumOf { PixelFont.glyph(it.ch)[0].length } + (line.size - 1) * PixelFont.TRACKING
+
+    /** [line] set in [PixelFont] centred on column [cx] at row [top]; each letter's lift from [mid] carries over. */
+    private fun setLine(line: List<Letter>, cx: Double, top: Int, mid: Double, k: Double) {
+        val w = lineWidth(line)
+        var x = (cx - w / 2.0).roundToInt().coerceIn(0, maxOf(0, size - w))
+        for (m in line) {
+            val g = PixelFont.glyph(m.ch)
+            sprite(g, x, top + ((m.y + m.h / 2.0 - mid) * k).roundToInt(), m.brightness)
+            x += g[0].length + PixelFont.TRACKING
+        }
+    }
+
+    /** [src] (a bigger matrix) fitted to this one by area, keeping the brighter of what is here and the result. */
+    internal fun resampleFrom(src: MatrixCanvas, gain: Double = RESAMPLE_GAIN) {
+        val w = areaWeights(size, src.size)
+        for (y in 0 until size) for (x in 0 until size) {
+            if (!surface.isLed(x, y)) continue
+            var sum = 0.0
+            for ((sy, wy) in w[y]) {
+                var line = 0.0
+                for ((sx, wx) in w[x]) line += src.pixels[sy * src.size + sx] * wx
+                sum += line * wy
+            }
+            val v = (sum * gain).roundToInt().coerceAtMost(MAX_BRIGHTNESS)
+            val i = y * size + x
+            if (v > pixels[i]) pixels[i] = v
+        }
+    }
+
     companion object {
+        /** The matrix size drawings in LED units are written for: the Phone (3)'s 25. */
+        const val DESIGN_SIZE = 25
+
+        /** How much [resampleFrom] brightens covered area, so a line half an LED wide still lights its LEDs. */
+        const val RESAMPLE_GAIN = 1.6
+
+        /** For each of [n] cells, the source cells of an [m]-wide row it covers and by how much (shares sum to 1). */
+        private fun areaWeights(n: Int, m: Int): Array<List<Pair<Int, Double>>> = weightCache.getOrPut(n * 1000 + m) {
+            val k = m.toDouble() / n
+            Array(n) { i ->
+                val from = i * k
+                val to = (i + 1) * k
+                (kotlin.math.floor(from).toInt() until kotlin.math.ceil(to).toInt()).map { j ->
+                    j to (minOf(to, j + 1.0) - maxOf(from, j.toDouble())) / k
+                }
+            }
+        }
+
+        private val weightCache = java.util.concurrent.ConcurrentHashMap<Int, Array<List<Pair<Int, Double>>>>()
+
         /** In [crisp], the share of its brightest neighbour an LED needs to stay lit, and to belong to its part. */
         const val CRISP_EDGE = 0.5
         /** In [crisp], the share of its part's brightest an LED's brightest neighbour needs to stay lit. */

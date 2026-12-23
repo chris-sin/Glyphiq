@@ -1,5 +1,6 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.device.GlyphSurface
 import kotlin.math.roundToInt
 
 /**
@@ -32,6 +33,9 @@ interface Tunable {
     val section: String
 
     fun defaults() = EffectValues(this)
+
+    /** Whether it is offered on [surface]: everything is, but what loses its detail on a small matrix. */
+    fun fits(surface: GlyphSurface): Boolean = true
 
     /** The settings that act with [values]: those whose [EffectParam.needs] is met. What a settings card shows. */
     fun shown(values: EffectValues): List<EffectParam> =

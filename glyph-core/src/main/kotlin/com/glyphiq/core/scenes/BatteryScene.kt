@@ -18,6 +18,8 @@ import kotlin.math.roundToInt
  * less, not charging) breathes.
  */
 class BatteryScene : ToyScene() {
+    override val paintsAtDesignSize get() = true
+
     override val id = "battery"
     override val title = "Battery"
     override val frameIntervalMs = 40L

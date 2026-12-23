@@ -1,5 +1,6 @@
 package com.glyphiq.core.moments
 
+import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.EffectCategory
@@ -24,6 +25,8 @@ class EffectLook(val effect: RingtoneEffect) : MomentLook(
         .filter { p -> p.needs == null || effect.params.none { it.key == p.needs && it.group == ParamGroup.MUSIC } } +
         (if (effect.params.any { it.key == SPEED.key }) emptyList() else listOf(PACE)) + PLAYS + TRANSITIONS,
 ) {
+    override fun fits(surface: GlyphSurface): Boolean = effect.fits(surface)
+
     override val section: String get() = effect.section
 
     override fun passMs(m: MomentFrame) = PASS_MS
@@ -31,6 +34,8 @@ class EffectLook(val effect: RingtoneEffect) : MomentLook(
     override fun speed(values: EffectValues) = values.getOrNull(PACE.key)?.toDouble() ?: 1.0
 
     /** The effect already applied its own brightness and contrast: only the fade is left. */
+    override val drawnAtDesignSize get() = false
+
     override fun finishFrame(canvas: MatrixCanvas, values: EffectValues) = 1.0
 
     /** Its settings are the music effect's, saved in the music effect's old form. */
@@ -77,4 +82,7 @@ object EffectLooks {
     val all: List<EffectLook> by lazy { RingtoneEffects.all.filter { it.category != EffectCategory.COVER }.map(::EffectLook) }
 
     fun byId(id: String): EffectLook? = if (id.startsWith(EffectLook.PREFIX)) all.firstOrNull { it.id == id } else null
+
+    /** The library as offered on [surface] ([RingtoneEffects.on]). */
+    fun on(surface: GlyphSurface): List<EffectLook> = all.filter { it.fits(surface) }
 }

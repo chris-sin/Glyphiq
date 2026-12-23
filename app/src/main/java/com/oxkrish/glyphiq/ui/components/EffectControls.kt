@@ -2,6 +2,7 @@
 
 package com.oxkrish.glyphiq.ui.components
 
+import com.oxkrish.glyphiq.ui.LocalMatrix
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,7 +74,7 @@ fun EffectPickerCard(
     effect: RingtoneEffect,
     values: EffectValues,
     heard: HeardSource?,
-    surface: MatrixSurface = DeviceProfiles.PHONE_3.surface as MatrixSurface,
+    surface: MatrixSurface = LocalMatrix.current,
     modifier: Modifier = Modifier,
     onSelect: (RingtoneEffect) -> Unit,
 ) = TunablePickerCard(effect, values, heard, RingtoneEffects.all, EffectTiles, surface, modifier, onSelect = onSelect)
@@ -90,7 +91,7 @@ fun <T : Tunable> TunablePickerCard(
     heard: HeardSource?,
     all: List<T>,
     previews: TilePreviews<T>,
-    surface: MatrixSurface = DeviceProfiles.PHONE_3.surface as MatrixSurface,
+    surface: MatrixSurface = LocalMatrix.current,
     modifier: Modifier = Modifier,
     title: String = "Light effect",
     sheetTitle: String = "Light effects",
@@ -101,7 +102,9 @@ fun <T : Tunable> TunablePickerCard(
     more: List<T> = emptyList(),
     onSelect: (T) -> Unit,
 ) {
-    val own = all
+    // Only what reads on this matrix (a small one leaves out the finest effects).
+    val own = remember(all, surface) { all.filter { it.fits(surface) } }
+    val more = remember(more, surface) { more.filter { it.fits(surface) } }
     val all = remember(own, more) { own + more }
     val index = all.indexOfFirst { it.id == effect.id }.coerceAtLeast(0)
     var browsing by rememberSaveable { mutableStateOf(false) }
@@ -134,7 +137,7 @@ fun <T : Tunable> TunablePickerCard(
         }
     }
     if (browsing) {
-        EffectBrowserSheet(effect, values, surface, heard, own, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, more = more)
+        EffectBrowserSheet(effect, values, surface, heard, own, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, library = more)
     }
 }
 

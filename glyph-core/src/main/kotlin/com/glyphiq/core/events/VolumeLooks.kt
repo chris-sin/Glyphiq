@@ -45,7 +45,7 @@ class VolumeLook(
     fun draw(canvas: MatrixCanvas, level: Double, timeMs: Long, v: EffectValues) {
         val dim = (TRACK * (1 - BaseSettings.crispness(v[MomentLook.CONTRAST.key]))).roundToInt()
         val t = (timeMs * (v.getOrNull(BaseSettings.SPEED.key) ?: 1f)).toLong()
-        canvas.paint(level.coerceIn(0.0, 1.0), t, v, dim)
+        canvas.drawnAtDesignSize { it.paint(level.coerceIn(0.0, 1.0), t, v, dim) }
         MomentLook.finish(canvas, v, 1.0)
     }
 

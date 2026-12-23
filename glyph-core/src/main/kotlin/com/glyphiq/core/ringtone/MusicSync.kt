@@ -369,9 +369,10 @@ class FlashGuard(n: Int) {
         sinceFlash++
         if (frames >= 3) {
             val before = min(means[0], min(means[1], means[2]))
-            if (mean - before > FLASH_RISE) {
+            // A touch under the limit, so a rise right at it can't round into a flash once sent.
+            if (mean - before > FLASH_RISE * GUARD_MARGIN) {
                 if (sinceFlash < FLASH_GAP) {
-                    val scale = (before + FLASH_RISE * 0.95f) / mean
+                    val scale = (before + FLASH_RISE * GUARD_MARGIN * 0.95f) / mean
                     for (i in out.indices) out[i] *= scale
                     mean *= scale
                 } else {
@@ -388,5 +389,6 @@ class FlashGuard(n: Int) {
         const val FLASH_RISE = 0.2f
         /** 3 flashes a second at 60 fps. */
         const val FLASH_GAP = 20
+        private const val GUARD_MARGIN = 0.95f
     }
 }

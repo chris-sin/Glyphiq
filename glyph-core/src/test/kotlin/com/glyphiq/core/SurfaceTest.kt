@@ -79,7 +79,14 @@ class LedMapReferenceTest {
     @Test
     fun `13x13 matrix (Phone 4a Pro) LED indexes match reference`() {
         val expected = ranges(4..8, 15..23, 27..37, 40..50, 52..116, 118..128, 131..141, 145..153, 160..164)
-        assertEquals(expected, ledChannels(MatrixSurface(size = 13, ledRadius = 6.5)))
+        assertEquals(expected, ledChannels(DeviceProfiles.PHONE_4A_PRO.surface as MatrixSurface))
+    }
+
+    @Test
+    fun `phone 4a pro is found by codename in any case`() {
+        assertEquals(DeviceProfiles.PHONE_4A_PRO, DeviceProfiles.byCodename("froggerpro"))
+        assertEquals(DeviceProfiles.PHONE_4A_PRO, DeviceProfiles.byCodename("FroggerPro"))
+        assertEquals(null, DeviceProfiles.byCodename("Frogger")) // the Phone (4a) has a light bar, not a matrix
     }
 
     @Test

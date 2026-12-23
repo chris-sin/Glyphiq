@@ -30,10 +30,11 @@ fun PhoneNote(settings: AppSettings) {
     if (supported || shown || settings.phoneNoteOff) return
     val close = { shown = true }
     NothingModal(
-        title = "Made for the Phone (3)",
-        message = "Glyphiq lights only the Phone (3)'s Glyph Matrix. Other phones' Glyph lights, Nothing's own " +
-            "included, are laid out differently, so nothing lights up on the back of this one. You can still use " +
-            "the whole app and its previews, and make Glyph ringtones and notification sounds for a Phone (3).",
+        title = "Made for the Glyph Matrix",
+        message = "Glyphiq lights the Glyph Matrix of the Phone (3) and the Phone (4a) Pro. Other phones' Glyph " +
+            "lights, Nothing's own included, are laid out differently, so nothing lights up on the back of this one. " +
+            "You can still use the whole app and its previews, and make Glyph ringtones and notification sounds " +
+            "for a Phone (3).",
         onBack = close,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

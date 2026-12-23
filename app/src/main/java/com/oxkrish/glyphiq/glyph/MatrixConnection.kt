@@ -16,14 +16,57 @@ import com.nothing.ketchum.GlyphMatrixManager
 
 internal const val GLYPH_TAG = "GlyphMatrix"
 
-/** SDK device target for each matrix profile we support. Add Phone (4a) Pro etc. here. */
+/** SDK device target for each matrix profile we support. */
 internal fun DeviceProfile.matrixSdkTarget(): String? = when (id) {
     DeviceProfiles.PHONE_3.id -> Glyph.DEVICE_23112
+    DeviceProfiles.PHONE_4A_PRO.id -> Glyph.DEVICE_25111p
     else -> null
 }
 
-/** Whether this phone has a Glyph Matrix the app can light (a Phone (3)). */
+/** Whether this phone has a Glyph Matrix the app can light (a Phone (3) or a Phone (4a) Pro). */
 internal fun isSupportedPhone(): Boolean = detectMatrixProfile() != null
+
+/**
+ * This phone's profile from its codename alone (no Glyph service needed), for drawing previews at
+ * the right size from the first frame; null on other phones.
+ */
+internal fun codenameProfile(): DeviceProfile? = DeviceProfiles.byCodename(Build.DEVICE)?.takeIf { it.matrixSdkTarget() != null }
+
+/** The phone the app draws for, process-wide: this one (by codename, else the Phone (3)), or the one Developer options simulate. */
+object ThisPhone {
+    val real: DeviceProfile = codenameProfile() ?: DeviceProfiles.default
+
+    /** Set by Developer options' "Simulate phone" (in memory only). */
+    @Volatile
+    var simulated: DeviceProfile? = null
+
+    val profile: DeviceProfile get() = simulated ?: real
+    val matrix: MatrixSurface get() = profile.surface as MatrixSurface
+}
+
+/**
+ * The codename a ringtone for this profile names in its COMPOSER tag ("v1-<codename> Glyph
+ * Composer"): this phone's own when it is that phone, else the profile's (a ringtone made on
+ * another phone, or while simulating one, is for the profile's phone).
+ */
+internal fun DeviceProfile.composerDevice(): String =
+    Build.DEVICE.takeIf { d -> codenames.any { it.equals(d, ignoreCase = true) } } ?: codenames.first()
+
+/**
+ * Whether app content goes through setAppMatrixFrame/closeAppMatrix (the Phone (3), system
+ * 20250801+). On the Phone (4a) Pro, apps that light the matrix report that setAppMatrixFrame
+ * shows nothing and use setMatrixFrame, as toys do, turning it off to let go: we follow them.
+ * **Unverified on a real Phone (4a) Pro.**
+ */
+internal val DeviceProfile.usesAppMatrix: Boolean get() = id != DeviceProfiles.PHONE_4A_PRO.id
+
+/** Shows app content (raw values) the way [profile] takes it. */
+internal fun GlyphMatrixManager.showApp(profile: DeviceProfile?, values: IntArray) =
+    if (profile?.usesAppMatrix == false) setMatrixFrame(values) else setAppMatrixFrame(values)
+
+/** Lets app content go, the way [profile] takes it. */
+internal fun GlyphMatrixManager.closeApp(profile: DeviceProfile?) =
+    if (profile?.usesAppMatrix == false) turnOff() else closeAppMatrix()
 
 /**
  * Which of our profiles this phone is: by codename (Build.DEVICE, e.g. "Metroid" for Phone (3)),
@@ -94,6 +137,7 @@ internal class MatrixConnection(
         private var gm: GlyphMatrixManager? = null
         private var profile: DeviceProfile? = null
         private var connecting = false
+        private var attempts = 0
         private val clients = LinkedHashSet<MatrixConnection>()
 
         fun add(c: MatrixConnection) {
@@ -154,12 +198,23 @@ internal class MatrixConnection(
                 fail("This phone's Glyph Matrix isn't supported yet", null)
                 return
             }
-            try {
+            val result: Any? = try {
                 m.register(target)
             } catch (e: Exception) {
                 fail("Could not register ${p.displayName} with the Glyph service", e)
                 return
             }
+            // Reported on the Phone (4a) Pro: register can say no while the service is still starting.
+            if (result == false) {
+                if (++attempts < REGISTER_TRIES) {
+                    Log.w(GLYPH_TAG, "Register refused, trying again ($attempts)")
+                    main.postDelayed({ register(m) }, REGISTER_RETRY_MS)
+                } else {
+                    fail("The Glyph service refused ${p.displayName}", null)
+                }
+                return
+            }
+            attempts = 0
             Log.i(GLYPH_TAG, "Registered ${p.displayName} ($target) for ${clients.size} user(s)")
             connecting = false
             profile = p
@@ -179,11 +234,14 @@ internal class MatrixConnection(
             gm = null
             profile = null
             connecting = false
+            attempts = 0
         }
     }
 
     private companion object {
         private val main = Handler(Looper.getMainLooper())
+        const val REGISTER_TRIES = 3
+        const val REGISTER_RETRY_MS = 2000L
 
         fun onMain(block: () -> Unit) {
             if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)

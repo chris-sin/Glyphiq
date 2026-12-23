@@ -29,7 +29,7 @@ import kotlin.system.exitProcess
 
 /**
  *   ./gradlew :glyph-preview:run                         live desktop previewer
- *   ./gradlew exportGlyphPreviews                        PNG + GIF for every scene and device
+ *   ./gradlew exportGlyphPreviews                        PNG + GIF for every scene and light, per phone
  *   ./gradlew exportToyIcons                             Glyph Toy preview drawables into app/src/main/res
  */
 fun main(args: Array<String>) {
@@ -44,17 +44,42 @@ fun main(args: Array<String>) {
     }
 }
 
+private val catalogue: Set<GlyphScene> by lazy { Catalogue.scenes().toSet() }
+
+/** Every scene, then the whole catalogue of lights ([Catalogue]). */
+private fun allScenes(): List<GlyphScene> = Scenes.createAll() + catalogue
+
+/**
+ * `GLYPH_EXPORT_PROFILE=25111p` exports one phone only, `GLYPH_EXPORT_ONLY=fx-,call-` only ids
+ * starting with one of those. Lights get a sheet of stills (one every 2/3 s) to compare at a glance.
+ */
 private fun export(dir: File) {
-    for (profile in DeviceProfiles.all) for (scene in Scenes.createAll()) {
+    val only = System.getenv("GLYPH_EXPORT_PROFILE")
+    val prefixes = System.getenv("GLYPH_EXPORT_ONLY")?.split(',')?.filter { it.isNotBlank() }
+    for (profile in DeviceProfiles.all.filter { only == null || it.id == only }) {
+      val sheets = ArrayList<Pair<String, java.awt.image.BufferedImage>>()
+      for (scene in allScenes()) {
+        if (prefixes != null && prefixes.none { scene.id.startsWith(it) }) continue
         if (!scene.supports(profile)) continue
-        val step = scene.frameIntervalMs.takeIf { it > 0 } ?: 100
-        val events = listOf(GlyphEvent.Press(500), GlyphEvent.Press(1500), GlyphEvent.LongPress(2500))
-        val frames = ScenePlayer.record(scene, profile.surface, 4000, step, events)
+        val light = scene in catalogue
+        val step = if (light) 1000L / 30 else scene.frameIntervalMs.takeIf { it > 0 } ?: 100
+        val events = if (light) emptyList() else listOf(GlyphEvent.Press(500), GlyphEvent.Press(1500), GlyphEvent.LongPress(2500))
+        scene.reset()
+        val frames = ScenePlayer.record(scene, profile.surface, if (light) 6000 else 4000, step, events)
         val base = File(dir, "${profile.id}/${scene.id}")
         base.parentFile.mkdirs()
-        ImageIO.write(FrameImage.render(frames.first()), "png", File("$base.png"))
+        val still = if (light) FrameImage.sheet(frames.filterIndexed { i, _ -> i % 20 == 10 }, cell = 216 / (profile.surface.width.toInt() + 2)) else FrameImage.render(frames.first())
+        if (light) sheets += scene.id to still
+        ImageIO.write(still, "png", File("$base.png"))
         GifWriter.write(File("$base.gif"), frames.map { FrameImage.render(it, cell = 10) }, step)
         println("wrote $base.{png,gif}  (${frames.size} frames, ${profile.displayName})")
+      }
+      // Review pages: every light's sheet under its name, 12 to a page.
+      sheets.chunked(12).forEachIndexed { page, rows ->
+          val file = File(dir, "${profile.id}/review-${page + 1}.png")
+          ImageIO.write(FrameImage.page(rows), "png", file)
+          println("wrote $file")
+      }
     }
 }
 
@@ -72,7 +97,8 @@ private fun exportToyIcons(dir: File) {
 
 private class LiveViewer {
     private var profile: DeviceProfile = DeviceProfiles.default
-    private var scene: GlyphScene = Scenes.createAll().first { it.supports(profile) }
+    private val scenes = allScenes()
+    private var scene: GlyphScene = scenes.first { it.supports(profile) }
     private var frame: GlyphFrame = GlyphFrame.blank(profile.surface)
     private var player = newPlayer()
     private val startNs = System.nanoTime()
@@ -101,13 +127,13 @@ private class LiveViewer {
     }
 
     fun show() {
-        val sceneBox = JComboBox(Scenes.ids.toTypedArray()).apply {
-            addActionListener { switchScene(Scenes.create(selectedItem as String)) }
+        val sceneBox = JComboBox(scenes.map { it.id }.toTypedArray()).apply {
+            addActionListener { switchScene(scenes.first { it.id == selectedItem }.also { it.reset() }) }
         }
         val deviceBox = JComboBox(DeviceProfiles.all.map { it.displayName }.toTypedArray()).apply {
             addActionListener {
                 profile = DeviceProfiles.all[selectedIndex]
-                switchScene(Scenes.create(sceneBox.selectedItem as String))
+                switchScene(scene.also { it.reset() })
             }
         }
         // Each action has a button and a key (Space also sends a release when let go).
@@ -115,7 +141,7 @@ private class LiveViewer {
             Triple("Press", KeyEvent.VK_SPACE) { player.send { GlyphEvent.Press(it) } },
             Triple("Long press", KeyEvent.VK_L) { player.send { GlyphEvent.LongPress(it) } },
             Triple("AOD tick", KeyEvent.VK_A) { player.send { GlyphEvent.AodTick(it) } },
-            Triple("Restart", KeyEvent.VK_R) { switchScene(Scenes.create(scene.id)) },
+            Triple("Restart", KeyEvent.VK_R) { switchScene(scene.also { it.reset() }) },
         )
         val controls = JPanel(FlowLayout(FlowLayout.LEFT)).apply {
             add(deviceBox); add(sceneBox)

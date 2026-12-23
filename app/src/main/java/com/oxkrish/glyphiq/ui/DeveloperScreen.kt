@@ -2,6 +2,7 @@
 
 package com.oxkrish.glyphiq.ui
 
+import com.glyphiq.core.device.DeviceProfiles
 import android.os.Build
 import android.os.SystemClock
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -42,6 +43,7 @@ import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
 import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.oxkrish.glyphiq.show.GlyphShow
+import com.oxkrish.glyphiq.ui.components.ChoiceRow
 import com.oxkrish.glyphiq.ui.components.DefaultSlider
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
@@ -49,6 +51,7 @@ import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.PinnedPreviewPane
 import com.oxkrish.glyphiq.ui.components.SectionCard
 import com.oxkrish.glyphiq.ui.components.SectionLabel
+import com.oxkrish.glyphiq.ui.components.SegmentedChoice
 import com.oxkrish.glyphiq.ui.components.SettingsJump
 import com.oxkrish.glyphiq.ui.components.StatusText
 import com.oxkrish.glyphiq.ui.components.SubScreenFrame
@@ -274,9 +277,20 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
         GroupPanel {
             SwitchRow(
                 "Send to the matrix",
-                if (glyph.canMirror) "Off = preview only" else "Needs a connected Phone (3) and no background lights",
+                if (glyph.canMirror) "Off = preview only" else "Needs a connected phone, no background lights and no simulated phone",
                 send, glyph.canMirror,
             ) { send = it }
+        }
+
+        SectionLabel("Simulate a phone")
+        GroupPanel {
+            ChoiceRow(
+                "Draw for",
+                "Every preview, effect list and light page then draws at that phone's matrix size, until the app " +
+                    "closes. Nothing is sent to the back while another phone is simulated.",
+            ) {
+                SegmentedChoice(DeviceProfiles.all, glyph.profile, { it.displayName }) { glyph.simulate(it) }
+            }
         }
 
         SectionCard("Device") {

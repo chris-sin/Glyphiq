@@ -125,7 +125,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     /** A moment light for the matrix; the notification's icon is drawn at the matrix's size. */
     private fun momentLight(kind: MomentKind, look: MomentLook, values: EffectValues, first: String, second: String, icon: Icon?, rtl: Boolean): LightMaker {
         val app = applicationContext
-        return { surface -> MomentScene(look, values, Moment(kind, first, second, Triggers.iconPixels(app, icon, surface), rtl)) }
+        return { surface -> MomentScene(look, values, Moment(kind, first, second, Triggers.iconPixels(app, icon, surface), rtl), surface) }
     }
 
     /**

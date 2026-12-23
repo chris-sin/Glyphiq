@@ -75,15 +75,18 @@ fun <T : Tunable> EffectBrowserSheet(
     values: EffectValues,
     surface: MatrixSurface,
     heard: HeardSource?,
-    all: List<T>,
+    offered: List<T>,
     previews: TilePreviews<T>,
     title: String,
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit,
     saved: ((T) -> EffectValues)? = null,
-    /** The light effects library, below [all]: folded away until opened, always searched. */
-    more: List<T> = emptyList(),
+    /** The light effects library, below [offered]: folded away until opened, always searched. */
+    library: List<T> = emptyList(),
 ) {
+    // Only what reads on this matrix (a small one leaves out the finest effects).
+    val all = remember(offered, surface) { offered.filter { it.fits(surface) } }
+    val more = remember(library, surface) { library.filter { it.fits(surface) } }
     val settings = LocalAppSettings.current
     val hub = rememberPreviewHub(surface, heard)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)

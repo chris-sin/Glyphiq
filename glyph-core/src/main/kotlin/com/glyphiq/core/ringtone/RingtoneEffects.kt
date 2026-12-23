@@ -1,5 +1,7 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.device.GlyphSurface
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -506,4 +508,22 @@ object RingtoneEffects {
     val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
+
+    /**
+     * The effects offered on [surface]: every one on the Phone (3); on a [compact][MatrixSurface.compact]
+     * matrix, those that still read there. Checked on 13×13 contact sheets: these turn to grey haze or
+     * lose what they show (a picture, a skyline, four letters, fine fibres), so they are left out.
+     */
+    fun on(surface: GlyphSurface): List<RingtoneEffect> = all.filter { it.fits(surface) }
+
+    fun fits(effect: RingtoneEffect, surface: GlyphSurface): Boolean = !(surface is MatrixSurface && surface.compact && effect.id in TOO_FINE)
+
+    private val TOO_FINE = setOf(
+        // Album art: a 13×13 picture is a blur.
+        "cover-pulse", "cover-spin", "cover-tiles", "cover-ripple",
+        // Scenes and patterns that need more LEDs than there are.
+        "radar", "warp", "trace", "op-art", "balance", "late-train", "traffic", "night-drive", "apartments",
+        "radio-tower", "boombox", "channel-surf", "wireframe", "oscilloscope", "mixtape", "neon-sign", "heartbreak",
+        "fireworks", "ripple-eye", "iris-eye", "text-four", "letter-rain", "alivething", "treblesparkles",
+    )
 }

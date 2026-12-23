@@ -1,5 +1,6 @@
 package com.glyphiq.core
 
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.BoldDigits
@@ -21,8 +22,14 @@ import java.time.LocalDate
  * follows the clock and stays still between minutes. `GLYPH_PRINT_FACES=1` prints each face.
  */
 class ClockFacesTest {
-    private val surface = DeviceProfiles.PHONE_3.surface
+    /** Every matrix: the Phone (3)'s faces and the Phone (4a) Pro's small layouts. */
+    private val surfaces = DeviceProfiles.all.map { it.surface }
+    private var surface = surfaces.first()
+
+    /** Runs [block] once per matrix. */
+    private fun onEvery(block: () -> Unit) = surfaces.forEach { surface = it; block() }
     private val day = 86_400_000L
+    private val ANALOG = setOf("face-dial", "face-sweep")
     private val faces = Scenes.faceIds
 
     private fun face(id: String, values: Map<String, Int> = emptyMap(), h24: Boolean = true) =
@@ -44,7 +51,7 @@ class ClockFacesTest {
             render(surface, at)
         }
 
-    @Test fun `no text is cut by the edge at any minute, with any option`() {
+    @Test fun `no text is cut by the edge at any minute, with any option`() = onEvery {
         val lost = mutableListOf<String>()
         val situations = listOf(
             emptyList(),
@@ -56,27 +63,29 @@ class ClockFacesTest {
             val f = face(id, values, h24)
             for (minute in 0 until 24 * 60) {
                 render(f, minute * 60_000L, events)
-                if (f.lostText > 0) lost += "$id $values h24=$h24 at ${minute / 60}:${minute % 60}: ${f.lostText} LEDs"
+                if (f.lostText > 0) lost += "${surface.width.toInt()}: $id $values h24=$h24 at ${minute / 60}:${minute % 60}: ${f.lostText} LEDs"
             }
         }
         assertTrue(lost.take(20).joinToString("\n"), lost.isEmpty())
     }
 
-    @Test fun `no date is cut by the edge on any day`() {
+    @Test fun `no date is cut by the edge on any day`() = onEvery {
         val start = LocalDate.of(2027, 1, 1).toEpochDay() * day
         for (id in faces) for (values in combos(id)) {
             val f = face(id, values)
             for (d in 0 until 366) {
                 render(f, start + d * day + 23 * 3_600_000L + 58 * 60_000L)
-                assertEquals("$id $values on day $d", 0, f.lostText)
+                assertEquals("${surface.width.toInt()}: $id $values on day $d", 0, f.lostText)
             }
         }
     }
 
-    @Test fun `every face follows the clock and keeps still within a minute`() {
+    @Test fun `every face follows the clock and keeps still within a minute`() = onEvery {
         for (id in faces) {
             val evening = 23 * 3_600_000L + 59 * 60_000L
-            assertNotEquals("$id at midnight", render(face(id), evening).toIntArray().toList(), render(face(id), evening + 60_000).toIntArray().toList())
+            // On 13×13 a hand moves about half an LED a minute: analog faces show the time to a few minutes.
+            val step = if ((surface as MatrixSurface).compact && id in ANALOG) 5 * 60_000L else 60_000L
+            assertNotEquals("$id at midnight", render(face(id), evening + 60_000 - step).toIntArray().toList(), render(face(id), evening + 60_000).toIntArray().toList())
             val early = render(face(id), evening, at = 0).toIntArray().toList()
             val late = render(face(id), evening, at = 50_000).toIntArray().toList()
             assertEquals("$id moves within a minute", early, late)

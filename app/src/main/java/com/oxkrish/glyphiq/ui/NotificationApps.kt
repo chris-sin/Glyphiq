@@ -44,8 +44,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.glyphiq.core.device.DeviceProfiles
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
@@ -267,10 +265,10 @@ internal fun LookMenu(look: MomentLook?, onLook: (MomentLook?) -> Unit) {
         val shown = look ?: s.notifyLook
         val sample = remember { Moment(MomentKind.NOTIFICATION, "Alex", "Glyphiq") }
         EffectBrowserSheet(
-            shown, s.momentValues(MomentKind.NOTIFICATION, shown), DeviceProfiles.PHONE_3.surface as MatrixSurface, null,
+            shown, s.momentValues(MomentKind.NOTIFICATION, shown), LocalMatrix.current, null,
             MomentLooks.all, remember { MomentTiles(MomentKind.NOTIFICATION, sample) }, "Light effects",
             onSelect = onLook, onDismiss = { browsing = false },
-            saved = { s.momentValues(MomentKind.NOTIFICATION, it) }, more = EffectLooks.all,
+            saved = { s.momentValues(MomentKind.NOTIFICATION, it) }, library = EffectLooks.all,
         )
     }
 }

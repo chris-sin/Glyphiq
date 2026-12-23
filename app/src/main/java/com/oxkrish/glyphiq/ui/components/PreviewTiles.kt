@@ -208,7 +208,8 @@ internal fun <T : Tunable> ItemPreview(hub: PreviewHub, previews: TilePreviews<T
         remember(key) { ClipTile() }.also { t ->
             LaunchedEffect(key) {
                 val play = previews.player(item, values, hub.surface)
-                t.clip = PreviewClips.get(key, hub.surface.channelCount, previews.seconds(item, values), previews.warmUp) { play(DemoGroove.at(it)) }
+                // Per matrix size too: a simulated phone records its own clips.
+                t.clip = PreviewClips.get("${hub.surface.size}|$key", hub.surface.channelCount, previews.seconds(item, values), previews.warmUp) { play(DemoGroove.at(it)) }
             }
         }
     }

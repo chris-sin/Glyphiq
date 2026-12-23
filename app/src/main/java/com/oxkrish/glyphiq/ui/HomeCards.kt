@@ -47,7 +47,7 @@ import com.oxkrish.glyphiq.ui.theme.NothingRed
 @Composable
 internal fun ToyCircles(enabled: Map<GlyphiqToys, Boolean>) {
     // Switched-on toys first; as many as fit in one row, then a count of the rest.
-    val toys = GlyphiqToys.entries.sortedByDescending { enabled[it] == true }
+    val toys = enabled.keys.sortedByDescending { enabled[it] == true }
     val shown = toys.take(MAX_CIRCLES)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         for (toy in shown) {

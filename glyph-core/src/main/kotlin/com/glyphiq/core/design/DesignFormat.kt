@@ -26,7 +26,7 @@ object DesignFormat {
     /** Format versions by matrix: Phone (3) = 1, Phone (4a) Pro = 4. */
     private val versions: Map<Int, MatrixSurface> = mapOf(
         1 to DeviceProfiles.PHONE_3.surface as MatrixSurface,
-        4 to MatrixSurface(13, 6.5),
+        4 to DeviceProfiles.PHONE_4A_PRO.surface as MatrixSurface,
     )
 
     const val MAX_CHARS = 8 shl 20

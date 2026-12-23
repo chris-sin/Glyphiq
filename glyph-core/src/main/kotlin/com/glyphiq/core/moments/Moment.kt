@@ -1,5 +1,6 @@
 package com.glyphiq.core.moments
 
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.Transition
 import com.glyphiq.core.render.Transitions
@@ -107,6 +108,12 @@ abstract class MomentLook(
     /** Draws the look at [t] (already sped up), full brightness; the scene applies Brightness and fades. */
     abstract fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame)
 
+    /**
+     * Drawn in the Phone (3)'s LED units and fitted to a smaller matrix ([MatrixCanvas.drawnAtDesignSize]).
+     * Looks with text lay it out for the matrix they're on instead.
+     */
+    open val drawnAtDesignSize: Boolean get() = !named
+
     /** How fast the look's time runs (Speed). */
     open fun speed(values: EffectValues): Double = values[SPEED.key].toDouble()
 
@@ -153,7 +160,13 @@ abstract class MomentLook(
  * out for it, the centrepiece as an [emblem] (null for none), and the rhythm: [pulse] is the
  * call's double ring or a notification's double tap, 0..1.
  */
-class MomentFrame internal constructor(val look: MomentLook, val values: EffectValues, val moment: Moment) {
+class MomentFrame internal constructor(
+    val look: MomentLook,
+    val values: EffectValues,
+    val moment: Moment,
+    /** The width of the matrix it plays on. */
+    val size: Int = MatrixCanvas.DESIGN_SIZE,
+) {
     val call get() = moment.kind == MomentKind.CALL
 
     /** A setting's value, or [default] if this look doesn't have it. */
@@ -169,6 +182,7 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
         glide = flag("glide"),
         rtl = moment.rtl,
         secondIsName = moment.secondIsName,
+        matrixSize = size,
     )
 
     /** The centrepiece shape after Auto and a missing icon are resolved; null = none. */
@@ -234,12 +248,18 @@ class MomentFrame internal constructor(val look: MomentLook, val values: EffectV
  * [GlyphEvent.End] (answered, declined or missed), then fades out (at most [MAX_MS]); a
  * notification plays the look's pass "Plays" times, fading in and out.
  */
-class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Moment) : MatrixScene(), OneShotScene {
+class MomentScene(
+    val look: MomentLook,
+    val values: EffectValues,
+    val moment: Moment,
+    /** The matrix it will play on: its size sets the name layouts and so how long a pass takes. */
+    surface: MatrixSurface = MatrixSurface(MatrixCanvas.DESIGN_SIZE),
+) : MatrixScene(), OneShotScene {
     override val id = if (moment.kind == MomentKind.CALL) "call" else "notify"
     override val title = if (moment.kind == MomentKind.CALL) "Call" else "Notification"
     override val frameIntervalMs = 33L
 
-    private val frame = MomentFrame(look, values, moment)
+    private val frame = MomentFrame(look, values, moment, surface.size)
     private val speed = look.speed(values)
     private var endAt = NEVER
 
@@ -267,7 +287,7 @@ class MomentScene(val look: MomentLook, val values: EffectValues, val moment: Mo
         val t = timeMs.coerceIn(0, durationMs)
         val lt = (t * speed).toLong()
         frame.t = lt
-        look.draw(canvas, lt, frame)
+        if (look.drawnAtDesignSize) canvas.drawnAtDesignSize { look.draw(it, lt, frame) } else look.draw(canvas, lt, frame)
         val gain = look.finishFrame(canvas, values)
         val ending = moment.kind == MomentKind.NOTIFICATION || endAt != NEVER
         canvas.transition(ends, t, if (ending) durationMs - t else null, gain)

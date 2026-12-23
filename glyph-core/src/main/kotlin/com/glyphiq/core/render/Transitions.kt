@@ -92,6 +92,9 @@ object Transitions {
          * brightness) in the same rounding.
          */
         fun apply(px: IntArray, surface: MatrixSurface, max: Int, sinceStart: Long, untilEnd: Long?, gain: Double = 1.0) {
+            // On a compact matrix each LED is a bigger share of the whole, so the shortest ramps are doubled to stay calm.
+            val inMs = if (surface.compact && inMs > 0) maxOf(inMs, 2 * minMs(enter)) else inMs
+            val outMs = if (surface.compact && outMs > 0) maxOf(outMs, 2 * minMs(leave)) else outMs
             val a = if (inMs > 0 && sinceStart < inMs) (sinceStart.toDouble() / inMs).coerceIn(0.0, 1.0) else 1.0
             val b = if (untilEnd != null && outMs > 0) (untilEnd.toDouble() / outMs).coerceIn(0.0, 1.0) else if (untilEnd != null && untilEnd <= 0) 0.0 else 1.0
             when {

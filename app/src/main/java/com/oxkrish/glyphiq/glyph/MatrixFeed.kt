@@ -55,6 +55,7 @@ class MatrixFeed(
 
     private var connection: MatrixConnection? = null
     private var matrix: GlyphMatrixManager? = null
+    private var profile: DeviceProfile? = null
     private var open = false
     private val retry = Backoff()
     private var lastSent: IntArray? = null
@@ -89,7 +90,7 @@ class MatrixFeed(
         }
         if (lastSent?.contentEquals(row) == true) return false
         return try {
-            gm.setAppMatrixFrame(row)
+            gm.showApp(profile, row)
             lastSent = row
             shown = true
             true
@@ -104,7 +105,7 @@ class MatrixFeed(
         lastSent = null
         if (!shown) return
         shown = false
-        runCatching { matrix?.closeAppMatrix() }.onFailure { Log.w(TAG, "$owner: closeAppMatrix failed", it) }
+        runCatching { matrix?.closeApp(profile) }.onFailure { Log.w(TAG, "$owner: closeAppMatrix failed", it) }
     }
 
     /** [release], then disconnects for good. */
@@ -119,6 +120,7 @@ class MatrixFeed(
     private fun ready(gm: GlyphMatrixManager, profile: DeviceProfile) {
         if (!open) return
         matrix = gm
+        this.profile = profile
         surface = profile.surface as? MatrixSurface
         retry.reset()
         surface?.let(onReady)

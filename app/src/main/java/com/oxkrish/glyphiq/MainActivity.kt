@@ -1,5 +1,7 @@
 package com.oxkrish.glyphiq
 
+import com.oxkrish.glyphiq.ui.LocalMatrix
+import androidx.compose.runtime.CompositionLocalProvider
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -104,7 +106,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) requested = destinationOf(intent)
         // App screens stay off the matrix while a background mode owns it.
         lifecycleScope.launch { MatrixOwners.backgroundFlow.collect(glyph::onLiveVisualizer) }
-        setContent { GlyphiqTheme(settings) { AppContent() } }
+        setContent { GlyphiqTheme(settings) { CompositionLocalProvider(LocalMatrix provides glyph.matrix) { AppContent() } } }
     }
 
     @Composable

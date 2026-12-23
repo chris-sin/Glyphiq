@@ -17,8 +17,9 @@ import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 
 /**
- * Draws from our foreground app onto a Glyph Matrix (Phone (3)).
- * Uses setAppMatrixFrame, which Nothing requires for app (non-toy) content: system 20250801+.
+ * Draws from our foreground app onto a Glyph Matrix (Phone (3), Phone (4a) Pro).
+ * Uses setAppMatrixFrame, which Nothing requires for app (non-toy) content on the Phone (3)
+ * (system 20250801+); see [usesAppMatrix] for the Phone (4a) Pro.
  * Glyph Toys have priority: if the user presses the Glyph Button, the toy carousel takes over.
  */
 class NothingMatrixBackend(private val context: Context) : GlyphBackend {
@@ -77,7 +78,7 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
         if (MatrixOwners.appBlocked) return
         val gm = connection?.manager ?: return
         try {
-            gm.setAppMatrixFrame(values)
+            gm.showApp(profile, values)
         } catch (e: Exception) {
             drops.dropped(e)
         }
@@ -95,7 +96,7 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     private fun closeNow(gm: GlyphMatrixManager) {
         if (MatrixOwners.appBlocked) return
         try {
-            gm.closeAppMatrix()
+            gm.closeApp(profile)
         } catch (e: Exception) {
             Log.w(GLYPH_TAG, "closeAppMatrix failed", e)
         }

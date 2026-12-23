@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.toy
 
+import com.glyphiq.core.device.DeviceProfile
 import androidx.annotation.DrawableRes
 import android.content.ComponentName
 import android.content.Context
@@ -119,6 +120,9 @@ enum class GlyphiqToys(
     ),
     ;
 
+    /** Shows on the always-on display (`aod_support` in the manifest): the battery, the clock and the faces. */
+    val alwaysOn: Boolean get() = section == ToySection.CLOCK_FACES || section == ToySection.TIME_AND_DATE || this == BATTERY || this == CLOCK
+
     private fun component(context: Context) = ComponentName(context, service)
 
     fun isEnabled(context: Context): Boolean =
@@ -133,5 +137,13 @@ enum class GlyphiqToys(
             if (enabled) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
+    }
+
+    companion object {
+        /**
+         * The toys [profile] can show: all with a Glyph Button; without one (Phone (4a) Pro), toys
+         * appear only on the always-on display, so only the always-on ones.
+         */
+        fun on(profile: DeviceProfile): List<GlyphiqToys> = entries.filter { profile.glyphButton || it.alwaysOn }
     }
 }

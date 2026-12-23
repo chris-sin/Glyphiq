@@ -1,5 +1,6 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.ParamGroup.SHAPE
@@ -37,6 +38,8 @@ abstract class RingtoneEffect(
     sync: SyncDefaults = SyncDefaults(),
     look: LookDefaults = LookDefaults(),
 ) : Tunable {
+    override fun fits(surface: GlyphSurface): Boolean = RingtoneEffects.fits(this, surface)
+
     override val section: String get() = category.label
 
     override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
