@@ -37,7 +37,14 @@ object ShowPresets {
     private fun e(id: String) = requireNotNull(RingtoneEffects.byId(id)) { "No effect $id" }
 
     val all: List<ShowPreset> = listOf(
-        ShowPreset("watcher", e("iris-eye"), mapOf("gaze" to 0.9f, "blink" to 0.6f)),
+        // Also the introduction's first page: few, sharp rays, a big pupil and a full rim, to catch the eye.
+        ShowPreset(
+            "watcher", e("iris-eye"),
+            mapOf(
+                "gaze" to 0.9f, "blink" to 0.6f, "fibres" to 10f, "pupil" to 0.8f, "collarette" to 0f, "rim" to 1f, "iris" to 0f,
+                "contrast_level" to 0.85f, "sensitivity" to 0.7f, "response" to 420f,
+            ),
+        ),
         ShowPreset("whirl", e("tomoe"), mapOf("whirl" to 0.85f, "orbit" to 0.25f)),
         ShowPreset("hypnosis", e("spiral-eye"), mapOf("arms" to 3f, "rim" to 0f, "twist" to 1.1f)),
         ShowPreset("night-cat", e("slit-eye"), mapOf("iris" to 0f, "rim" to 0.25f, "gaze" to 0.6f, "blink" to 0.8f)),

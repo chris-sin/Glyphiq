@@ -53,7 +53,7 @@ internal fun pointOn(cx: Double, cy: Double, r: Double, turns: Double): Pair<Dou
 internal fun MatrixCanvas.arcStroke(cx: Double, cy: Double, r: Double, from: Double, to: Double, brightness: Int, w: Double = 1.0) {
     if (to <= from) return
     area(brightness) { u, v ->
-        abs(hypot(u - cx, v - cy) - r) <= w / 2 + 0.06 && (to - from >= 1 || wrap(turnsOf(u, v, cx, cy) - from, 1.0) <= to - from)
+        (if (unit == 1.0) onHoop(u - cx, v - cy, r, w) else abs(hypot(u - cx, v - cy) - r) <= w / 2 + 0.06) && (to - from >= 1 || wrap(turnsOf(u, v, cx, cy) - from, 1.0) <= to - from)
     }
 }
 

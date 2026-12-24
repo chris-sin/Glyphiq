@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.render.hash01
+import com.glyphiq.core.render.onHoop
 import com.glyphiq.core.ringtone.EffectParam.Companion.count
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
@@ -119,7 +120,8 @@ object EyeEffects {
             pupilR = g.s(1.3 + pupilSize * 1.8) * (0.8 + 0.6 * dilate * level + 0.12 * dilate * flash)
         }
 
-        fun rimAt(dc: Double) = if (rim > 0f) ringAt(dc, g.r - 0.4, 1.0) * rim * (0.6 + 0.4 * level) else 0.0
+        /** The outline, whole LEDs: a soft ring at the matrix's edge comes out patchy. */
+        fun rimAt(x: Int, y: Int) = if (rim > 0f && onHoop(x - g.c, y - g.c, g.c)) rim * (0.6 + 0.4 * level) else 0.0
 
         fun irisAt() = if (iris > 0f) iris * (0.7 + 0.3 * level) else 0.0
 
@@ -154,7 +156,7 @@ object EyeEffects {
                 val along = if (off > 1e-6) (dx * ox + dy * oy) / off else 0.0
                 val de = if (off > 1e-6) hypot(along * narrow, (dx * -oy + dy * ox) / off) else hypot(dx, dy)
                 val p = pupil(x, y, de)
-                out[y * g.n + x] = max(rimAt(dc), max(max(irisAt(), p), pattern(x, y, de, p)) * inside(dc)).toFloat()
+                out[y * g.n + x] = max(rimAt(x, y), max(max(irisAt(), p), pattern(x, y, de, p)) * inside(dc)).toFloat()
             }
             lids(out)
         }

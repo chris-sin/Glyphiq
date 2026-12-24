@@ -15,6 +15,19 @@ import kotlin.math.roundToInt
 /** True inside a round shape [d] LEDs wide (odd), [dx], [dy] LEDs from its middle. */
 private fun inRound(d: Int, dx: Int, dy: Int) = hypot(dx.toDouble(), dy.toDouble()) <= d / 2.0
 
+/**
+ * True on a ring of whole LEDs around radius [r], [wide] of them thick, [dx], [dy] LEDs from its
+ * middle. Its outside is always half an LED past a whole one, so its flat sides are 3 LEDs or more.
+ */
+internal fun onHoop(dx: Double, dy: Double, r: Double, wide: Double = 1.0): Boolean {
+    val thick = wide.roundToInt().coerceAtLeast(1)
+    val edge = (r + (thick - 1) / 2.0).roundToInt() + 0.5
+    val x = abs(dx)
+    val y = abs(dy)
+    if (hypot(x, y) > edge) return false
+    return if (thick > 1) hypot(x, y) > edge - thick else hypot(x + 1, y) > edge || hypot(x, y + 1) > edge
+}
+
 /** The middle LED's index. */
 internal val MatrixCanvas.mid: Int get() = size / 2
 

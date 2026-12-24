@@ -231,7 +231,7 @@ private val NotificationLightsHelp = Help(
     "Getting started" to "Allow notification access, pick apps (or All apps) and people, and turn it on. Try it " +
         "plays the light on the back.",
     "People and groups" to "Add someone once and their messages light up in every app. From contacts uses " +
-        "Android's contact picker: Glyphiq gets only that name. Allowing contacts adds suggestions as you type. " +
+        "Android's contact picker: Glyphiq gets only that name. Chats that recently notified are suggested as you type. " +
         "Group chats: type the chat's name, or pick it under Recent chats.",
     "Who wins" to "A person's own light wins over the app's, and the app's over the default. People you let " +
         "through light up in quiet hours too.",

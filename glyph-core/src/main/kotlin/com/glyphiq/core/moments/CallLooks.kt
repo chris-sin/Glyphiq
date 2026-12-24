@@ -86,7 +86,7 @@ internal object CallLooks {
         c.receiver(12.0, 13.0, 0.9)
         val n = m.num("waves", 2f).toInt()
         for (k in 0 until n) {
-            val r = 7.5 + waveAt(t, 3000, k, n) * 3.5
+            val r = 6.5 + waveAt(t, 3000, k, n) * 6
             c.arcStroke(12.0, 12.0, r, 0.05, 0.2, FULL)
             c.arcStroke(12.0, 12.0, r, 0.55, 0.7, FULL)
         }

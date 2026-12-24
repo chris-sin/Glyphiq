@@ -53,7 +53,8 @@ object Centrepieces {
      */
     fun draw(canvas: MatrixCanvas, shape: Centre, icon: IntArray?, cx: Double, cy: Double, scale: Double, angle: Double, brightness: Int) {
         if (scale <= 0 || brightness <= 0) return
-        if (canvas.surface.compact) return drawSmall(canvas, shape, icon, cx, cy, scale, angle, brightness)
+        // Up to 11 LEDs wide, the drawings made LED by LED are cleaner than a shape scaled down.
+        if (canvas.surface.compact || (scale < WHOLE_BELOW && shape != Centre.ICON)) return drawSmall(canvas, shape, icon, cx, cy, scale, angle, brightness)
         val n = canvas.size
         val c = cos(-angle)
         val s = sin(-angle)
@@ -76,14 +77,14 @@ object Centrepieces {
     }
 
     /**
-     * On a small matrix: the shape LED by LED at one of two sizes ([scale] in its LEDs: 13 fill it),
+     * On a small matrix, or small on a large one: the shape LED by LED at one of two sizes ([scale] in its LEDs: 13 fill it),
      * leaning by a step sideways where a bigger one would turn.
      */
     private fun drawSmall(canvas: MatrixCanvas, shape: Centre, icon: IntArray?, cx: Double, cy: Double, scale: Double, angle: Double, brightness: Int) {
         val lean = if (abs(angle) < LEAN) 0 else if (angle > 0) 1 else -1
         val x = cx.roundToInt() + lean
         val y = cy.roundToInt()
-        val size = STEPS.count { scale >= it }
+        val size = (if (canvas.surface.compact) STEPS else WIDTHS).count { scale >= it }
         if (shape == Centre.ICON && icon != null) return smallIcon(canvas, icon, x, y, 5 + 2 * size, brightness)
         val sizes = small[shape] ?: return
         canvas.icon(sizes[size], x, y, brightness)
@@ -135,6 +136,9 @@ object Centrepieces {
      * size bigger) over the mid one to the big one from 0.5 (one size bigger with a pulse at 1).
      */
     private val STEPS = doubleArrayOf(0.428, 0.5, 1.07)
+    /** The same steps on a large matrix, where 1 is 13 LEDs: 7, 9 and 11 LEDs wide. */
+    private val WIDTHS = doubleArrayOf(6 / 13.0, 8 / 13.0, 10 / 13.0)
+    private const val WHOLE_BELOW = 0.92
     /** Turned further than this (radians), a small shape steps sideways. */
     private const val LEAN = 0.1
 

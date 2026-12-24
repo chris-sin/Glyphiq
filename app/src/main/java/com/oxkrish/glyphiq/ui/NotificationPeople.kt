@@ -1,6 +1,5 @@
 package com.oxkrish.glyphiq.ui
 
-import android.Manifest
 import android.content.Context
 import android.net.Uri
 import android.provider.ContactsContract
@@ -27,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,25 +39,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.oxkrish.glyphiq.trigger.TriggerSettings
-import com.oxkrish.glyphiq.ui.components.AllowRow
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.NavTile
 import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.NothingModal
 import com.oxkrish.glyphiq.ui.components.SwitchRow
 import com.oxkrish.glyphiq.ui.components.TileDivider
-import com.oxkrish.glyphiq.ui.components.hasPermission
-import com.oxkrish.glyphiq.ui.components.rememberOnResume
-import com.oxkrish.glyphiq.ui.components.rememberPermissionRequest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 // The people and group chats of Notification lights, in any app.
 
 /**
  * The people and group chats that light up, in any app. Added from the contact list (Android's
- * own picker: Glyphiq sees only the name chosen), by typing with suggestions (contacts, once
- * allowed, and chats that recently notified), or freely (part of a name is enough).
+ * own picker: Glyphiq sees only the name chosen, so it needs no contacts permission), by typing
+ * with chats that recently notified as suggestions, or freely (part of a name is enough).
  */
 @Composable
 internal fun PeoplePanel(people: List<String>, s: TriggerSettings, onChange: (List<String>) -> Unit) {
@@ -93,7 +85,6 @@ internal fun PeoplePanel(people: List<String>, s: TriggerSettings, onChange: (Li
         AddPerson(people, ::add)
         TileDivider()
         NavTile("Pick from contacts", "Glyphiq gets only the name you pick", { pick.launch(null) })
-        ContactsSuggestRow()
     }
     editing?.let { p ->
         PersonModal(
@@ -128,18 +119,11 @@ private fun Initial(name: String) {
 /** The field to add someone: suggestions while typing, Add, and the contact list. */
 @Composable
 private fun AddPerson(people: List<String>, onAdd: (String) -> Unit) {
-    val context = LocalContext.current
     var text by remember { mutableStateOf("") }
     val recent = remember { GlyphNotificationListener.Recent.names() }
-    var fromContacts by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(text) {
-        val q = text.trim()
-        // Checked each time: the permission may have been granted a moment ago.
-        fromContacts = if (q.isEmpty() || !hasContacts(context)) emptyList() else withContext(Dispatchers.IO) { contactNames(context, q) }
-    }
     val q = text.trim()
     val taken = { n: String -> people.any { it.equals(n, ignoreCase = true) } }
-    val suggestions = (fromContacts + recent.filter { q.isNotEmpty() && it.contains(q, ignoreCase = true) })
+    val suggestions = recent.filter { q.isNotEmpty() && it.contains(q, ignoreCase = true) }
         .distinctBy { it.lowercase() }.filterNot(taken).take(5)
     val recentChips = recent.filterNot(taken).take(6)
     fun add(n: String) {
@@ -183,18 +167,6 @@ private fun AddPerson(people: List<String>, onAdd: (String) -> Unit) {
     }
 }
 
-/** Until contacts are allowed: a row offering suggestions as you type (asks for the permission). */
-@Composable
-private fun ContactsSuggestRow() {
-    val context = LocalContext.current
-    val ok = rememberOnResume { hasContacts(context) }
-    // Android's dialog pauses the screen, so the answer is read again on resume.
-    val ask = rememberPermissionRequest(Manifest.permission.READ_CONTACTS, "Tap Permissions › Contacts › Allow")
-    if (ok) return
-    TileDivider()
-    AllowRow("Suggest names as I type", "Searches your contacts as you type") { ask() }
-}
-
 /** A person's own look, whether they break through quiet hours, and remove. */
 @Composable
 private fun PersonModal(name: String, s: TriggerSettings, onRemove: () -> Unit, onClose: () -> Unit) {
@@ -215,16 +187,6 @@ private fun PersonModal(name: String, s: TriggerSettings, onRemove: () -> Unit, 
         }
     }
 }
-
-private fun hasContacts(context: Context) = context.hasPermission(Manifest.permission.READ_CONTACTS)
-
-/** Contact names matching [q] (Android's own filter: any part of the name), with permission only. */
-private fun contactNames(context: Context, q: String): List<String> = runCatching {
-    val uri = ContactsContract.Contacts.CONTENT_FILTER_URI.buildUpon().appendPath(q).build()
-    context.contentResolver.query(uri, arrayOf(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY), null, null, null)?.use { c ->
-        buildList { while (c.moveToNext() && size < 6) c.getString(0)?.takeIf { it.isNotBlank() }?.let(::add) }
-    }.orEmpty()
-}.getOrDefault(emptyList())
 
 /** The name of a contact picked with Android's picker (the pick grants reading just that contact). */
 private fun contactName(context: Context, uri: Uri): String? = runCatching {

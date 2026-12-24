@@ -3,6 +3,7 @@ package com.glyphiq.core.moments
 import com.glyphiq.core.moments.OwnLooks.own
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.STAR_SPOTS
+import com.glyphiq.core.render.PathShape
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.bell
@@ -65,6 +66,8 @@ internal object ScreenLooks {
             return hypot(u - 12, v - 12) * cos(local) > a
         }
         area(m.shade(70)) { u, v -> blade(u, v) }
+        rim(FULL)
+        if (a > 9) return // nearly gone: its lines would only double the rim
         outline(FULL) { u, v -> !blade(u, v) }
         val corner = (a / cos(PI / n)).coerceAtMost(11.5)
         for (i in 0 until n) {
@@ -74,7 +77,6 @@ internal object ScreenLooks {
             val (x1, y1) = pointOn(12.0, 12.0, 11.5, at + 0.12 * (1 - open))
             stroke(x0, y0, x1, y1, FULL)
         }
-        rim(FULL)
     }
 
     /** A sun at height [cy] over the horizon with [rays] rays [rayLength] long, slowly turning; the sea below shaded. */
@@ -127,11 +129,12 @@ internal object ScreenLooks {
     ) { c, t, m ->
         val turn = smooth(window(t, 300, 900)) * 0.25
         val flood = if (m.flag("flood")) easeOut(window(t, 1000, 1900)) * 12 else 0.0
-        fun hole(u: Double, v: Double) = hypot(u - 12, v - 9.5) <= 2.6 || (v in 9.5..16.0 && abs(u - 12) <= 1 + (v - 9.5) * 0.25)
-        c.outlined(m.shade(60)) { u, v -> hole(u, v) }
-        val (kx, ky) = pointOn(12.0, 9.5, 2.0, turn)
-        c.stroke(12.0, 9.5, kx, ky, FULL, 1.2)
-        if (flood > 0) c.area(FULL) { u, v -> hypot(u - 12, v - 11) in flood - 1.2..flood }
+        fun hole(u: Double, v: Double) = hypot(u - 12, v - 9) <= 3.5 || (v in 9.0..17.0 && abs(u - 12) <= 1 + (v - 11) * 0.34)
+        // The key is a dark slot turning in the lit keyhole.
+        val (kx, ky) = pointOn(12.0, 9.0, 2.0, turn)
+        c.area(m.shade(60)) { u, v -> hole(u, v) }
+        c.area(FULL) { u, v -> hole(u, v) && PathShape.toSegment(u, v, 24 - kx, 18 - ky, kx, ky) > 0.56 }
+        if (flood > 5) c.arcStroke(12.0, 12.0, flood, 0.0, 1.0, FULL)
     }
 
     val sunrise = own(
@@ -371,7 +374,7 @@ internal object ScreenLooks {
         val phase = sin(2 * PI * t / 1200.0)
         c.bell(12.0, 4.0, 0.4 * phase, FULL, -0.25 * phase)
         if (m.flag("waves")) {
-            if (abs(phase) > 0.6) for (k in 0 until 2) c.soundWave(12.0, 10.0, 8.5 + k * 1.8, FULL, right = phase > 0, left = phase <= 0)
+            if (abs(phase) > 0.6) for (k in 0 until 2) c.soundWave(12.0, 10.0, 9.0 + k * 2, FULL, right = phase > 0, left = phase <= 0)
         }
         c.rim(m.shade(60))
     }
@@ -467,9 +470,9 @@ internal object ScreenLooks {
         val n = m.num("rings", 2f).toInt()
         for (k in 0 until n) {
             val b = breathe(t - k * 120L, 500)
-            c.rim((FULL * (0.25 + 0.75 * b)).roundToInt(), inset = k * 2)
+            c.hoop(12.0 - k * 3, (FULL * (0.25 + 0.75 * b)).roundToInt())
         }
-        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 12 - n * 2 }
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 12 - n * 3 }
     }
 
     val bouncingWord = own(
@@ -493,7 +496,7 @@ internal object ScreenLooks {
         c.bell(12.0, 6.0, 0.0, FULL, size = 0.8)
         val n = m.num("waves", 3f).toInt()
         for (k in 0 until n) {
-            val r = 7 + waveAt(t, 1200, k, n) * 5
+            val r = 6.5 + waveAt(t, 1200, k, n) * 6
             c.soundWave(12.0, 12.0, r, FULL)
         }
         c.rim(m.shade(60))

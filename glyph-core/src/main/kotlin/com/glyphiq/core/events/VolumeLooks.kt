@@ -7,6 +7,7 @@ import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.arc
 import com.glyphiq.core.render.hourglass
+import com.glyphiq.core.render.onHoop
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.turnsAt
 import com.glyphiq.core.render.vinyl
@@ -18,7 +19,6 @@ import com.glyphiq.core.ringtone.Tunable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -123,16 +123,18 @@ object VolumeLooks {
 
     val waves = VolumeLook("waves", "Waves", "A speaker on the left sends out more sound waves the louder it is", small = VolumeLooksSmall::waves) { level, _, _, dim ->
         val cx = center - 5
-        Centrepieces.draw(this, Centre.SPEAKER, null, cx, center, 0.8, 0.0, 230)
-        val radii = listOf(5.5, 8.5, 11.5)
+        for (x in 0..5) { // the speaker: a box, then its cone
+            val h = 2 + (x - 2).coerceAtLeast(0)
+            rect(x + 3, center.toInt() - h, 1, 2 * h + 1, 230)
+        }
+        val radii = listOf(5.0, 8.0, 11.0)
         val reach = level * radii.size
         for (y in 0 until size) for (x in 0 until size) {
             // Only the right-hand side; a wave grows from the middle outward as it fills.
             val off = abs(atan2(y - center, x - cx)) / (PI * 0.3)
             if (off > 1) continue
             radii.forEachIndexed { i, r ->
-                val cover = (1.4 - abs(hypot(x - cx, y - center) - r)).coerceIn(0.0, 1.0)
-                if (cover > 0) light(x, y, ((if (off <= (reach - i).coerceIn(0.0, 1.0)) 255 else dim) * cover).roundToInt())
+                if (onHoop(x - cx, y - center, r)) light(x, y, if (off <= (reach - i).coerceIn(0.0, 1.0)) 255 else dim)
             }
         }
     }
@@ -146,7 +148,7 @@ object VolumeLooks {
     val vinyl = VolumeLook(
         "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in", moves = true, small = VolumeLooksSmall::vinyl,
     ) { level, t, _, dim ->
-        vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 3)
+        vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 2)
     }
 
     val fader = VolumeLook(

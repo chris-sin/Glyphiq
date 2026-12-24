@@ -75,7 +75,7 @@ internal fun MatrixCanvas.vinyl(turns: Double, grooves: Double, track: Int, arm:
         val r = hypot(x - center, y - center) / k
         if (r < 0.8) continue // the spindle hole
         if (r < 2.4) { light(x, y, VINYL); continue } // the label
-        val i = radii.indexOfFirst { abs(r - it) < 0.5 }
+        val i = radii.indexOfFirst { if (k == 1.0) onHoop(x - center, y - center, it) else abs(r - it) < 0.5 }
         if (i < 0) continue
         val at = turnsAt(x, y)
         val gap = abs(wrap(at - turns + 0.5, 1.0) - 0.5) * 2 * PI * radii[i] < 1.1

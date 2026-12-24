@@ -15,6 +15,8 @@ What it does:
   ./scripts/e2e.py --yes      # no questions (wipes Glyphiq's settings on the phone)
   ./scripts/e2e.py --no-build # reuse the last release APK
   ./scripts/e2e.py --only music,composer   # run some steps (names: see STEPS)
+  ./scripts/e2e.py --phone 4a-pro          # the same as a Phone (4a) Pro, simulated in Developer options:
+                                           # its lights must stay in the middle 13x13 of the back
 
 Needs:
 - The phone connected over adb, unlocked, in English.
@@ -60,6 +62,9 @@ APP_LIGHT, TOY_LIGHT = 123, 115
 SONG = ROOT / "glyph-core/build/test-song.wav"            # TestSong (MusicSyncTest writes it)
 VIDEO = ROOT / "app/src/androidTest/assets/video/disc.mp4"  # synthetic disc video with audio
 DEVICE_MEDIA = "/sdcard/Music"
+SMALL = False  # --phone 4a-pro: every step runs with that phone simulated
+SMALL_NAME = "Phone (4a) Pro"
+simulating = False  # simulate() has run: the introduction before it is still this phone's own
 
 
 # ---------------------------------------------------------------- adb basics
@@ -193,6 +198,8 @@ def wait_text(label: str, timeout: float = 10, contains=False):
 
 def card_switch(title: str) -> Node:
     """The switch of a Home card: above its title, to its right, nearest."""
+    if scroll_to(title).b > size()[1] * 0.8:  # low on the page, the floating tabs cover the card's switch
+        swipe(up=True, slow=True)
     nodes = dump()
     t = find(title, nodes)
     expect(t, f"Home card '{title}' not found")
@@ -249,6 +256,33 @@ def go_home_screen():
     wait_text("System", 15)
 
 
+def simulate():
+    """Draw for a Phone (4a) Pro (Developer options, in memory only, so again after every restart)."""
+    global simulating
+    go_home_screen()
+    if on_screen(f"{SMALL_NAME} (simulated)", contains=True):
+        return
+    tap("Settings", scroll=False)
+    x, y = scroll_to("Version ", contains=True).center
+    for _ in range(7):
+        sh(f"input tap {x} {y}")
+    back()
+    tap("Developer options")
+    scroll_to("Simulate a phone")
+    tap(SMALL_NAME)
+    go_home_screen()
+    wait_text(f"{SMALL_NAME} (simulated) · Glyph Matrix ready", 8)
+    simulating = True
+    if on_screen("Close"):  # the beta note
+        tap("Close", scroll=False)
+
+
+def outside_small(vals: str) -> int:
+    """Lit LEDs of a 25x25 frame outside the middle 13x13."""
+    v = [x.strip() for x in vals.split(",")]
+    return sum(1 for i, x in enumerate(v) if x not in ("", "0") and not (6 <= i % 25 <= 18 and 6 <= i // 25 <= 18))
+
+
 def screenshot(name: str):
     OUT.mkdir(parents=True, exist_ok=True)
     with open(OUT / f"{name}.png", "wb") as f:
@@ -291,7 +325,7 @@ class Log:
                 continue
             vals = m.group(2)
             lit = sum(1 for v in vals.split(",") if v.strip() not in ("", "0"))
-            out.append((t, lid, lit, hash(vals)))
+            out.append((t, lid, lit, hash(vals), outside_small(vals) if simulating and lid == APP_LIGHT else 0))
         return out
 
     def has(self, since: float, pattern: str) -> bool:
@@ -316,6 +350,8 @@ def expect_frames(since: float, light=APP_LIGHT, min_frames=10, min_lit=1, disti
         ids = sorted({f[1] for f in got})
         raise Fail(f"{what}: expected ≥{min_frames} frames of light {light} with ≥{min_lit} LEDs lit; "
                    f"saw {len(got)} frames, light ids {ids}, max lit {max((f[2] for f in got), default=0)}")
+    out = max(f[4] for f in fr)
+    expect(not out, f"{what}: {out} LEDs lit outside the {SMALL_NAME}'s 13x13")
     return fr
 
 
@@ -365,9 +401,9 @@ def check_glyph_file(media_id: str, duration_ms: int):
     tags = opus_tags(tmp.read_bytes())
     for k in ("TITLE", "ALBUM", "COMPOSER", "CUSTOM1", "CUSTOM2", "AUTHOR"):
         expect(k in tags, f"tag {k} missing")
-    dev = sh("getprop ro.product.device").strip()
+    dev, cols = ("FroggerPro", 169) if SMALL else (sh("getprop ro.product.device").strip(), 625)
     expect(tags["COMPOSER"] == f"v1-{dev} Glyph Composer", f"COMPOSER is {tags['COMPOSER']!r}")
-    expect(tags["CUSTOM2"] == "625cols", f"CUSTOM2 is {tags['CUSTOM2']!r}")
+    expect(tags["CUSTOM2"] == f"{cols}cols", f"CUSTOM2 is {tags['CUSTOM2']!r}")
     expect(len(tags["AUTHOR"]) <= 384 * 1024, f"AUTHOR is {len(tags['AUTHOR'])} chars, over the phone's budget")
     b64 = re.sub(r"\s", "", tags["AUTHOR"])
     csv = zlib.decompress(base64.b64decode(b64 + "=" * (-len(b64) % 4))).decode()
@@ -375,7 +411,7 @@ def check_glyph_file(media_id: str, duration_ms: int):
     want = -(-duration_ms * 60 // 1000)
     expect(abs(len(rows) - want) <= 2, f"{len(rows)} light rows for {duration_ms} ms of audio (want ~{want})")
     widths = {len(r.rstrip(",").split(",")) for r in rows}
-    expect(widths == {625}, f"rows have {widths} values, want 625")
+    expect(widths == {cols}, f"rows have {widths} values, want {cols}")
     lit_rows = sum(1 for r in rows if any(v not in ("", "0") for v in r.split(",")))
     expect(lit_rows > len(rows) // 2, f"only {lit_rows} of {len(rows)} rows have light")
     first_lit = next(i for i, r in enumerate(rows) if any(v not in ("", "0") for v in r.split(",")))
@@ -445,17 +481,35 @@ def media_id(name: str, table="audio/media") -> str:
 
 # ---------------------------------------------------------------- steps
 
+INTRO_PAGES = 8
+
+
 def step_launch():
     t = device_time()
     open_app()
-    wait_text("01 / 07 · Welcome", 10)
+    wait_text(f"01 / {INTRO_PAGES:02} · Welcome", 10)
     expect_frames(t, min_frames=10, min_lit=5, what="introduction plays on the matrix")
 
 
-def step_intro():
-    for _ in range(7):
+def walk_intro():
+    for _ in range(INTRO_PAGES - 1):
         tap("Next", scroll=False)
     tap("Get started", scroll=False)
+
+
+def step_small_intro():
+    """The introduction again, as a Phone (4a) Pro shows it."""
+    tap("Settings", scroll=False)
+    t = device_time()
+    tap("Show the introduction")
+    wait_text(f"01 / {INTRO_PAGES:02} · Welcome", 10)
+    expect_frames(t, min_frames=10, min_lit=5, what="introduction plays on the matrix")
+    walk_intro()
+    wait(on_home, 10, what="Home after the introduction")
+
+
+def step_intro():
+    walk_intro()
     wait_text("Glyph Matrix ready", 10, contains=True)
     nodes = dump()
     for t in ("System", "Music visualizer", "Call lights", "Notification lights", "Battery lights"):
@@ -491,7 +545,7 @@ def step_music():
     wait_text("On · waiting for music", 8)
     t = device_time()
     play_in_player(mid)  # Glyphiq is now in the background
-    fr = expect_frames(t, min_frames=60, min_lit=30, distinct=30, timeout=10,
+    fr = expect_frames(t, min_frames=60, min_lit=10 if SMALL else 30, distinct=30, timeout=10,
                        what="visualizer follows music with the app in the background")
     print(f"      {len(fr)} frames, up to {max(f[2] for f in fr)} LEDs lit")
     wait(lambda: LOG.has(t, r"LiveVisualizer.*Music stopped"), 25, what="'Music stopped' after the song")
@@ -601,13 +655,20 @@ TOY_SERVICES = {  # in the Toys page's order
     "Now playing": "NowPlayingToyService", "Nod Dash": "DashToyService", "Tilt Dodge": "DodgeToyService",
     "Tilt Snake": "SnakeToyService", "Bug Zap": "ZapToyService", "Dice": "DiceToyService", "Coin flip": "CoinToyService",
 }
-TOYS = len(TOY_SERVICES)
+# Without a Glyph Button (Phone (4a) Pro) only the always-on toys are offered.
+BUTTON_ONLY = ("Focus timer", "Now playing", "Nod Dash", "Tilt Dodge", "Tilt Snake", "Bug Zap", "Dice", "Coin flip")
+
+
+def toys() -> dict[str, str]:
+    """The toys the app offers on this phone."""
+    return {t: s for t, s in TOY_SERVICES.items() if not (SMALL and t in BUTTON_ONLY)}
 
 
 def enabled_toys() -> set[str]:
     """Our toy services Nothing's toy manager can see (it lists only enabled ones), by class name."""
     out = sh("pm query-services --brief -a com.nothing.glyph.TOY")
-    return {l.strip().rsplit(".", 1)[-1] for l in out.splitlines() if l.strip().startswith(PKG + "/")}
+    on = {l.strip().rsplit(".", 1)[-1] for l in out.splitlines() if l.strip().startswith(PKG + "/")}
+    return on & set(toys().values())
 
 
 def toy_count() -> int:
@@ -625,7 +686,7 @@ def step_toys():
         tap_node(card_switch("Glyph Toys"))
         wait(lambda: toy_count() == 0, 6, what="no toy services enabled")
     tap_node(card_switch("Glyph Toys"))
-    wait(lambda: toy_count() == TOYS, 6, what=f"all {TOYS} toy services enabled")
+    wait(lambda: toy_count() == len(toys()), 6, what=f"all {len(toys())} toy services enabled")
     tap("Glyph Toys")
     # Every toy has a Brightness slider (10–100 %): the first toy's Customise.
     tap("Customise")
@@ -635,7 +696,7 @@ def step_toys():
     # Each toy is listed; the ones that were off are switched off again (a toy's whole row toggles it).
     for _ in range(4):
         swipe(up=False)
-    for title, service in TOY_SERVICES.items():
+    for title, service in toys().items():
         scroll_to(title)
         if service not in before:
             tap(title)
@@ -845,6 +906,8 @@ def step_smoothness():
     sh(f"am force-stop {PKG}")
     sh(f"cmd package compile -m speed-profile -f {PKG}")
     results: list = []
+    if SMALL:
+        simulate()
     go_home_screen()
     changes: list = []
 
@@ -896,7 +959,15 @@ def step_settings():
     tap_node(s)
     for t in ("Theme", "About"):
         scroll_to(t, contains=True)
-    back()
+    # Another home-screen icon and back: "Restart now" must reopen the app (Android closes the old task).
+    for icon, alias in (("Flare", ".LauncherGalaxy"), ("Cube", ".LauncherGlyphiq")):
+        go_home_screen()
+        tap("Settings", scroll=False)
+        tap(icon)
+        tap("Restart now", scroll=False)
+        time.sleep(4)
+        expect(launcher().endswith(alias), f"the {icon} icon isn't the launcher's ({launcher()})")
+        expect(PKG in focus(), f"the app didn't reopen after switching to {icon}")
 
 
 def step_crashes():
@@ -985,12 +1056,16 @@ def preflight():
 
 
 def main():
-    global LOG, STATE
+    global LOG, STATE, SMALL
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--yes", action="store_true", help="don't ask before wiping Glyphiq's data on the phone")
     ap.add_argument("--no-build", action="store_true", help="install the last release build")
     ap.add_argument("--only", help="comma-separated step names (launch and intro always run)")
+    ap.add_argument("--phone", choices=["3", "4a-pro"], default="3", help="4a-pro: simulate a Phone (4a) Pro")
     args = ap.parse_args()
+    if args.phone == "4a-pro":
+        SMALL = True
+        STEPS.insert(3, ("small-intro", step_small_intro))
 
     preflight()
     if not args.yes:
@@ -1026,6 +1101,8 @@ def main():
             print(f"- {name}")
             start = time.time()
             try:
+                if SMALL and name not in must:
+                    simulate()
                 fn()
                 results.append((name, True, ""))
                 print(f"  PASS ({time.time() - start:.0f} s)")

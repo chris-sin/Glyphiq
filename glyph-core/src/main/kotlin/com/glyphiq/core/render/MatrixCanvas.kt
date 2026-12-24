@@ -23,7 +23,13 @@ class MatrixCanvas(val surface: MatrixSurface) {
     /** The frame being drawn, for stages that rework it whole ([transition]). */
     internal val raw: IntArray get() = pixels
 
-    fun clear() = pixels.fill(0)
+    /** LEDs of letters and sprites: placed one by one, so [crisp] never takes one for a stray dot. */
+    private val placed = BooleanArray(surface.channelCount)
+
+    fun clear() {
+        pixels.fill(0)
+        placed.fill(false)
+    }
 
     fun set(x: Int, y: Int, brightness: Int) {
         if (!surface.isLed(x, y)) return
@@ -43,7 +49,7 @@ class MatrixCanvas(val surface: MatrixSurface) {
 
     /** Lights an LED of a letter, digit or sprite, counting it in [lostText] if there is no LED there. */
     internal fun lightText(x: Int, y: Int, brightness: Int) {
-        if (!surface.isLed(x, y)) lostText++
+        if (surface.isLed(x, y)) placed[y * size + x] = true else lostText++
         light(x, y, brightness)
     }
 
@@ -89,6 +95,11 @@ class MatrixCanvas(val surface: MatrixSurface) {
             val coverage = ringCoverage(x, y, radius, thickness, cx, cy)
             if (coverage > 0) light(x, y, (brightness * coverage).roundToInt())
         }
+    }
+
+    /** A [ring] of whole LEDs, [wide] of them thick: unbroken, with no doubled corners or stray dots. For lights shown crisp. */
+    fun hoop(radius: Double, brightness: Int = MAX_BRIGHTNESS, wide: Double = 1.0) {
+        if (brightness > 0) for (y in 0 until size) for (x in 0 until size) if (onHoop(x - center, y - center, radius, wide)) light(x, y, brightness)
     }
 
     /** How much of LED ([x], [y]) a ring of [radius], [thickness] wide, covers (0..1). */
@@ -184,7 +195,24 @@ class MatrixCanvas(val surface: MatrixSurface) {
             val level = (peak * minOf(1.0, top / (peak * CRISP_FULL))).roundToInt()
             for (j in 0 until n) if (near[part[j]] >= top * CRISP_TAIL) target[part[j]] = level
         }
+        if (!surface.compact) strayDots(target).forEach { target[it] = 0 }
         for (p in pixels.indices) pixels[p] = (pixels[p] + (target[p] - pixels[p]) * k).roundToInt()
+    }
+
+    /**
+     * Single LEDs sticking out of a straight edge ([STRAY_EDGE] LEDs or more): where a circle's soft
+     * edge just reaches the next row, not part of any drawing. Letters and sprites are left alone.
+     */
+    private fun strayDots(v: IntArray): List<Int> {
+        fun lit(x: Int, y: Int) = x in 0 until size && y in 0 until size && v[y * size + x] > 0
+        return v.indices.filter { i ->
+            val x = i % size
+            val y = i / size
+            v[i] > 0 && !placed[i] && SIDES.any { (a, b) ->
+                (-STRAY_EDGE / 2..STRAY_EDGE / 2).all { lit(x + a + it * b, y + b + it * a) } &&
+                    !lit(x + b, y + a) && !lit(x - b, y - a) && (-1..1).none { lit(x - a + it * b, y - b + it * a) }
+            }
+        }
     }
 
     /** Raises every LED to the power [gamma] of its share of full (under 1 lifts dim parts): Contrast below "as drawn". */
@@ -314,6 +342,9 @@ class MatrixCanvas(val surface: MatrixSurface) {
 
         /** In [crisp], the share of its brightest neighbour an LED needs to stay lit, and to belong to its part. */
         const val CRISP_EDGE = 0.5
+        /** How long a straight edge a single LED must stick out of to be a stray dot. */
+        const val STRAY_EDGE = 5
+        private val SIDES = listOf(0 to 1, 0 to -1, 1 to 0, -1 to 0)
         /** In [crisp], the share of its part's brightest an LED's brightest neighbour needs to stay lit. */
         const val CRISP_TAIL = 0.25
         /** In [crisp], a shape from this share of the frame's peak is lit fully; dimmer ones are fading. */

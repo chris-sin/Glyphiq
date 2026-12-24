@@ -129,7 +129,7 @@ internal object DeviceLooks {
         fun glass(u: Double, v: Double) = hypot(u - 12, v - 10) <= 5.0 || (abs(u - 12) <= 2.6 && v in 10.0..16.0)
         c.outlined(m.shade(60)) { u, v -> glass(u, v) }
         for (y in listOf(17.0, 18.5)) c.stroke(10.0, y, 14.0, y, FULL)
-        c.strokes(listOf(10.8 to 12.5, 11.6 to 10.5, 12.4 to 12.5, 13.2 to 10.5), FULL)
+        c.strokes(listOf(10.0 to 9.0, 11.0 to 10.0, 12.0 to 9.0, 13.0 to 10.0, 14.0 to 9.0), FULL)
         val n = m.num("rays", 8f).toInt()
         val len = 1.5 + 1.2 * (0.5 + 0.5 * sin(2 * PI * t / 1600.0))
         for (i in 0 until n) {
@@ -189,7 +189,7 @@ internal object DeviceLooks {
         val n = m.num("rings", 3f).toInt()
         c.dot(12.0, 12.0, 2.0, FULL)
         for (k in 0 until n) {
-            val r = 3.5 + waveAt(t, 2400, k, n) * 8
+            val r = 3.5 + waveAt(t, 2400, k, n) * 9
             c.arcStroke(12.0, 12.0, r, 0.0, 1.0, FULL)
         }
         c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) > 3 }
@@ -235,17 +235,17 @@ internal object DeviceLooks {
         EffectParam("flakes", "Flakes", 6f, 20f, 12f, 1f),
         small = DeviceLooksSmall::snowGlobe,
     ) { c, t, m ->
-        c.arcStroke(12.0, 10.5, 8.5, 0.0, 1.0, FULL)
-        c.area(m.shade(50)) { u, v -> hypot(u - 12, v - 10.5) <= 7.5 }
-        c.strokes(listOf(6.5 to 17.5, 5.5 to 21.5, 18.5 to 21.5, 17.5 to 17.5), FULL)
+        c.arcStroke(12.0, 10.0, 8.0, 0.0, 1.0, FULL)
+        c.area(m.shade(50)) { u, v -> hypot(u - 12, v - 10) <= 7.5 }
+        c.area(FULL) { u, v -> v in 19.0..21.0 && abs(u - 12) <= 5 }
         val n = m.num("flakes", 12f).toInt()
         val fall = smooth(window(t, 500, 1900))
         for (i in 0 until n) {
             val a = hash01(i, 5) + t / 1500.0 * (1 - fall)
-            val (sx, sy) = pointOn(12.0, 10.5, 1.5 + 5.5 * hash01(i, 6), a)
-            val px = 6.5 + 11.0 * (i + 0.5) / n
-            val py = 17.0 - 1.2 * hash01(i, 7)
-            c.dot(sx + (px - sx) * fall, sy + (py - sy) * fall, 0.5, FULL)
+            val (sx, sy) = pointOn(12.0, 10.0, 1.5 + 4.5 * hash01(i, 6), a)
+            val px = 8.5 + 7.0 * (i + 0.5) / n
+            val py = 16.0 - hash01(i, 7)
+            c.dot((sx + (px - sx) * fall).roundToInt().toDouble(), (sy + (py - sy) * fall).roundToInt().toDouble(), 0.5, FULL)
         }
     }
 
@@ -362,7 +362,7 @@ internal object DeviceLooks {
         val swing = sin(t * 0.022)
         c.bell(12.0, 5.0, 0.5 * s * swing, FULL, -0.3 * s * swing)
         if (m.flag("waves") && s > 0.25) for (k in 0 until 2) {
-            val r = 9.0 + k * 1.8
+            val r = 9.0 + k * 2
             c.soundWave(12.0, 11.0, r, FULL)
         }
         c.rim(m.shade(60))
