@@ -5,4 +5,5 @@
     <!-- Same as window_background here; black only in values-night (the "Pure black" setting). -->
     <color name="window_background_black">#F2F2F2</color>
     <color name="icon_dark">#000000</color>
+    <color name="icon_light">#FFFFFF</color>
 </resources>

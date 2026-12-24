@@ -3,26 +3,48 @@
     <!--
       Window and splash screen, drawn by Android before any app code runs. Light here, dark in
       values-night; the app's own Light/Dark setting reaches it through UiModeManager.setApplicationNightMode.
-      The splash shows the icon's monochrome layer (white dots) on a dark circle: what Nothing's launcher
-      shows with themed icons, its default look.
+      The splash shows the chosen icon, blocks on its own disc.
     -->
     <style name="Theme.Glyphiq" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_monochrome</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_dark</item>
     </style>
 
-    <!-- One splash per app icon (AppIdentity), chosen with SplashScreen.setSplashScreenTheme. -->
+    <!-- One splash per app icon (AppIdentity), chosen with SplashScreen.setSplashScreenTheme. Android remembers the name: never rename. -->
     <style name="Splash.Glyphiq" parent="Theme.Glyphiq" />
-    <style name="Splash.Pulse" parent="Theme.Glyphiq">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_pulse_monochrome</item>
-    </style>
     <style name="Splash.Galaxy" parent="Theme.Glyphiq">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_galaxy_monochrome</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_flare_foreground</item>
+    </style>
+    <style name="Splash.Pulse" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_quad_foreground</item>
+    </style>
+    <style name="Splash.Soundwave" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_soundwave_foreground</item>
+    </style>
+    <style name="Splash.Beat" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_beat_foreground</item>
     </style>
     <style name="Splash.Light" parent="Theme.Glyphiq">
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_light_monochrome</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_light_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_light</item>
+    </style>
+    <style name="Splash.FlareLight" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_flare_light_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_light</item>
+    </style>
+    <style name="Splash.QuadLight" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_quad_light_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_light</item>
+    </style>
+    <style name="Splash.SoundwaveLight" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_soundwave_light_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_light</item>
+    </style>
+    <style name="Splash.BeatLight" parent="Theme.Glyphiq">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_beat_light_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/icon_light</item>
     </style>
 
     <!-- The same with the "Pure black" setting: black in dark mode, unchanged in light mode. -->
@@ -30,15 +52,39 @@
         <item name="android:windowBackground">@color/window_background_black</item>
         <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
     </style>
-    <style name="Splash.Pulse.Black">
-        <item name="android:windowBackground">@color/window_background_black</item>
-        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
-    </style>
     <style name="Splash.Galaxy.Black">
         <item name="android:windowBackground">@color/window_background_black</item>
         <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
     </style>
+    <style name="Splash.Pulse.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.Soundwave.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.Beat.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
     <style name="Splash.Light.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.FlareLight.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.QuadLight.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.SoundwaveLight.Black">
+        <item name="android:windowBackground">@color/window_background_black</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
+    </style>
+    <style name="Splash.BeatLight.Black">
         <item name="android:windowBackground">@color/window_background_black</item>
         <item name="android:windowSplashScreenBackground">@color/window_background_black</item>
     </style>

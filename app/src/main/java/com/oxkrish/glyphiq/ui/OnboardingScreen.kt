@@ -22,7 +22,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,11 +42,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.device.DeviceProfile
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.RingtoneEffects
 import com.glyphiq.core.show.ShowPlayer
 import com.glyphiq.core.show.ShowPresets
 import com.glyphiq.core.show.ShowSpec
+import com.glyphiq.core.show.heartDrawing
+import com.oxkrish.glyphiq.ui.components.GlyphiqIcons
+import com.oxkrish.glyphiq.ui.components.GroupPanel
+import com.oxkrish.glyphiq.ui.components.TileDivider
 import kotlinx.coroutines.launch
 
 /** One page of the introduction: what a part of the app does, where it is, and a matrix showing it. */
@@ -47,19 +61,21 @@ private class IntroPage(
     val where: String,
     val title: String,
     val body: String,
-    val points: List<String>,
-    val show: () -> ShowSpec,
+    val points: List<Pair<ImageVector, String>>,
+    val show: (MatrixSurface) -> ShowSpec,
 )
 
-private val pages = listOf(
+private fun effect(id: String): ShowSpec = RingtoneEffects.all.single { it.id == id }.let { ShowSpec.Effect(it, it.defaults()) }
+
+/** The pages for a phone: one per part of the app, in Home's order, with Home's names and icons. */
+private fun pages(profile: DeviceProfile) = listOf(
     IntroPage(
         "Welcome",
         "Glyphiq",
-        "Lights for the Glyph Matrix on the back of your Nothing phone: music lights, animations, games, " +
-            "alerts and ringtones.",
+        "Lights for the Glyph Matrix on the back of your Nothing phone.",
         listOf(
-            "What you see in the circle here shows on the back of your phone too. Turn it over and have a look.",
-            "Swipe to see what's inside.",
+            GlyphiqIcons.Phone to "Turn your phone over: what plays here plays on the back too",
+            Icons.AutoMirrored.Filled.ArrowForward to "Swipe to see what's inside",
         ),
     ) { ShowPresets.byId("watcher")!!.spec() },
     IntroPage(
@@ -67,49 +83,68 @@ private val pages = listOf(
         "Music visualizer",
         "The matrix moves to whatever your phone plays: Spotify, YouTube, Instagram, any app.",
         listOf(
-            "Start it once and it keeps going in the background, even with the screen off.",
-            "Dozens of light effects, each one yours to tune.",
-            "It needs audio access only to measure the sound. Nothing is recorded.",
+            GlyphiqIcons.Levels to "More than 80 light effects, each one yours to tune",
+            Icons.Filled.PlayArrow to "Start it once and it keeps going, even with the screen off",
+            Icons.Outlined.Lock to "Audio access only measures the sound. Nothing is recorded.",
         ),
-    ) { RingtoneEffects.all.first().let { ShowSpec.Effect(it, it.defaults()) } },
-    IntroPage(
-        "Home · System",
-        "Live animation",
-        "Light loops that play on the back on their own, no music needed.",
-        listOf(
-            "Pick an effect, set the tempo and press Start.",
-            "Shuffle through them, and set a sleep timer.",
-            "They keep playing with the app closed, until you stop them.",
-        ),
-    ) { ShowPresets.byId("radar")!!.spec() },
-    IntroPage(
-        "Home · Tools",
-        "Glyph Toys",
-        "Little apps for the Glyph Button: a clock, battery, focus timer, dice, what's playing, and games.",
-        listOf(
-            "Play the games by nodding or tilting your phone.",
-            "Change each toy's look on the Glyph Toys page. Your best scores are kept.",
-            "Add them to Nothing's Glyph Toys list, then press the Glyph Button to switch between them.",
-        ),
-    ) { ShowSpec.Scene("dash-demo") },
+    ) { effect("kaleidoscope") },
     IntroPage(
         "Home · System",
         "Lights for moments",
-        "Short lights on the back when something happens.",
+        "A short light on the back when something happens.",
         listOf(
-            "Call lights show who's calling.",
-            "Notification lights for the apps, people and words you choose.",
-            "Battery lights when you plug in, run low or are fully charged.",
+            GlyphiqIcons.Call to "Who's calling, and while you're on a call",
+            GlyphiqIcons.Bell to "The apps, people and words you pick",
+            GlyphiqIcons.Battery to "Plugging in, running low, fully charged",
+            GlyphiqIcons.Phone to "Unlocking, locking, alarms and timers",
+            GlyphiqIcons.Volume to "Volume, torch and a shake",
         ),
     ) { ShowSpec.Scene("call") },
+    if (profile.glyphButton) IntroPage(
+        "Home · Tools",
+        "Glyph Toys",
+        "Little apps for the Glyph Button: clocks, a focus timer, what's playing, dice and games.",
+        listOf(
+            GlyphiqIcons.Animation to "Games you play by nodding or tilting your phone",
+            GlyphiqIcons.Matrix to "Ten clock faces that can stay on the back, always on",
+            GlyphiqIcons.Tune to "Pick your toys and their looks, then press the Glyph Button to switch between them",
+        ),
+    ) { ShowSpec.Scene("dash-demo") }
+    else IntroPage(
+        "Home · Tools",
+        "Glyph Toys",
+        "Clocks, the date and the battery, staying on the back of your phone.",
+        listOf(
+            GlyphiqIcons.Matrix to "Ten clock faces, made for always-on",
+            GlyphiqIcons.Tune to "Pick your toys and their looks, then choose one in Nothing's Glyph settings",
+        ),
+    ) { ShowSpec.Scene("clock") },
+    IntroPage(
+        "Home · Tools",
+        "Live animation",
+        "Lights that play on their own, no music needed.",
+        listOf(
+            GlyphiqIcons.Animation to "Fireworks, warp speed, a night city, your own words and more",
+            Icons.Filled.Refresh to "Shuffle through them, at the tempo you like",
+            Icons.Filled.PlayArrow to "They play with the app closed, until you stop them or the sleep timer does",
+        ),
+    ) { effect("fireworks-2") },
+    IntroPage(
+        "Home · Tools",
+        "Designs and Canvas",
+        "Your own pictures and animations on the back.",
+        listOf(
+            GlyphiqIcons.Canvas to "Draw dot by dot and watch it appear on the back",
+            GlyphiqIcons.Design to "Bring in a picture, a GIF or a design someone shared",
+        ),
+    ) { ShowSpec.Design(heartDrawing(it)) },
     IntroPage(
         "Home · Sounds tab",
         "Glyph sounds",
-        "Turn a song or a video into a ringtone or notification sound whose lights play on the matrix.",
+        "Ringtones and notification sounds whose lights play on the matrix.",
         listOf(
-            "Pick a song or video and trim the part you like, up to 30 seconds.",
-            "Choose a light effect, or frame the video's own picture.",
-            "Save it as your ringtone or notification sound.",
+            GlyphiqIcons.Ringtone to "Start from a song and choose a light effect",
+            GlyphiqIcons.Video to "Or from a video: its picture becomes the lights",
         ),
     ) { ShowPresets.byId("drops")!!.spec() },
     IntroPage(
@@ -117,9 +152,8 @@ private val pages = listOf(
         "Make it yours",
         "That's the tour. Everything starts from Home.",
         listOf(
-            "Every page has an ⓘ at the top that explains it.",
-            "The gear on Home opens Settings: theme, title font and app icon.",
-            "You can see this introduction again from Settings.",
+            Icons.Outlined.Info to "Tap ⓘ at the top of a page to see how it works",
+            GlyphiqIcons.Gear to "Settings has the theme, title font and app icon, and this introduction again",
         ),
     ) { ShowPresets.byId("words")!!.spec("Hi!") },
 )
@@ -133,6 +167,7 @@ private val pages = listOf(
 @Composable
 fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
     val surface = glyph.matrix
+    val pages = remember(glyph.profile) { pages(glyph.profile) }
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val last = pager.currentPage == pages.lastIndex
@@ -150,9 +185,9 @@ fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
                 val page = pages[index]
                 val settled = pager.settledPage == index
-                IntroPageContent(page, index) { m ->
+                IntroPageContent(page, index, pages.size) { m ->
                     ShowMatrix(
-                        remember { ShowPlayer(surface, page.show()) }, surface, m,
+                        remember { ShowPlayer(surface, page.show(surface)) }, surface, m,
                         // Only the page in view (or coming into view) animates; only a settled one drives the matrix.
                         playing = settled || pager.targetPage == index,
                         onRow = if (settled) glyph::showRaw else null,
@@ -173,34 +208,37 @@ fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
 }
 
 @Composable
-private fun IntroPageContent(page: IntroPage, index: Int, matrix: @Composable (Modifier) -> Unit) {
+private fun IntroPageContent(page: IntroPage, index: Int, count: Int, matrix: @Composable (Modifier) -> Unit) {
     val title = LocalAppSettings.current.title(page.title)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The matrix as big as fits beside the text, never huge on a tall screen.
         val size = minOf(maxWidth * 0.72f, maxHeight * 0.42f, 300.dp)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { matrix(Modifier.size(size)) }
             Spacer(Modifier.height(20.dp))
-            Text(
-                "${(index + 1).toString().padStart(2, '0')} / ${pages.size.toString().padStart(2, '0')} · ${page.where}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(title, style = MaterialTheme.typography.headlineMedium)
-            Text(page.body, style = MaterialTheme.typography.bodyLarge)
-            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (p in page.points) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Box(
-                            Modifier.padding(top = 8.dp).size(5.dp).clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(p, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "${(index + 1).toString().padStart(2, '0')} / ${count.toString().padStart(2, '0')} · ${page.where}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(title, style = MaterialTheme.typography.headlineMedium)
+                Text(page.body, style = MaterialTheme.typography.bodyLarge)
+            }
+            // The points as a group of rows, as everywhere in the app.
+            GroupPanel(Modifier.padding(top = 8.dp)) {
+                Column {
+                    page.points.forEachIndexed { i, (icon, text) ->
+                        if (i > 0) TileDivider()
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, null, Modifier.size(24.dp))
+                            Spacer(Modifier.width(16.dp))
+                            Text(text, style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }

@@ -10,6 +10,7 @@ kotlin {
 
 dependencies {
     implementation(project(":glyph-core"))
+    implementation(testFixtures(project(":glyph-core"))) // desktop fonts
 }
 
 application {
@@ -37,5 +38,15 @@ tasks.register<JavaExec>("exportToyIcons") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set(application.mainClass)
     args("toy-icons", rootProject.layout.projectDirectory.dir("app/src/main/res/drawable").asFile.absolutePath)
+    systemProperty("java.awt.headless", "true")
+}
+
+// ./gradlew exportLightGallery [-Pgallery=<file>] -> tmp/light-gallery.html (scripts/light-gallery.sh)
+tasks.register<JavaExec>("exportLightGallery") {
+    group = "glyph"
+    description = "Write one HTML page playing every light on every phone"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set(application.mainClass)
+    args("gallery", rootProject.layout.projectDirectory.file(providers.gradleProperty("gallery").orElse("tmp/light-gallery.html")).get().asFile.absolutePath)
     systemProperty("java.awt.headless", "true")
 }

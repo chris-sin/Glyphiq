@@ -21,7 +21,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -121,39 +120,6 @@ internal object RetroSmall {
                     rect(5, 11, 3, 1, beat(m))
                     rect(4, 12, 5, 1, beat(m))
                     if (ticks) along(circlePath().filter { (_, y) -> y <= 6 }.sortedBy { (x, y) -> atan2(x - 6.0, 6.5 - y) }, at[0].toDouble() / poses, track = MID)
-                }
-            }
-        }
-    }
-
-    /** The sun, cut by stripes the bass opens, over a grid rolling in a line per beat. */
-    fun synthwave(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
-        val dip = Spring(stiffness = 0.15, damping = 0.75)
-        val row = Steady()
-        val stripes = Steady()
-        val horizon = 8 + ((v["horizon"] - 2) * 0.4).roundToInt()
-        // Five rails at most fit; more lines means a second one rolling in.
-        val rails = v.int("lines").coerceAtMost(5)
-        val rolling = if (v.int("lines") > 6) 2 else 1
-        val hills = v.flag("mountains")
-        return { m ->
-            if (m.hit) dip.kick(2.4 * v["dip"])
-            val sunY = horizon - 3 + row.of(dip.step()).coerceIn(0, 1)
-            val open = stripes.of(m.bass * 2.0)
-            canvas {
-                ball(if (m.pulse > 0.4) 9 else 7, beat(m, 0.5), cy = sunY)
-                cut(0, horizon - 1, 13, 14 - horizon)
-                if (open > 0) cut(0, horizon - 3, 13)
-                rect(0, horizon, 13, 1, beat(m, 0.65))
-                if (hills) for (x in intArrayOf(0, 12)) { light(x, horizon - 1, MID); light(x, horizon - 2, MID); light(if (x == 0) 1 else 11, horizon - 1, MID) }
-                // Rails fanning out towards you, and a line coming in each beat: slow far away, fast up close.
-                for (y in horizon + 1 until size) for (i in 0 until rails) {
-                    val k = i - (rails - 1) / 2.0
-                    light((mid + k * (2 + 0.6 * (y - horizon - 1))).roundToInt(), y, MID)
-                }
-                for (k in 0 until rolling) {
-                    val near = (((m.phase + k * 0.5) % 1.0).pow(1.4) * (size - horizon - 1)).toInt()
-                    if (near > 0) rect(0, horizon + 1 + near, 13, 1, beat(m, 0.7))
                 }
             }
         }
@@ -360,7 +326,7 @@ internal object RetroSmall {
         }
     }
 
-    /** Two big speakers under a handle: the cones jump out with the bass, a level bar dances along the bottom. */
+    /** The box, its handle, a level bar and two speakers that fill out with the bass. */
     fun boombox(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val pump = v["pump"].toDouble()
         val handle = v.flag("handle")
@@ -369,23 +335,21 @@ internal object RetroSmall {
         val steady = List(3) { Steady() }
         return { m ->
             canvas {
-                val body = beat(m, 0.5)
-                if (handle) { rect(4, 0, 5, 1, MID); for (x in intArrayOf(3, 9)) rect(x, 1, 1, 2, MID) }
-                rect(1, 3, 11, 1, body)
-                for ((i, cone) in cones.withIndex()) {
-                    cone.target = pump * m.bass * (1 + (if (i == 0) -0.2 else 0.2) * m.pan)
-                    if (m.hit) cone.kick(0.5 * pump)
-                    val x = if (i == 0) 3 else 9
-                    circle(5, body, x, 7)
-                    // The cone: a dot at rest, a cross, then the whole speaker.
-                    when (steady[i].of(cone.step() * 2)) {
-                        in Int.MIN_VALUE..0 -> light(x, 7)
-                        1 -> { rect(x - 1, 7, 3, 1); rect(x, 6, 1, 3) }
-                        else -> ball(3, cx = x, cy = 7)
-                    }
+                if (handle) { rect(4, 0, 5, 1, MID); for (x in intArrayOf(3, 9)) light(x, 1, MID) }
+                rect(0, 2, size, 9, MID)
+                if (meters) {
+                    cut(2, 3, 9)
+                    val reach = steady[2].of(4 * max(m.energy, m.pulse).toDouble()).coerceIn(0, 4)
+                    rect(mid - reach, 3, 2 * reach + 1, 1)
                 }
-                val reach = if (meters) steady[2].of(4 * max(m.energy, m.pulse).toDouble()).coerceIn(0, 4) else 4
-                rect(mid - reach, 11, 2 * reach + 1, 1, if (meters) 255 else body)
+                for ((i, cone) in cones.withIndex()) {
+                    cone.target = pump * max(m.pulse, 0.6f * m.bass) * (1 + (if (i == 0) -0.2 else 0.2) * m.pan)
+                    // A dark hole with the cone in the middle: it swells on the beat.
+                    val x = if (i == 0) 3 else 9
+                    cut(x - 1, 5, 3, 5)
+                    cut(x - 2, 6, 5, 3)
+                    ball(if (steady[i].of(cone.step() * 1.8) < 1) 1 else 3, 255, x, 7)
+                }
             }
         }
     }

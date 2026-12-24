@@ -147,48 +147,24 @@ object RetroEffects {
     }
 
     /** A striped sun over a grid rolling towards you a line per beat; bass parts the sun's stripes. */
-    val synthwave = fieldEffect(
+    val synthwave = wholeEffect(
         "synthwave", "Synthwave sun", "A striped sun over a neon grid that rolls towards you on the beat; bass parts the stripes",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.2f),
         count("horizon", "Horizon", -3, 5, 2),
         count("lines", "Grid lines", 3, 9, 5),
-        toggle("mountains", "Mountains", true, LOOK),
         pct("dip", "Dip on drops", 0.5f, MUSIC),
-        small = RetroSmall::synthwave,
-    ) { g, v ->
-        val dip = Spring(stiffness = 0.15, damping = 0.75)
-        val verticals = v.int("lines");
-        { m ->
-            if (m.hit) dip.kick(0.4 * v["dip"])
-            val horizon = g.c + g.s(v["horizon"].toDouble()) + dip.step()
-            val beat = 0.45 + 0.55 * m.pulse
-            // The sun: a disc above the horizon, its lower half cut by stripes that widen with the bass.
-            val sunR = g.s(7.5)
-            val sunY = horizon - g.s(1.0)
-            area(g.c, sunY, sunR + 1) { x, y ->
-                if (y > horizon) return@area 0.0
-                val inside = soft(sunR, hypot(x - g.c, y - sunY), 0.8)
-                val below = (y - (sunY - sunR * 0.2)) / (sunR * 1.2)
-                val stripe = if (below > 0 && ((y - sunY).toInt() % 3 == 0) && below > 0.4 - 0.5 * m.bass) 0.1 else 1.0
-                inside * stripe * (0.5 + 0.5 * beat)
-            }
-            if (v.flag("mountains")) for (x in 0 until g.n) {
-                val peak = horizon - g.s(1.5) * (0.5 + 0.5 * sin(x * 0.9) * hash01(x / 3, 7))
-                for (y in floor(peak).toInt()..horizon.toInt()) put(x, y, 0.22)
-            }
-            // The grid: lines coming forward, one each beat, and rails meeting at the horizon.
-            val travel = m.clock + m.phase.toDouble()
-            for (k in 0 until 6) {
-                val z = 6 - ((travel + k) % 6) // 6 far .. 0 near
-                val y = horizon + (g.n - horizon) / (1 + z * 0.9)
-                line(0.0, y, g.last.toDouble(), y, (0.35 + 0.65 * (1 - z / 6)) * beat)
-            }
-            for (i in 0 until verticals) {
-                val spread = (i - (verticals - 1) / 2.0) / ((verticals - 1) / 2.0).coerceAtLeast(1.0)
-                line(g.c + spread * g.s(1.5), horizon, g.c + spread * g.n, g.last + g.s(3.0), 0.6 * beat)
-            }
-        }
-    }
+        draw = WholeLeds.synthwave,
+    )
+
+    /** The same sun with a car driving into it. */
+    val sunsetDrive = wholeEffect(
+        "sunset-drive", "Sunset drive", "A low car drives into a big striped sun; its tail lights flare and it hops on the beat",
+        RETRO, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.2f),
+        pct("sway", "Sway", 0.5f, LOOK),
+        toggle("road", "Horizon line", true, LOOK),
+        pct("bounce", "Bounce on hits", 0.6f, MUSIC),
+        draw = WholeLeds.sunsetDrive,
+    )
 
     /** Wax heated by the bass: blobs rise when it's loud, merge on the beat and sink when it's quiet. */
     val lavaLamp = fieldEffect(
@@ -482,5 +458,5 @@ object RetroEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(turntable, mixtape, vuMeter, synthwave, lavaLamp, discoBall, oscilloscope, wireframe, boombox, channelSurf, screensaver)
+    val all: List<RingtoneEffect> = listOf(turntable, mixtape, vuMeter, synthwave, sunsetDrive, lavaLamp, discoBall, oscilloscope, wireframe, boombox, channelSurf, screensaver)
 }

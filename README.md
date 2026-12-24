@@ -190,6 +190,7 @@ Point it at Android Studio's:
 | End-to-end test on a Phone (3) | `./scripts/e2e.py` (release build, every feature checked on the real matrix; wipes the app's data on the phone) |
 | Desktop previewer | `./gradlew :glyph-preview:run` (Space = press, L = long press, A = AOD tick, R = restart) |
 | GIF / PNG of every scene | `./gradlew exportGlyphPreviews` → `build/glyph-previews/<device>/<scene>.{gif,png}` |
+| Every light on every phone, on one page | `./scripts/light-gallery.sh [file]` → `tmp/light-gallery.html` |
 | Toy icons | `./gradlew exportToyIcons` |
 
 ### On a Phone (3)

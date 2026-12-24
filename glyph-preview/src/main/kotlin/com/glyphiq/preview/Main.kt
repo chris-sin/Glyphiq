@@ -30,15 +30,17 @@ import kotlin.system.exitProcess
 /**
  *   ./gradlew :glyph-preview:run                         live desktop previewer
  *   ./gradlew exportGlyphPreviews                        PNG + GIF for every scene and light, per phone
+ *   ./gradlew exportLightGallery                         one HTML page playing every light on every phone
  *   ./gradlew exportToyIcons                             Glyph Toy preview drawables into app/src/main/res
  */
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
         "export" -> export(File(args.getOrElse(1) { "build/glyph-previews" }))
         "toy-icons" -> exportToyIcons(File(args.getOrElse(1) { "app/src/main/res/drawable" }))
+        "gallery" -> exportGallery(File(args.getOrElse(1) { "tmp/light-gallery.html" }))
         null, "live" -> SwingUtilities.invokeLater { LiveViewer().show() }
         else -> {
-            System.err.println("usage: [live] | export <dir> | toy-icons [dir]")
+            System.err.println("usage: [live] | export <dir> | gallery [file] | toy-icons [dir]")
             exitProcess(2)
         }
     }

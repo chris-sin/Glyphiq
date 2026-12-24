@@ -453,7 +453,7 @@ def step_launch():
 
 
 def step_intro():
-    for _ in range(6):
+    for _ in range(7):
         tap("Next", scroll=False)
     tap("Get started", scroll=False)
     wait_text("Glyph Matrix ready", 10, contains=True)

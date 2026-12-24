@@ -81,6 +81,16 @@ class SmallMatrixTest {
     }
 
     @Test
+    fun `the rose window's edge is whole all the time, at every setting`() {
+        val rose = RingtoneEffects.all.single { it.id == "kaleidoscope" }
+        for (rings in listOf(2f, 3f, 4f)) for (symmetry in listOf(3f, 8f)) {
+            val player = ShowPlayer(surface, ShowSpec.Effect(rose, rose.defaults().with("rings", rings).with("symmetry", symmetry)))
+            val frames = List(240) { com.glyphiq.core.ringtone.GlyphTrack.preview(surface, player.next()) }
+            frames.drop(60).forEachIndexed { i, f -> assertTrue("$rings rings, $symmetry petals, frame $i", ring(f, 0, true)) }
+        }
+    }
+
+    @Test
     fun `the full moon is solid and the ground unbroken`() {
         val look = BatteryLooks.byId(BatteryLight.CHARGED, "full-moon")!!
         val moon = BatteryLooks.scene(look, look.defaults(), 100, surface).render(surface, 1700)

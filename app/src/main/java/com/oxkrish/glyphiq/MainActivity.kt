@@ -322,13 +322,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun updateSplashTheme() {
         val identity = AppIdentity.pending(this) ?: AppIdentity.current(this)
-        val black = settings.pureBlack
-        val style = when (identity) {
-            AppIdentity.GLYPHIQ -> if (black) R.style.Splash_Glyphiq_Black else R.style.Splash_Glyphiq
-            AppIdentity.PULSE -> if (black) R.style.Splash_Pulse_Black else R.style.Splash_Pulse
-            AppIdentity.GALAXY -> if (black) R.style.Splash_Galaxy_Black else R.style.Splash_Galaxy
-            AppIdentity.LIGHT -> if (black) R.style.Splash_Light_Black else R.style.Splash_Light
-        }
+        val style = if (settings.pureBlack) identity.splashBlack else identity.splash
         runCatching { splashScreen.setSplashScreenTheme(style) }
     }
 

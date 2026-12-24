@@ -7,7 +7,7 @@ import java.awt.Font
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 
-/** Desktop fonts for tests (the app uses Android's). Logical AWT fonts stand in for each [TextFont]. */
+/** Desktop fonts for tests and the light gallery (the app uses Android's). Logical AWT fonts stand in for each [TextFont]. */
 object AwtTextRasterizer : SupersampledRasterizer() {
     private fun awtFont(font: TextFont): Font = when (font) {
         TextFont.SERIF -> Font(Font.SERIF, Font.BOLD, 10)

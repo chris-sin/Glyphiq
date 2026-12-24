@@ -279,11 +279,14 @@ fun ServiceControls(
     }
 }
 
+/** One height for every card on Home, measured from Nothing's Glyph app; room for a two-line summary. */
+private val FeatureCardHeight = 139.dp
+
 /**
  * A roomy card as on the home page of Nothing's Glyph app: a line icon on top, then title and
  * summary, with air below. [checked] puts a switch in the top-right corner (turn the feature on or
- * off right from the card). Fills the height
- * its parent gives it, so cards side by side in a `Row(Modifier.height(IntrinsicSize.Min))` match.
+ * off right from the card). Every card, wide or half, is [FeatureCardHeight] tall; only large system text makes
+ * one taller, and cards side by side in a `Row(Modifier.height(IntrinsicSize.Min))` still match.
  */
 @Composable
 fun FeatureCard(
@@ -297,8 +300,7 @@ fun FeatureCard(
     icon: @Composable () -> Unit,
 ) {
     GroupPanel(modifier, onClick = onClick) {
-        // Compact (the Glyph app's are 136 dp) so Home's Tools stay in reach with every lights tile above them.
-        Column(Modifier.fillMaxSize().heightIn(min = 108.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+        Column(Modifier.fillMaxSize().heightIn(min = FeatureCardHeight).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.weight(1f))

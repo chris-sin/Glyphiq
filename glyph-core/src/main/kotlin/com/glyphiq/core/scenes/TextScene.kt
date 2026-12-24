@@ -9,13 +9,14 @@ import com.glyphiq.core.render.TextBitmap
 import com.glyphiq.core.render.TextFont
 import com.glyphiq.core.render.TextRasterizers
 import com.glyphiq.core.scene.MatrixScene
+import kotlin.math.hypot
 
 /** How [TextScene] lays text on the matrix. */
 enum class TextStyle(val label: String, val summary: String) {
     SCROLL("Scroll", "Small letters sliding across"),
     BIG_SCROLL("Big scroll", "Large letters, about one in view"),
     ONE_BY_ONE("One by one", "One big letter at a time"),
-    FOUR_UP("Four at a time", "Four letters, one in each quarter"),
+    FOUR_UP("Four at a time", "Four letters, one in each quarter; a word of up to three on one line"),
 }
 
 /**
@@ -49,6 +50,7 @@ class TextScene(
     private val letters = HashMap<Char, TextBitmap>()
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
+        if (style == TextStyle.FOUR_UP) oneLine(canvas)?.let { return blit(canvas, it, (canvas.size - it.width) / 2, (canvas.size - it.height) / 2) }
         if (canvas.surface.compact) return drawSmall(canvas, timeMs)
         when (style) {
             TextStyle.SCROLL -> scroll(canvas, timeMs, if (pixel) PixelFont.HEIGHT else SMALL_HEIGHT)
@@ -76,6 +78,16 @@ class TextScene(
                 }
             }
         }
+    }
+
+    /** Up to three letters as one line (in quarters they'd leave a hole), or null if they don't fit the circle. */
+    private fun oneLine(canvas: MatrixCanvas): TextBitmap? {
+        val word = text.trim()
+        if (word.codePointCount(0, word.length) !in 2..3) return null
+        return line ?: when {
+            canvas.surface.compact -> SmallText.Size.entries.sortedByDescending { it.height }.map { SmallText.render(word, font, it) }
+            else -> listOf(raster.render(word, font, if (pixel) PixelFont.HEIGHT else LINE_HEIGHT, canvas.size - 4))
+        }.firstOrNull { hypot(it.width.toDouble(), it.height.toDouble()) <= canvas.size }?.also { line = it }
     }
 
     /** The styles on a small matrix: whole LEDs only, each letter clear of the round edge. */
@@ -146,6 +158,7 @@ class TextScene(
         private const val GAP_MS = 120L
         private const val SMALL_HEIGHT = 8
         private const val BIG_HEIGHT = 15
+        private const val LINE_HEIGHT = 11
         private const val BOX_W = 6
         private const val BOX_H = 10
         /** Left edge of the left letters four at a time on a small matrix: where its second row starts. */

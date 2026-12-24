@@ -1,5 +1,8 @@
 package com.glyphiq.core
 
+import com.glyphiq.core.device.DeviceProfiles
+import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.show.heartDrawing
 import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.ringtone.RingtoneEffects
@@ -94,6 +97,24 @@ class ShowTest(phone: String) : OnEveryPhone(phone) {
             val a = frames(spec, 120)
             val b = frames(spec, 120)
             for (i in a.indices) assertArrayEquals(a[i], b[i])
+        }
+    }
+
+    @Test
+    fun `a short word stays on one line, whole, and the introduction's drawing and clock light every phone`() {
+        for (profile in DeviceProfiles.all) {
+            val surface = profile.surface as MatrixSurface
+            val n = surface.size
+            val hi = TextScene("Hi!", TextStyle.FOUR_UP).render(surface, 100)
+            val rows = (0 until n).filter { y -> (0 until n).any { hi[y * n + it] > 0 } }
+            assertTrue("${profile.id}: one line, no gap", rows.isNotEmpty() && rows.last() - rows.first() == rows.size - 1)
+            assertTrue("${profile.id}: in the middle", kotlin.math.abs(rows.first() + rows.last() - (n - 1)) <= 1)
+            assertTrue("${profile.id}: three letters side by side", (0 until n).count { x -> rows.any { hi[it * n + x] > 0 } } >= 5)
+            val heart = heartDrawing(surface)
+            assertEquals(0, heart.frames.first().leds.count { it > 0 })
+            assertTrue(heart.frames.zipWithNext().all { (a, b) -> a.leds.indices.all { b.leds[it] >= a.leds[it] } })
+            val clock = ShowPlayer(surface, ShowSpec.Scene("clock"))
+            assertTrue("${profile.id}: clock", List(30) { clock.next() }.last().any { it > 0 })
         }
     }
 

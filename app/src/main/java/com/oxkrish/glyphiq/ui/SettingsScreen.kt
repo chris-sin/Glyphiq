@@ -138,19 +138,18 @@ private fun IdentityPicker() {
     val chosen = pending ?: current
     GroupPanel {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                for (identity in AppIdentity.entries) {
-                    Column(
-                        Modifier.weight(1f).clickable { if (identity != chosen) asking = identity },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        LauncherIcon(identity, selected = identity == chosen)
-                        Text(
-                            identity.title,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                        )
+            AppIdentity.entries.chunked(AppIdentity.DESIGNS).forEachIndexed { i, row ->
+                NoteText(if (i == 0) "Dark" else "Light")
+                Row(Modifier.fillMaxWidth()) {
+                    for (identity in row) {
+                        Column(
+                            Modifier.weight(1f).clickable { if (identity != chosen) asking = identity },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            LauncherIcon(identity, selected = identity == chosen)
+                            Text(identity.title, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        }
                     }
                 }
             }
@@ -204,7 +203,9 @@ private fun IdentityPicker() {
 private fun LauncherIcon(identity: AppIdentity, selected: Boolean) {
     val ring = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
     Box(
-        Modifier.size(64.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape),
+        // A hairline round the icon, so a light one stands out on a light page (and a dark one on a dark page).
+        Modifier.size(60.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
     ) {
         // Adaptive icons show the middle 72 of their 108 units: scale up by 1.5 to match.
         val layer = Modifier.fillMaxSize().graphicsLayer(scaleX = 1.5f, scaleY = 1.5f)

@@ -182,21 +182,22 @@ internal object ZoneLayoutsSmall {
         }
     }
 
-    /** Petals along two or three rings, each swelling from its middle with a gap to the next. */
+    /** Whole circles, the edge lit first, with petals opening in the dark rings between them. */
     fun roseWindow(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
         val folds = v.int("symmetry")
         val rings = v.int("rings")
-        val widths = if (rings == 2) listOf(7, 13) else listOf(5, 9, 13)
-        for ((x, y) in shape { ball(if (rings == 3) 1 else 3) }) put(x, y, Heard.KICK, if (x == 0 || y == 0) 0.1 else 0.6)
-        widths.forEachIndexed { i, d ->
-            val petals = when { d == 5 && folds > 5 -> folds / 2; rings == 4 && i > 0 -> folds * 2; else -> folds }
-            val room = if (d == 5) 0.5 else 0.75
-            val step = 2 * PI / petals
+        for ((x, y) in shape { ball(1) }) put(x, y, Heard.KICK, 0.1)
+        // Rings 3 and 7 or 5 and 9 LEDs wide inside the edge.
+        val inner = when (rings) { 2 -> listOf(7); 3 -> listOf(5, 9); else -> listOf(3, 7, 11).take(2) }
+        for ((x, y) in shape { circle(13) }) put(x, y, Heard.KICK, 0.02)
+        inner.forEachIndexed { i, d -> for ((x, y) in shape { circle(d) }) put(x, y, Heard.band(i, 4), 0.08 + 0.12 * i) }
+        val gaps = listOf(5, 7, 9, 11).filter { it !in inner }
+        gaps.forEachIndexed { i, d ->
+            val step = 2 * PI / folds
             for ((x, y) in shape { circle(d) }) {
-                // Each ring's petals sit between those of the ring inside it.
-                val a = wrap(atan2(y.toDouble(), x.toDouble()) - turn + PI / 2 + i * step / 2 + step / 2, step) / step - 0.5
-                val t = abs(a) * 2 / room
-                if (t <= 1) put(x, y, Heard.band(i, widths.size), reach(t))
+                val a = wrap(atan2(y.toDouble(), x.toDouble()) - turn + PI / 2 + i % 2 * step / 2 + step / 2, step) / step - 0.5
+                val t = abs(a) * 2 / 0.45
+                if (t <= 1) put(x, y, Heard.band(i, gaps.size), 0.35 + 0.5 * t)
             }
         }
     }

@@ -38,6 +38,6 @@
     <string name="toy_coin_name">Coin flip</string>
     <string name="toy_coin_summary">Nod the phone to flip a coin. It lands on HEADS or TAILS, spelled out, and counts a streak.</string>
     <string name="toy_dodge_summary">Tilt the phone left or right to steer around falling blocks. Every block you dodge scores a point and the pace keeps rising. Long press the Glyph Button to restart.</string>
-    <string name="toy_snake_summary">Tilt the phone to turn the snake: left, right, up or down. Each fruit makes it longer and a little faster; don\'t hit the edge or yourself. Long press the Glyph Button to restart.</string>
+    <string name="toy_snake_summary">Tilt the phone to turn the snake: left, right, up or down. Each fruit makes it longer and a little faster; leave one side and it comes back in on the other. Just don\'t bite yourself. Long press the Glyph Button to restart.</string>
     <string name="toy_zap_summary">Tilt the phone to move the crosshair and hold it on the crawling bug to zap it. Each zap makes the next bug quicker; bugs that get away cost a life. Long press the Glyph Button to restart.</string>
 </resources>

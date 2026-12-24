@@ -87,7 +87,6 @@ class GameScenesTest {
             if (t < 600) tilt(t, 0f, 0f) else chase(sc, t)
         }
         assertTrue("ate $score", score >= 5)
-        // Straight into the wall.
         play(s, 6000) { _, t -> tilt(t, 0f, -0.5f) }
         assertTrue(s.best >= score)
         val best = s.best
@@ -112,22 +111,13 @@ class GameScenesTest {
     }
 
     @Test
-    fun `a snake held straight hits the wall and the score shows, then it waits`() {
+    fun `a snake held straight goes round and round, edge to edge, with no wall drawn`() {
         val s = SnakeScene()
-        var crashed = false
-        play(s, 9000) { sc, t ->
-            crashed = crashed || sc.over
-            if (t < 600) tilt(t, 0f, 0f) else if (t < 5000) tilt(t, 0.5f, 0f) else tilt(t, 0f, 0f)
-        }
-        assertTrue("never crashed", crashed)
-        assertTrue("not waiting again", !s.playing && !s.over)
-    }
-
-    @Test
-    fun `with wrapping edges the snake comes back in on the other side`() {
-        val s = SnakeScene().apply { setOption("edges", 1) }
-        play(s, 12_000) { _, t -> if (t < 600) tilt(t, 0f, 0f) else tilt(t, 0.5f, 0f) }
-        assertTrue("crashed with wrap on", s.playing)
+        val columns = HashSet<Int>()
+        val frames = play(s, 12_000) { sc, t -> columns += sc.head.first; tilt(t, if (t < 600) 0f else 0.5f, 0f) }
+        assertTrue("crashed without touching itself", s.playing)
+        assertEquals((0..24).toSet(), columns.toSet())
+        assertTrue("more lit than a snake, a fruit and its sparks", frames.all { it.litCount <= 30 })
     }
 
     // ------------------------------------------------------------------ Bug Zap

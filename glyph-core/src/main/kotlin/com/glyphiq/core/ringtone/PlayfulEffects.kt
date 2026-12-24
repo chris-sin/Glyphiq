@@ -352,7 +352,7 @@ object PlayfulEffects {
 
     /** Each beat launches a shell; louder beats fly higher and burst bigger; the treble crackles. */
     val fireworks = fieldEffect(
-        "fireworks", "Fireworks", "Every beat launches a firework: louder beats fly higher and burst bigger, and the treble makes the sparks crackle",
+        "fireworks", "Fireworks 1", "Every beat launches a firework: louder beats fly higher and burst bigger, and the treble makes the sparks crackle",
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         choice("burst", "Burst", listOf("Peony", "Ring", "Willow"), 0),
         count("sparks", "Sparks", 8, 24, 18),
@@ -393,5 +393,22 @@ object PlayfulEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(pixelPet, emojiFace, slime, bubbles, heartbreak, fireworks)
+    val chrysanthemum = wholeEffect(
+        "fireworks-2", "Fireworks 2", "One big burst on every beat, as wide as the matrix, with long tails and a second burst inside",
+        PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
+        count("rays", "Rays", 12, 24, 16),
+        pct("trail", "Trail", 0.6f, LOOK),
+        toggle("inner", "Second burst", true, LOOK),
+        draw = WholeLeds.chrysanthemum,
+    )
+
+    val finale = wholeEffect(
+        "fireworks-3", "Fireworks 3", "The finale: small bursts all over the sky, a few after every beat",
+        PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
+        count("bursts", "Bursts a beat", 1, 4, 3),
+        pct("trail", "Trail", 0.4f, LOOK),
+        draw = WholeLeds.finale,
+    )
+
+    val all: List<RingtoneEffect> = listOf(pixelPet, emojiFace, slime, bubbles, heartbreak, fireworks, chrysanthemum, finale)
 }

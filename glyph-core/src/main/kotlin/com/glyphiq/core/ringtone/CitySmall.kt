@@ -42,34 +42,6 @@ internal object CitySmall {
     private fun Field.art(rows: List<String>, v: Double, x: Int = 0, y: Int = 0) =
         rows.forEachIndexed { dy, row -> row.forEachIndexed { dx, c -> if (c == '#') put(x + dx, y + dy, v) } }
 
-    /** Three to five towers as an equaliser with bright roofs and dark windows; the train runs along the track below. */
-    fun nightCity(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
-        val widths = when (v.int("buildings")) { in 0..6 -> listOf(3, 3, 3); in 7..8 -> listOf(3, 2, 2, 3); else -> listOf(2, 2, 1, 2, 2) }
-        val gap = (g.n - widths.sum()) / (widths.size - 1)
-        val rail = v.flag("train")
-        val floor = if (rail) 9 else 11
-        val rise = Rise(widths.size)
-        var train = 100.0
-        return { m ->
-            if (v.flag("moon")) art(MOON, 0.7, 6, 0)
-            var x = 0
-            widths.forEachIndexed { b, w ->
-                val h = rise.of(b, 1.4 + (floor - 4.5) * bandAt(m.bands, b / (widths.size - 1.0)) + 2 * m.pulse).coerceIn(2, floor - 4)
-                val top = floor - h + 1
-                block(x, top, w, h, DIM)
-                block(x, top, w, 1, 0.65 + 0.35 * m.pulse)
-                if (w == 3) for (y in top + 2 until floor step 2) if (hash01(b * 31 + y, m.frame / 10) > 0.8 * m.treble) dark(x + 1, y) else put(x + 1, y, 1.0)
-                x += w + gap
-            }
-            if (rail) {
-                block(0, 11, g.n, 1, DIM)
-                if (m.hit && m.beats % 4 == 0 && train > g.n) train = -8.0
-                if (train <= g.n) train += 0.3
-                for (k in 0 until 3) block(floor(train).toInt() + k * 3, 11, 2, 1, 1.0)
-            }
-        }
-    }
-
     /** The road as two lines closing in on a low skyline, a dash running down it, lamps passing along its edges and the car ahead braking. */
     fun nightDrive(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val speed = v["speed"].toDouble()
@@ -263,11 +235,6 @@ internal object CitySmall {
     private const val ROUND = 15.0
 
 
-    private val MOON = art("""
-        .##
-        #..
-        #..
-        .##""")
     private val CAR = art("""
         .###.
         #####

@@ -2,6 +2,8 @@
 // in Android Studio previews, in the desktop previewer and in unit tests.
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // src/testFixtures: desktop fonts, shared by the core tests and glyph-preview (never in the app).
+    `java-test-fixtures`
 }
 
 kotlin {

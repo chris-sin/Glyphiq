@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Glyphiq: every light on every phone</title>
+<!-- Template: Gallery.kt fills in the {{...}} parts. -->
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#181c1e;color:#f2f2f2;font:14px/1.4 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:#181c1ef2;padding:12px 20px;border-bottom:1px solid #2d3132;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:0 auto 0 0}
+h2{font-size:16px;margin:32px 0 10px;scroll-margin-top:120px}
+main{padding:0 20px 60px}
+i{font-style:normal;color:#929292;font-size:12px}
+nav{width:100%;display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+nav a{white-space:nowrap;color:inherit;text-decoration:none;background:#2d3132;border-radius:14px;padding:4px 10px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:8px}
+figure{margin:0;background:#2d3132;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px}
+figcaption{width:100%}
+figure div{flex:1;min-width:0;max-width:320px;margin:0 auto;text-align:center;font-size:12px;color:#929292}
+canvas{width:100%;aspect-ratio:1;background:#000;border-radius:50%;display:block;margin-bottom:6px}
+input,button,select{font:inherit;color:inherit;background:#2d3132;border:0;border-radius:14px;padding:6px 12px}
+[hidden]{display:none!important}
+</style>
+<header>
+<h1>Every light on every phone</h1>
+<input id="search" type="search" placeholder="Search lights" aria-label="Search lights">
+<select id="phone" aria-label="Phone"><option value="">All phones</option>{{PHONES}}</select>
+<select id="speed" aria-label="Speed"><option value="1">1x</option><option value=".5">0.5x</option><option value=".25">0.25x</option></select>
+<button id="pause">Pause</button>
+<nav>{{NAV}}</nav>
+</header>
+<main>
+{{BODY}}</main>
+<script>
+const STEP={{STEP}}, GREY={{GREY}}.map(g=>`rgb(${g},${g},${g})`);
+// Per phone: [width, height, [[x, y, w, h] of each LED]].
+const PHONES={{LEDS}};
+// Per light, per phone: [frame count, zlib + Base64 of each LED's brightness steps through time], or null.
+const DATA={{DATA}};
+const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
+
+async function unpack(clip,phone){
+  if(!clip)return null;
+  const [n,b]=clip, zip=Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+  const v=new Uint8Array(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  for(let l=0;l<PHONES[phone][2].length;l++)for(let f=1,p=l*n;f<n;f++)v[p+f]+=v[p+f-1];
+  return{n,v};
+}
+function draw(canvas,clip,phone,frame){
+  const [w,h,leds]=PHONES[phone], size=325, c=size/(Math.max(w,h)+2), g=canvas.getContext("2d");
+  if(canvas.width!=size)canvas.width=canvas.height=size;
+  g.fillStyle="#000";g.fillRect(0,0,size,size);
+  const ox=(size-w*c)/2, oy=(size-h*c)/2;
+  leds.forEach(([x,y,lw,lh],l)=>{g.fillStyle=GREY[clip.v[l*clip.n+frame]];g.fillRect(ox+(x+.09)*c,oy+(y+.09)*c,(lw-.18)*c,(lh-.18)*c)});
+}
+
+// Only lights in view are unpacked and drawn.
+const playing=new Set();
+const view=new IntersectionObserver(es=>es.forEach(async({target:f,isIntersecting})=>{
+  f.seen=isIntersecting;
+  if(!isIntersecting)return playing.delete(f);
+  f.clips??=await Promise.all(DATA[f.dataset.id].map(unpack));
+  if(f.seen){f.at=-1;playing.add(f)}
+}),{rootMargin:"150px"});
+all("figure").forEach(f=>view.observe(f));
+
+let run=true,clock=0,last=performance.now();
+requestAnimationFrame(function tick(now){
+  if(run)clock+=(now-last)*$("speed").value;
+  last=now;
+  const t=Math.floor(clock/STEP);
+  for(const f of playing){
+    if(f.at===t)continue;
+    f.at=t;
+    const n=Math.max(1,...f.clips.map(c=>c?c.n:0));
+    f.querySelectorAll("canvas").forEach((cv,i)=>{const c=f.clips[i];if(c)draw(cv,c,i,Math.min(t%n,c.n-1))});
+  }
+  requestAnimationFrame(tick);
+});
+
+$("pause").onclick=()=>{run=!run;$("pause").textContent=run?"Pause":"Play"};
+$("phone").onchange=()=>{const p=$("phone").value;all("figure div").forEach(d=>d.hidden=p!==""&&d.dataset.p!==p)};
+$("search").oninput=()=>{
+  const words=$("search").value.toLowerCase().split(" ");
+  all("figure").forEach(f=>f.hidden=!words.every(w=>f.dataset.t.includes(w)));
+  all("section").forEach(s=>s.hidden=!s.querySelector("figure:not([hidden])"));
+};
+</script>
+</html>

@@ -124,8 +124,8 @@ class SmallGamesTest {
             val ate = maxOf(s.best, s.points)
             assertTrue("pace $pace: ate $ate", ate >= 8)
         }
-        // No wall, whatever is saved for the Phone (3), and it uses the whole row, edge to edge.
-        val s = SnakeScene().apply { setOption("edges", 0) }
+        // No wall: it uses the whole row, edge to edge.
+        val s = SnakeScene()
         val columns = HashSet<Int>()
         play(s, 12_000) { g, t -> columns += g.head.first; GlyphEvent.Tilt(t, if (t < 600) 0f else 0.5f, 0f) }
         assertTrue("crashed without touching itself", s.playing)

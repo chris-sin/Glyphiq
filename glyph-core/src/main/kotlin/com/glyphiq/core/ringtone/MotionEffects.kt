@@ -210,7 +210,7 @@ object MotionEffects {
 
     /** Stars streaming out from the middle: faster with the energy, a jump to full speed on hits. */
     val warp = fieldEffect(
-        "warp", "Warp speed", "Stars stream out from the middle, faster with the music; every hit jumps to full speed with long streaks",
+        "warp", "Warp speed 1", "Stars stream out from the middle, faster with the music; every hit jumps to full speed with long streaks",
         EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         EffectParam.count("stars", "Stars", 10, 40, 24),
         p("streak", "Streak length", 0.5f, 3f, 1.5f),
@@ -240,6 +240,18 @@ object MotionEffects {
             }
         }
     }
+
+    private fun hyperspace(id: String, title: String, description: String, vararg own: EffectParam) = wholeEffect(
+        id, title, description,
+        EffectCategory.MOTION, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
+        EffectParam.count("rays", "Streaks", 20, 48, 32),
+        pct("streak", "Streak length", 0.5f),
+        pct("jump", "Jump on hits", 0.6f, MUSIC),
+        *own,
+        draw = WholeLeds.hyperspace(swirl = own.isNotEmpty()),
+    )
+    val warp2 = hyperspace("warp-2", "Warp speed 2", "The whole sky streams past in long streaks, denser and faster with every hit")
+    val warp3 = hyperspace("warp-3", "Warp speed 3", "The streaks wind round into a wormhole", pct("swirl", "Swirl", 0.5f))
 
     /** A comet running a path (infinity, heart, star, circle) once a bar, in time with the beat. */
     val trace = fieldEffect(
@@ -345,5 +357,5 @@ object MotionEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(radar, scanner, halo, warp, trace, opArt, balance)
+    val all: List<RingtoneEffect> = listOf(radar, scanner, halo, warp, warp2, warp3, trace, opArt, balance)
 }
