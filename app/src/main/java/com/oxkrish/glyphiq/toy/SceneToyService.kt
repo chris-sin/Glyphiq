@@ -17,6 +17,8 @@ import android.util.Log
 import com.oxkrish.glyphiq.glyph.FrameDropLog
 import com.oxkrish.glyphiq.glyph.MatrixConnection
 import com.oxkrish.glyphiq.glyph.SceneRunner
+import com.oxkrish.glyphiq.glyph.ThisPhone
+import com.oxkrish.glyphiq.glyph.showToy
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.input.NodDetector
 import com.glyphiq.core.input.TiltPad
@@ -164,13 +166,16 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
         runner?.stop()
         val game = (scene as? ToyScene)?.takeIf { it.scored }
         savedBest = game?.best ?: 0
-        runner = SceneRunner(scene, profile.surface) { frame ->
+        // A simulated phone's size applies at once (an always-on toy may stay open for hours); a game
+        // keeps the board it started on.
+        val opened = ThisPhone.drawsFor(profile).surface
+        runner = SceneRunner(scene, { if (game != null) opened else ThisPhone.drawsFor(profile).surface }) { frame ->
             if (game != null && game.best > savedBest) {
                 savedBest = game.best
                 toyPrefs.offerBest(sceneId, savedBest)
             }
             try {
-                gm.setMatrixFrame(frame.toHardware(profile))
+                gm.showToy(profile, frame.toHardware(profile))
             } catch (e: Exception) {
                 drops.dropped(e)
             }

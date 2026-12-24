@@ -1,6 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.moments.BatteryLight
 import com.glyphiq.core.moments.BatteryLooks
 import com.glyphiq.core.moments.EffectLook
@@ -20,8 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The light effects library as moment lights: every music effect plays as a notification and a call. */
-class EffectLooksTest {
-    private val surface = DeviceProfiles.PHONE_3.surface
+class EffectLooksTest(phone: String) : OnEveryPhone(phone) {
     private val notify = Moment(MomentKind.NOTIFICATION, "Alex", "Messages")
     private val call = Moment(MomentKind.CALL, "Alex", "Lopez")
 
@@ -31,13 +29,13 @@ class EffectLooksTest {
     @Test
     fun `every library effect lights at once, keeps the flash limit and ends dark`() {
         for (look in EffectLooks.all) {
-            val s = MomentScene(look, look.defaults(), notify)
+            val s = MomentScene(look, look.defaults(), notify, surface)
             val frames = ScenePlayer.record(s, surface, s.durationMs, 16)
             assertTrue("${look.id} lit within 0.25 s", frames.take(16).any { it.litCount > 0 })
             assertEquals("${look.id} ends dark", 0, s.render(surface, s.durationMs).litCount)
             assertFlashLimit(look.id, frames.drop(FADE_IN))
 
-            val c = MomentScene(look, look.defaults(), call)
+            val c = MomentScene(look, look.defaults(), call, surface)
             val rung = ScenePlayer.record(c, surface, 4000, 16, listOf(GlyphEvent.End(3000)))
             assertEquals("${look.id} call ends dark", 0, c.render(surface, c.durationMs).litCount)
             assertFlashLimit("${look.id} call", rung.drop(FADE_IN))
@@ -47,8 +45,8 @@ class EffectLooksTest {
     @Test
     fun `a frame depends only on its time`() {
         for (look in EffectLooks.all.filterIndexed { i, _ -> i % 7 == 0 }) {
-            val fresh = MomentScene(look, look.defaults(), notify).render(surface, 1200).toIntArray()
-            val s = MomentScene(look, look.defaults(), notify)
+            val fresh = MomentScene(look, look.defaults(), notify, surface).render(surface, 1200).toIntArray()
+            val s = MomentScene(look, look.defaults(), notify, surface)
             s.render(surface, 2500)
             assertTrue("${look.id} after going back", fresh.contentEquals(s.render(surface, 1200).toIntArray()))
         }
@@ -69,9 +67,9 @@ class EffectLooksTest {
     @Test
     fun `every battery light plays its own looks and the library at its level, ending dark`() {
         for (light in BatteryLight.entries) for (look in light.own + EffectLooks.all.take(3)) {
-            val scene = BatteryLooks.scene(look, look.defaults(), 42)
+            val scene = BatteryLooks.scene(look, look.defaults(), 42, surface)
             val frames = ScenePlayer.record(scene, surface, scene.durationMs, 33)
-            assertTrue("${light.id} ${look.id} shows something", frames.any { it.litCount > 5 })
+            assertTrue("${light.id} ${look.id} shows something", frames.any { it.litCount > share(5) })
             assertEquals("${light.id} ${look.id} ends dark", 0, scene.render(surface, scene.durationMs).litCount)
             assertEquals(look, BatteryLooks.byId(light, look.id))
         }
@@ -80,8 +78,8 @@ class EffectLooksTest {
     @Test
     fun `text effects show the name`() {
         val look = EffectLooks.all.first { it.effect.defaultText != null }
-        val a = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "Ann")).render(surface, 1500)
-        val b = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "Zoe")).render(surface, 1500)
+        val a = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "Ann"), surface).render(surface, 1500)
+        val b = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "Zoe"), surface).render(surface, 1500)
         assertTrue(a != b)
     }
 }

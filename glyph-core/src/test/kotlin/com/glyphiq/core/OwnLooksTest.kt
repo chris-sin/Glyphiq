@@ -1,6 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.render.GlyphFrame
@@ -15,15 +14,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The phone events' own looks: each lights, ends dark, stays calm, and every setting does something. */
-class OwnLooksTest {
-    private val surface = DeviceProfiles.PHONE_3.surface
+class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
     private val own: List<Pair<PhoneEvent, MomentLook>> = PhoneEvent.entries.flatMap { e -> e.own.map { e to it } }
 
     /** A held light rings this long before it's let go. */
     private val held = 6000L
 
     private fun play(e: PhoneEvent, look: MomentLook, values: EffectValues, step: Long = 33): Pair<MomentScene, List<GlyphFrame>> {
-        val s = MomentScene(look, values, e.moment())
+        val s = MomentScene(look, values, e.moment(), surface)
         val ends = if (e.held) listOf(GlyphEvent.End(held)) else emptyList()
         val until = if (e.held) held + 2500 else s.durationMs
         return s to ScenePlayer.record(s, surface, until, step, ends)
@@ -45,7 +43,7 @@ class OwnLooksTest {
         for ((e, look) in own) for (p in look.params) for (v in listOf(p.min, p.max)) {
             val (s, frames) = play(e, look, look.defaults().with(p.key, v))
             val name = "${e.id} ${look.id} ${p.key}=$v"
-            if (frames.none { it.litCount > 8 }) bad += "$name shows nothing"
+            if (frames.none { it.litCount > share(8) }) bad += "$name shows nothing"
             val end = if (e.held) frames.last() else s.render(surface, s.durationMs)
             if (end.litCount > 0) bad += "$name doesn't end dark"
         }

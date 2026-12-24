@@ -6,6 +6,7 @@
 #   scripts/device.sh logs      follow Glyph logs from the app and toys
 #   scripts/device.sh screen    mirror the phone screen (needs: brew install scrcpy)
 #   scripts/device.sh shot [f]  save a screenshot (default build/phone.png); wakes the screen, never unlocks
+#   scripts/device.sh awake on|off  keep the plugged-in screen on while testing; off puts the phone's own setting back
 #   scripts/device.sh wifi      switch the USB-connected phone to wireless adb
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -45,9 +46,29 @@ case "${1:-check}" in
     "$ADB" exec-out screencap -p > "$OUT"
     echo "$OUT"
     ;;
+  awake)
+    KEY=stay_on_while_plugged_in
+    SAVED=build/stay-awake.saved # the phone's own value, kept until "off"
+    case "${2:-}" in
+      on)
+        mkdir -p build
+        [ -f "$SAVED" ] || "$ADB" shell settings get global $KEY > "$SAVED"
+        "$ADB" shell settings put global $KEY 7
+        "$ADB" shell input keyevent KEYCODE_WAKEUP
+        ;;
+      off)
+        [ -f "$SAVED" ] || { echo "nothing to put back"; exit 0; }
+        VALUE=$(tr -dc 0-9 < "$SAVED")
+        "$ADB" shell settings put global $KEY "${VALUE:-0}"
+        rm "$SAVED"
+        ;;
+      *) echo "usage: scripts/device.sh awake on|off" >&2; exit 2 ;;
+    esac
+    echo "$KEY = $("$ADB" shell settings get global $KEY)"
+    ;;
   wifi)
     IP=$("$ADB" shell ip -f inet addr show wlan0 | awk '/inet /{print $2}' | cut -d/ -f1)
     "$ADB" tcpip 5555 && sleep 1 && "$ADB" connect "$IP:5555"
     ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  *) sed -n '2,11p' "$0"; exit 2 ;;
 esac

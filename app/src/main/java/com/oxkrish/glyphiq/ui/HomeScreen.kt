@@ -122,7 +122,7 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
     val live by LiveVisualizer.status.collectAsStateWithLifecycle()
     val playing = rememberShowPlaying()
     val showOn = playing != null
-    val connected = glyph.connected
+    val connected = glyph.offBack() == null
     val liveSettings = remember { LiveSettings(context) }
     val triggers = remember { TriggerSettings(context) }
     Column(
@@ -152,7 +152,7 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                 .clip(CircleShape)
                 .clickable(onClickLabel = "Live animation") { onNavigate(Destination.ANIMATIONS) },
         )
-        StatusLine(glyph.status, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
+        StatusLine(glyph.status, glyph.simulated, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp))
 
         // As in Nothing's Glyph app: each section leads with one wide tile, the rest are half width.
         SectionLabel("System")
@@ -161,7 +161,7 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
             summary = if (live.running) "On · ${liveSettings.effect.title} · follows any app's music" else "Lights the matrix to whatever music is playing",
             onClick = { onNavigate(Destination.LIVE) },
             checked = live.running,
-            toggleEnabled = connected,
+            toggleEnabled = connected || live.running,
             onCheckedChange = { on ->
                 when {
                     !on -> LiveVisualizer.stop(context)

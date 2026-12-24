@@ -1,7 +1,6 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.device.GlyphSurface
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -42,6 +41,7 @@ object RingtoneEffects {
         p("lineThickness", "Line thickness", 0f, 1f, 0.35f),
         pct("baselineBrightness", "Resting line", 0.35f, LOOK),
         pct("spike", "Beat spike", 0.8f, MUSIC),
+        small = ClassicSmall::beatMonitor,
     ) { g, v ->
         var phase = 0.0
         val spikes = DoubleArray(4) { -100.0 }
@@ -82,6 +82,7 @@ object RingtoneEffects {
         p("ringThickness", "Ring width", 0.2f, 1f, 0.5f),
         pct("fadeIntensity", "Fade towards the rim", 0.5f, LOOK),
         pct("core", "Centre glow", 0.6f, LOOK),
+        small = ClassicSmall::pulse,
     ) { g, v ->
         val radius = DoubleArray(8) { 99.0 }
         val strength = DoubleArray(8)
@@ -115,6 +116,7 @@ object RingtoneEffects {
         p("movementSpeed", "Speed", 0f, 2f, 1f),
         p("patternDensity", "Density", 0f, 1f, 0.8f),
         pct("variation", "Beat wobble", 0.5f, MUSIC),
+        small = ClassicSmall::aliveThing,
     ) { g, v ->
         var t = 0.0
         EffectDraw { m, out ->
@@ -140,6 +142,7 @@ object RingtoneEffects {
         p("bladeLength", "Blade length", 0.3f, 1f, 1f),
         pct("centerBrightness", "Centre glow", 0.3f, LOOK),
         pct("kick", "Beat kick", 0.6f, MUSIC),
+        small = ClassicSmall::spinny,
     ) { g, v ->
         var angle = 0.0
         var kick = 0.0
@@ -168,6 +171,7 @@ object RingtoneEffects {
         p("frequencyRange", "Range", 0.3f, 1f, 1f),
         pct("peakHold", "Peak hold", 0.3f, LOOK),
         pct("flash", "Beat flash", 0.6f, MUSIC),
+        small = ClassicSmall::spectrum,
     ) { g, v ->
         val peaks = DoubleArray(g.n)
         val peakAge = IntArray(g.n)
@@ -194,6 +198,7 @@ object RingtoneEffects {
         p("spokeLength", "Spoke length", 0.3f, 1f, 0.95f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
         pct("kick", "Beat kick", 0.5f, MUSIC),
+        small = ClassicSmall::radialSpokes,
     ) { g, v ->
         var rot = 0.0
         var kick = 0.0
@@ -223,6 +228,7 @@ object RingtoneEffects {
         p("blobSize", "Blob size", 0f, 2f, 1f),
         p("blobSpeed", "Blob speed", 0f, 2f, 1f),
         pct("mergeIntensity", "Merge", 0.5f, LOOK),
+        small = ClassicSmall::bassBlobs,
     ) { g, v ->
         var t = 0.0
         val count = v.int("blobCount")
@@ -256,6 +262,7 @@ object RingtoneEffects {
         pct("sparkleCount", "Count", 0.6f),
         pct("sparkleDuration", "Duration", 0.4f),
         pct("sparkleSize", "Size", 0.5f),
+        small = ClassicSmall::trebleSparkles,
     ) { g, v ->
         val pool = 96
         val sx = DoubleArray(pool); val sy = DoubleArray(pool)
@@ -300,6 +307,7 @@ object RingtoneEffects {
         pct("threshold", "Threshold", 0.4f),
         p("bloomSize", "Bloom size", 0f, 2f, 1f),
         pct("peakHold", "Peak hold", 0.3f, LOOK),
+        small = ClassicSmall::peakDetectors,
     ) { g, v ->
         val held = DoubleArray(AudioAnalysis.BANDS)
         EffectDraw { m, out ->
@@ -328,6 +336,7 @@ object RingtoneEffects {
         p("movementSpeed", "Swing", 0f, 1.5f, 1f),
         p("smoothing", "Smoothing", 0f, 0.95f, 0.75f),
         pct("trail", "Trail", 0.5f, LOOK),
+        small = ClassicSmall::stereoPingPong,
     ) { g, v ->
         var pos = 0.0
         val trail = FloatArray(g.n * g.n)
@@ -356,6 +365,7 @@ object RingtoneEffects {
         p("squareSize", "Square size", 0f, 1f, 0.5f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
         pct("colorShift", "Swap on beats", 0.7f, MUSIC),
+        small = ClassicSmall::checkerboard,
     ) { g, v ->
         var rot = 0.0
         var parity = 0
@@ -381,6 +391,7 @@ object RingtoneEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 300f), LookDefaults(),
         p("cycleSpeed", "Cycle speed", 0f, 2f, 1f),
         pct("saturation", "Depth", 0.8f, LOOK),
+        small = ClassicSmall::hueCycle,
     ) { g, v ->
         var offset = 0.0
         EffectDraw { m, out ->
@@ -399,6 +410,7 @@ object RingtoneEffects {
         p("octantCount", "Sectors", 4f, 16f, 8f, step = 1f),
         p("radiusMultiplier", "Radius", 0.4f, 1.2f, 0.95f),
         p("smoothing", "Softness", 0.05f, 1f, 0.45f),
+        small = ClassicSmall::ambisonicRadial,
     ) { g, v ->
         val sectors = v.int("octantCount")
         EffectDraw { m, out ->
@@ -421,6 +433,7 @@ object RingtoneEffects {
         "strobe", "Strobe", "The whole circle flashes on the beat (at most 3 flashes a second)",
         SyncDefaults(Follow.BEAT, fadeMs = 110f), LookDefaults(brightness = 0.85f),
         EffectParam.choice("every", "Flash on", listOf("Every beat", "Every 2nd", "Every 4th"), 0, MUSIC),
+        small = ClassicSmall::strobe,
     ) { _, v ->
         var flash = 0.0
         var count = 0
@@ -439,6 +452,7 @@ object RingtoneEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.5f),
         p("noiseScale", "Detail", 0f, 2f, 1f),
         p("flowSpeed", "Flow speed", 0f, 2f, 1f),
+        small = ClassicSmall::noiseField,
     ) { g, v ->
         var t = 0.0
         EffectDraw { m, out ->
@@ -458,6 +472,7 @@ object RingtoneEffects {
         p("noteRange", "Height", 0.3f, 1f, 1f),
         p("threshold", "Threshold", 0f, 0.8f, 0.3f, unit = "%"),
         pct("noteHold", "Hold", 0.4f, LOOK),
+        small = ClassicSmall::noteMap,
     ) { g, v ->
         val held = DoubleArray(g.n)
         EffectDraw { m, out ->
@@ -479,6 +494,7 @@ object RingtoneEffects {
         p("flowIntensity", "Flow", 0f, 2f, 1f),
         p("softness", "Softness", 0f, 1f, 0.6f),
         pct("colorShift", "Variation", 0.5f, LOOK),
+        small = ClassicSmall::energyNebula,
     ) { g, v ->
         var t = 0.0
         val blobs = v.int("blobCount")
@@ -509,21 +525,6 @@ object RingtoneEffects {
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
 
-    /**
-     * The effects offered on [surface]: every one on the Phone (3); on a [compact][MatrixSurface.compact]
-     * matrix, those that still read there. Checked on 13×13 contact sheets: these turn to grey haze or
-     * lose what they show (a picture, a skyline, four letters, fine fibres), so they are left out.
-     */
+    /** The effects offered on [surface]: all of them on every phone so far. */
     fun on(surface: GlyphSurface): List<RingtoneEffect> = all.filter { it.fits(surface) }
-
-    fun fits(effect: RingtoneEffect, surface: GlyphSurface): Boolean = !(surface is MatrixSurface && surface.compact && effect.id in TOO_FINE)
-
-    private val TOO_FINE = setOf(
-        // Album art: a 13×13 picture is a blur.
-        "cover-pulse", "cover-spin", "cover-tiles", "cover-ripple",
-        // Scenes and patterns that need more LEDs than there are.
-        "radar", "warp", "trace", "op-art", "balance", "late-train", "traffic", "night-drive", "apartments",
-        "radio-tower", "boombox", "channel-surf", "wireframe", "oscilloscope", "mixtape", "neon-sign", "heartbreak",
-        "fireworks", "ripple-eye", "iris-eye", "text-four", "letter-rain", "alivething", "treblesparkles",
-    )
 }

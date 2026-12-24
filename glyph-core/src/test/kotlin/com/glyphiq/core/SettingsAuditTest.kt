@@ -1,6 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
@@ -42,8 +41,7 @@ import java.time.LocalDate
  * differs from the light at its default. A setting that only acts under another ([EffectParam.needs])
  * is tried with that one turned on, as the card shows it then.
  */
-class SettingsAuditTest {
-    private val surface = DeviceProfiles.PHONE_3.surface as com.glyphiq.core.device.MatrixSurface
+class SettingsAuditTest(phone: String) : OnEveryPhone(phone) {
     private val icon = IntArray(625) { i -> val x = i % 25; val y = i / 25; if (x in 5..19 && y in 5..19 && (x + y) % 3 != 0) 220 else 0 }
     private val notify = Moment(MomentKind.NOTIFICATION, "Alex", "Messages", icon)
     private val call = Moment(MomentKind.CALL, "Alex", "Kim", icon) // a calling app's call
@@ -52,22 +50,24 @@ class SettingsAuditTest {
     @Before fun fonts() { TextRasterizers.platform = AwtTextRasterizer }
     @After fun noFonts() { TextRasterizers.platform = null }
 
-    @Test fun musicEffectsSettingsAllAct() = audit(RingtoneEffects.all) { e, v ->
-        val p = ShowPlayer(surface, ShowSpec.Effect(e as RingtoneEffect, v))
-        val a = List(240) { p.next().contentHashCode() }
-        p.leave()
-        a + List(60) { p.next().contentHashCode() }
+    @Test fun musicEffectsSettingsAllAct() = audit(RingtoneEffects.on(surface)) { e, v ->
+        sequence {
+            val p = ShowPlayer(surface, ShowSpec.Effect(e as RingtoneEffect, v))
+            repeat(240) { yield(p.next().contentHashCode()) }
+            p.leave()
+            repeat(60) { yield(p.next().contentHashCode()) }
+        }
     }
 
     /** A moment look as a notification, a call and a phone event: some settings act for one only. */
     @Test fun momentLooksSettingsAllAct() = audit(MomentLooks.all) { l, v ->
-        scene(MomentScene(l as MomentLook, v, notify)) + scene(MomentScene(l, v, call), 4000) + scene(MomentScene(l, v, event))
+        scene(MomentScene(l as MomentLook, v, notify, surface)) + scene(MomentScene(l, v, call, surface), 4000) + scene(MomentScene(l, v, event, surface))
     }
 
-    @Test fun libraryLooksSettingsAllAct() = audit(EffectLooks.all) { l, v -> scene(MomentScene(l as MomentLook, v, notify)) }
+    @Test fun libraryLooksSettingsAllAct() = audit(EffectLooks.on(surface)) { l, v -> scene(MomentScene(l as MomentLook, v, notify, surface)) }
 
     @Test fun batteryLooksSettingsAllAct() =
-        audit(BatteryLight.entries.flatMap { it.own }) { l, v -> scene(BatteryLooks.scene(l, v, 50)) }
+        audit(BatteryLight.entries.flatMap { it.own }) { l, v -> scene(BatteryLooks.scene(l, v, 50, surface)) }
 
     @Test fun volumeLooksSettingsAllAct() =
         audit(VolumeLooks.all) { l, v -> scene(VolumeScene(0.5f, l as VolumeLook, v), 3500) }
@@ -77,11 +77,12 @@ class SettingsAuditTest {
      * An option that needs another ([ToyOption.needs]) is tried with that one set.
      */
     @Test fun toyOptionsAllAct() {
-        val dead = mutableListOf<String>()
-        for (id in Scenes.toyIds) {
+        val only = System.getenv("AUDIT_ONLY")?.split(',')
+        val dead = java.util.concurrent.ConcurrentLinkedQueue<String>()
+        Scenes.toyIds.filter { only == null || it in only }.parallelStream().forEach { id ->
             val probe = Scenes.create(id) as ToyScene
-            for (o in probe.options) {
-                fun play(v: Int?) = toySituations.flatMap { (events, ms, step, setup) ->
+            for (o in probe.optionsOn(surface)) {
+                fun play(v: Int?) = toySituations.asSequence().flatMap { (events, ms, step, setup) ->
                     val toy = (Scenes.create(id) as ToyScene).apply {
                         setup(this)
                         o.needs?.let { (key, value) -> setOption(key, value) }
@@ -89,8 +90,7 @@ class SettingsAuditTest {
                     }
                     ScenePlayer.record(toy, surface, ms, step, events).map { it.toIntArray().contentHashCode() }
                 }
-                val shown = play(null)
-                for (v in o.samples) if (v != o.default && play(v) == shown) dead += "$id.${o.key}=${o.format(v)}"
+                for (v in o.samples) if (v != o.default && same(play(null), play(v))) dead += "$id.${o.key}=${o.format(v)}"
             }
         }
         assertTrue("Toy options that change nothing:\n" + dead.joinToString("\n"), dead.isEmpty())
@@ -146,33 +146,41 @@ class SettingsAuditTest {
         ),
     )
 
-    private fun scene(s: GlyphScene, ms: Long = (s as? OneShotScene)?.durationMs ?: 3500): List<Int> =
-        ScenePlayer.record(s, surface, ms, 33).map { it.toIntArray().contentHashCode() } + ms.toInt()
+    private fun scene(s: GlyphScene, ms: Long = (s as? OneShotScene)?.durationMs ?: 3500): Sequence<Int> =
+        sequenceOf(ms.toInt()) + (0..ms step 33).asSequence().map { s.render(surface, it).toIntArray().contentHashCode() }
 
     /** The values a setting is tried at besides its default. */
     private fun others(p: EffectParam): List<Float> {
         val all = if (p.options != null || p.toggle) (0..p.max.toInt()).map { it.toFloat() } else listOf(p.min, p.max)
-        return all.distinct().filter { it != p.default }
+        // A small matrix's fades never come on faster than 0.3 s (Transitions.Spec), so times below that play the same.
+        fun played(v: Float) = if (surface.compact && p.key == "intro_s") maxOf(v, 0.3f) else v
+        return all.distinct().filter { played(it) != played(p.default) }
     }
 
-    private fun audit(looks: List<Tunable>, play: (Tunable, EffectValues) -> List<Int>) {
-        val dead = mutableListOf<String>()
-        for (look in looks) for (p in look.params) {
-            val base = parentsOn(look, p)
-            val shown = play(look, base)
-            for (v in others(p)) {
-                val name = "${look.id}.${p.key}=${p.format(v)}"
-                if (name !in SAME_ON_THE_DEMO_BEAT && play(look, base.with(p.key, v)) == shown) dead += name
-            }
-        }
+    /** [play] gives a light's frames lazily: two lights are compared only up to their first difference. Looks run in parallel. */
+    private fun audit(looks: List<Tunable>, play: (Tunable, EffectValues) -> Sequence<Int>) {
+        val only = System.getenv("AUDIT_ONLY")?.split(',')
+        val dead = looks.filter { only == null || it.id in only }.parallelStream().flatMap { look ->
+            look.params.flatMap { p ->
+                val base = parentsOn(look, p)
+                others(p).map { v -> "${look.id}.${p.key}=${p.format(v)}" to v }
+                    .filter { (name, v) -> name !in SAME_ON_THE_DEMO_BEAT && same(play(look, base), play(look, base.with(p.key, v))) }
+                    .map { it.first }
+            }.stream()
+        }.toList()
         assertTrue("Settings that change nothing:\n" + dead.joinToString("\n"), dead.isEmpty())
     }
 
-    private companion object {
-        val GENTLE_TILTS = listOf(0f to 0.3f, 0.3f to 0f, 0f to -0.3f, -0.2f to 0f, 0f to 0f, 0.1f to 0.3f)
+    private fun same(a: Sequence<Int>, b: Sequence<Int>): Boolean {
+        val other = b.iterator()
+        return a.all { other.hasNext() && it == other.next() } && !other.hasNext()
+    }
+
+    companion object {
+        private val GENTLE_TILTS = listOf(0f to 0.3f, 0.3f to 0f, 0f to -0.3f, -0.2f to 0f, 0f to 0f, 0.1f to 0.3f)
 
         /** Choices that only differ with real music, not on the built-in beat these lights play. */
-        val SAME_ON_THE_DEMO_BEAT = setOf(
+        private val SAME_ON_THE_DEMO_BEAT = setOf(
             "strobe.follow=Bass", // its beats are its kicks
             // The beat is 120 BPM: Tempo spins at 45, the default.
             "turntable.rpm=Tempo", "cover-spin.rpm=Tempo", "fx:turntable.rpm=Tempo",

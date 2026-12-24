@@ -20,6 +20,19 @@ class GlyphFrame(val surface: GlyphSurface, channels: IntArray) {
 
     operator fun get(channel: Int): Int = values[channel]
 
+    /**
+     * This frame for a matrix of another size: LED for LED in the middle of a bigger one
+     * ([MatrixSurface.fit]), shrunk onto a smaller one (with less detail). Itself at the same size.
+     */
+    fun on(target: MatrixSurface): GlyphFrame {
+        val from = surface as MatrixSurface
+        if (from.size == target.size) return this
+        target.fit(values)?.let { return GlyphFrame(target, it) }
+        val source = MatrixCanvas(from)
+        for (led in from.leds) source.light(led.channel % from.size, led.channel / from.size, values[led.channel])
+        return MatrixCanvas(target).also { it.resampleFrom(source) }.toFrame()
+    }
+
     fun toIntArray(): IntArray = values.copyOf()
 
     /** Values scaled to what the phone expects; this is what gets sent to the SDK. */

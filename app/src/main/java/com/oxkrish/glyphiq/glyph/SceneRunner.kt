@@ -9,11 +9,11 @@ import com.glyphiq.core.scene.GlyphOutput
 import com.glyphiq.core.scene.GlyphScene
 import com.glyphiq.core.scene.ScenePlayer
 
-/** Runs a scene on the Android main thread, timed from when [start] was called. */
-class SceneRunner(scene: GlyphScene, surface: GlyphSurface, output: GlyphOutput) {
+/** Runs a scene on the Android main thread, timed from when [start] was called; [surface] is asked before each frame. */
+class SceneRunner(scene: GlyphScene, private val surface: () -> GlyphSurface, output: GlyphOutput) {
 
     private val handler = Handler(Looper.getMainLooper())
-    private val player = ScenePlayer(scene, surface, output)
+    private val player = ScenePlayer(scene, surface(), output)
     private var startedAt = 0L
     private var running = false
 
@@ -22,6 +22,7 @@ class SceneRunner(scene: GlyphScene, surface: GlyphSurface, output: GlyphOutput)
     private val loop = object : Runnable {
         override fun run() {
             if (!running) return
+            player.surface = surface()
             player.tick(SystemClock.uptimeMillis() - startedAt)
             val interval = player.scene.frameIntervalMs
             if (interval > 0) handler.postDelayed(this, interval)
@@ -37,6 +38,7 @@ class SceneRunner(scene: GlyphScene, surface: GlyphSurface, output: GlyphOutput)
     }
 
     fun send(event: (Long) -> GlyphEvent) {
+        player.surface = surface()
         player.send(event(SystemClock.uptimeMillis() - startedAt))
     }
 

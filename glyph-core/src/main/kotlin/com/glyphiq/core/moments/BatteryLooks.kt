@@ -1,5 +1,7 @@
 package com.glyphiq.core.moments
 
+import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.Transition
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.BaseSettings
@@ -93,10 +95,10 @@ object BatteryLooks {
     /** [light]'s own look or a library effect, by its saved id. */
     fun byId(light: BatteryLight, id: String): Tunable? = light.own.firstOrNull { it.id == id } ?: EffectLooks.byId(id)
 
-    /** The light for [look] at [level] %: a moment look (own or library) plays as a short light, text effects showing the level. */
-    fun scene(look: Tunable, values: EffectValues, level: Int): OneShotScene = when (look) {
+    /** The light for [look] at [level] %: a moment look (own or library) plays as a short light, text effects showing the level. Laid out for [surface]. */
+    fun scene(look: Tunable, values: EffectValues, level: Int, surface: MatrixSurface = MatrixSurface(MatrixCanvas.DESIGN_SIZE)): OneShotScene = when (look) {
         is BatteryLook -> look.scene(level, values)
-        is MomentLook -> MomentScene(look, values, Moment(MomentKind.NOTIFICATION, "$level%", level = level))
+        is MomentLook -> MomentScene(look, values, Moment(MomentKind.NOTIFICATION, "$level%", level = level), surface)
         else -> error("${look.id} is not a battery look")
     }
 }

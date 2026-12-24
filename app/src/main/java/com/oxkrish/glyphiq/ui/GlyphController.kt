@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.glyph.holds
 import androidx.compose.runtime.compositionLocalOf
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -17,8 +18,9 @@ import com.oxkrish.glyphiq.glyph.GlyphBackends
 import com.oxkrish.glyphiq.glyph.SceneRunner
 import com.oxkrish.glyphiq.glyph.ThisPhone
 
-/** Status text where the Glyph Matrix isn't available. */
-const val NEEDS_PHONE = "Needs a Nothing Phone (3) or Phone (4a) Pro"
+/** Status texts where lights can't reach the back ([GlyphController.offBack]). */
+private const val NEEDS_PHONE = "Needs a Nothing Phone (3) or Phone (4a) Pro"
+private const val TOO_BIG = "On screen only · matrix too small"
 
 /**
  * The matrix the app draws for ([GlyphController.matrix]), for pieces deep in a screen that draw
@@ -45,19 +47,19 @@ class GlyphController(context: Context) {
     var status by mutableStateOf<DeviceStatus>(if (backend == null) DeviceStatus.PreviewOnly else DeviceStatus.Connecting)
         private set
     /** This phone's profile: known from its codename at once (else the Phone (3)), confirmed on connecting. */
-    private var phone by mutableStateOf(ThisPhone.real)
+    var phone by mutableStateOf(ThisPhone.real)
+        private set
 
     /**
      * A phone to preview as instead (Developer options, in memory only): every preview, picker and
-     * light page then draws at its size. Nothing is sent to a matrix of another size.
+     * light page then draws at its size. On the back it shows only if it fits ([offBack]).
      */
-    var simulated by mutableStateOf<DeviceProfile?>(null)
+    var simulated by mutableStateOf(ThisPhone.simulated) // kept when Android rebuilds the activity
         private set
 
     fun simulate(other: DeviceProfile?) {
-        simulated = other?.takeIf { it != phone }
+        simulated = other?.takeIf { it.id != phone.id }
         ThisPhone.simulated = simulated
-        if (simulated != null) setMirroring(false)
         restart()
     }
 
@@ -78,7 +80,18 @@ class GlyphController(context: Context) {
         private set
 
     val connected: Boolean get() = status is DeviceStatus.Connected
-    val canMirror: Boolean get() = connected && !liveOwnsMatrix && simulated == null
+
+    /**
+     * Why lights drawn for [p] can't show on the back, in words for a status line; null when they
+     * can. The one rule for every Start, Try it and mirror switch.
+     */
+    fun offBack(p: DeviceProfile = profile): String? = when {
+        !connected -> NEEDS_PHONE
+        !phone.holds(p) -> TOO_BIG
+        else -> null
+    }
+
+    val canMirror: Boolean get() = !liveOwnsMatrix && offBack() == null
 
     /** The matrix this phone has (every supported phone has one). */
     val matrix: MatrixSurface get() = profile.surface as MatrixSurface
@@ -95,13 +108,12 @@ class GlyphController(context: Context) {
     }
 
     init {
-        ThisPhone.simulated = null
         backend?.connect(
             onReady = { p ->
                 status = DeviceStatus.Connected(p)
                 phone = p
                 fullScale = p.hardwareMaxBrightness
-                restart()
+                simulate(simulated) // no longer a simulation if it is this very phone; restarts the scene
             },
             onError = { status = DeviceStatus.Failed(it) },
         )
@@ -167,7 +179,7 @@ class GlyphController(context: Context) {
     private fun restart() {
         runner?.stop()
         if (!active || handedOver) return
-        runner = SceneRunner(Scenes.create(HERO_SCENE), profile.surface, output).also { it.start() }
+        runner = SceneRunner(Scenes.create(HERO_SCENE), { profile.surface }, output).also { it.start() }
     }
 
     private companion object {

@@ -88,10 +88,10 @@ internal fun TriggerPage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(glyph.offBack()?.takeIf { glyph.connected } ?: status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.width(12.dp))
-                OutlinedButton(onClick = { TriggerPlayer.play(context) { make() } }, enabled = glyph.connected) { Text("Try it") }
+                OutlinedButton(onClick = { TriggerPlayer.play(context) { make() } }, enabled = glyph.offBack() == null) { Text("Try it") }
             }
         },
     ) { content(pane) }

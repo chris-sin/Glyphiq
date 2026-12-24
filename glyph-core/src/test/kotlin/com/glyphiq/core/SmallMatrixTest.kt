@@ -5,6 +5,9 @@ import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
+import com.glyphiq.core.moments.BatteryLight
+import com.glyphiq.core.moments.BatteryLooks
+import com.glyphiq.core.moments.Centre
 import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
@@ -16,12 +19,14 @@ import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.ringtone.RingtoneEffects
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ScenePlayer
+import com.glyphiq.core.scenes.DashScene
 import com.glyphiq.core.show.ShowPlayer
 import com.glyphiq.core.show.ShowSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 /** The Phone (4a) Pro's 13×13 matrix: every light still lights, reads and ends there. */
 class SmallMatrixTest {
@@ -48,6 +53,43 @@ class SmallMatrixTest {
     }
 
     @Test
+    fun `wordless looks stay calm at every setting's ends`() {
+        val flashes = ArrayList<String>()
+        for (look in MomentLooks.all.filterNot { it.named }) for (p in look.params) for (x in listOf(p.min, p.max)) for (kind in MomentKind.entries) {
+            val s = MomentScene(look, look.defaults().with(p.key, x), Moment(kind, "Alexandra", "Lopez"), surface)
+            val end = if (kind == MomentKind.CALL) listOf(GlyphEvent.End(3000)) else emptyList()
+            runCatching { assertCalm("${look.id} ${p.key}=$x as $kind", ScenePlayer.record(s, surface, s.durationMs.coerceAtMost(4500), 16, end)) }.onFailure { flashes += it.message!! }
+        }
+        assertTrue(flashes.joinToString("\n"), flashes.isEmpty())
+    }
+
+    /** Whether every LED [steps] in from the edge is lit, or every one dark. */
+    private fun ring(f: com.glyphiq.core.render.GlyphFrame, steps: Int, lit: Boolean) =
+        surface.depth.indices.filter { surface.depth[it] == steps }.all { (f[it] > 0) == lit }
+
+    @Test
+    fun `a halo is the whole edge with a dark ring inside it, whatever the centrepiece does`() {
+        for (id in listOf("iris", "breathe")) for (centre in Centre.entries.filter { it != Centre.AUTO && it != Centre.ICON && it != Centre.NONE }) {
+            val look = MomentLooks.byId(id)!!
+            val s = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "", emblem = centre), surface)
+            for (t in 1300L..2300L step 20) {
+                val f = s.render(surface, t)
+                assertTrue("$id $centre at $t: the edge is whole", ring(f, 0, true))
+                assertTrue("$id $centre at $t: nothing touches it", ring(f, 1, false))
+            }
+        }
+    }
+
+    @Test
+    fun `the full moon is solid and the ground unbroken`() {
+        val look = BatteryLooks.byId(BatteryLight.CHARGED, "full-moon")!!
+        val moon = BatteryLooks.scene(look, look.defaults(), 100, surface).render(surface, 1700)
+        for (y in -4..4) for (x in -4..4) if (hypot(x.toDouble(), y.toDouble()) <= 4.5) assertTrue("moon at $x, $y", moon[(6 + y) * 13 + 6 + x] > 200)
+        val run = DashScene(autoplay = true)
+        for (t in 0L..4000L step 40) run.render(surface, t).let { f -> for (x in 2..10) assertTrue("ground at $x, $t ms", f[10 * 13 + x] > 0) }
+    }
+
+    @Test
     fun `every volume look shows the level`() {
         for (look in VolumeLooks.all) {
             val s = VolumeScene(0.6f, look)
@@ -59,9 +101,7 @@ class SmallMatrixTest {
     @Test
     fun `the effects offered on a small matrix all light it, within the flash limit`() {
         val offered = RingtoneEffects.on(surface)
-        assertTrue("some are left out", offered.size < RingtoneEffects.all.size)
-        assertEquals("all on the Phone (3)", RingtoneEffects.all, RingtoneEffects.on(DeviceProfiles.PHONE_3.surface))
-        assertTrue(EffectLooks.on(surface).all { RingtoneEffects.fits(it.effect, surface) })
+        assertEquals("none is left out", RingtoneEffects.all, offered)
         for (effect in offered) {
             val player = ShowPlayer(surface, ShowSpec.Effect(effect, effect.defaults()))
             val frames = List(240) { com.glyphiq.core.ringtone.GlyphTrack.preview(surface, player.next()) }

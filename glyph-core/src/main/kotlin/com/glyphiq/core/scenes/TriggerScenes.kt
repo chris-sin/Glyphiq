@@ -70,16 +70,14 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
         val t = o.lookTime(timeMs, BASE_MS)
         val f = level.coerceIn(0, 100) / 100.0
+        if (canvas.surface.compact) {
+            drawSmall(canvas, t, f)
+            return o.finish(canvas, t, BASE_MS)
+        }
         Bits.cellOutline(canvas, easeOut(window(t, 0, 600)), 150)
         if (low) {
             val drain = 1 - (1 - f.coerceAtLeast(0.09)) * easeOut(window(t, 500, 1300))
-            // Lub-dub: two quick soft beats each second.
-            val beat = if (t > 1300 && o.flag("beat")) {
-                val m = (t - 1300) % 1000
-                maxOf(pulse(m, 0), pulse(m, 220) * 0.7)
-            } else {
-                0.0
-            }
+            val beat = beatAt(t)
             Bits.cell(canvas, drain, 0, (150 + 105 * beat).roundToInt(), drawOutline = false)
             if (o.number) canvas.textCentered(if (o.flag("word")) "LOW" else "$level%", 18, (200 * window(t, 900, 1200)).roundToInt())
         } else {
@@ -101,6 +99,34 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
         o.finish(canvas, t, BASE_MS)
     }
 
+    /** The small version: a cell of whole LEDs over the word or number, or a larger one alone. */
+    private fun drawSmall(c: MatrixCanvas, t: Long, f: Double) {
+        val cell = if (o.number) SmallCell.ABOVE_TEXT else SmallCell.LARGE
+        // The part that moves stands out: the charge when low, the shine along it when charged.
+        cell.outline(c, easeOut(window(t, 0, 600)), if (low) 120 else 255)
+        if (low) {
+            val drained = 1 - (1 - f) * easeOut(window(t, 500, 1300))
+            cell.charge(c, drained.coerceAtLeast(1.0 / cell.columns), (160 + 95 * beatAt(t)).roundToInt())
+            if (o.number) c.textCentered(if (o.flag("word")) "LOW" else "$level%", 6, (255 * window(t, 900, 1200)).roundToInt())
+            return
+        }
+        cell.charge(c, f * easeOut(window(t, 500, 1400)), 130)
+        if (o.number) c.levelNumber(level, (255 * window(t, 1200, 1500)).roundToInt(), 6)
+        if (t <= 1400) return
+        if (o.flag("shine")) cell.column(c, ((t - 1400) % 1100 / 90).toInt(), 255)
+        if (o.flag("sparks")) (if (o.number) SPARKS_BY_TEXT else SPARKS_BY_CELL).forEachIndexed { k, (x, y) ->
+            val tw = breathe(t + k * 370, 1100)
+            if (tw > 0.4) c.light(x, y, (255 * tw).roundToInt())
+        }
+    }
+
+    /** Lub-dub, once the cell has drained: two quick soft beats each second (0..1). */
+    private fun beatAt(t: Long): Double {
+        if (t <= 1300 || !o.flag("beat")) return 0.0
+        val m = (t - 1300) % 1000
+        return maxOf(pulse(m, 0), pulse(m, 220) * 0.7)
+    }
+
     /** A soft 0..1..0 bump 180 ms wide starting at [at]. */
     private fun pulse(m: Long, at: Long): Double {
         val x = (m - at) / 180.0
@@ -110,5 +136,9 @@ class BatteryAlertScene(private val level: Int = 15, private val low: Boolean = 
     private companion object {
         const val BASE_MS = 3800L
         val SPARKS = listOf(3 to 5, 9 to 4, 16 to 5, 21 to 6, 2 to 13, 22 to 12, 6 to 19, 19 to 18)
+
+        /** Where sparks twinkle on a small matrix, clear of the cell and its number, or of the large cell. */
+        val SPARKS_BY_TEXT = listOf(0 to 5, 12 to 8, 5 to 12, 12 to 5, 0 to 8, 7 to 12)
+        val SPARKS_BY_CELL = listOf(3 to 1, 9 to 11, 8 to 0, 5 to 12, 10 to 1, 2 to 11)
     }
 }

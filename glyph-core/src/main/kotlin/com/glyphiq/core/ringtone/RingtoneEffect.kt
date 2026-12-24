@@ -1,6 +1,5 @@
 package com.glyphiq.core.ringtone
 
-import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.ParamGroup.SHAPE
@@ -38,7 +37,6 @@ abstract class RingtoneEffect(
     sync: SyncDefaults = SyncDefaults(),
     look: LookDefaults = LookDefaults(),
 ) : Tunable {
-    override fun fits(surface: GlyphSurface): Boolean = RingtoneEffects.fits(this, surface)
 
     override val section: String get() = category.label
 
@@ -71,9 +69,10 @@ internal fun effect(
     id: String, title: String, description: String,
     sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
     category: EffectCategory = EffectCategory.CLASSIC,
+    small: FieldDraw? = null,
     make: (Grid, EffectValues) -> EffectDraw,
 ) = object : RingtoneEffect(id, title, description, own.toList(), category, sync = sync, look = look) {
-    override fun draw(grid: Grid, v: EffectValues) = make(grid, v)
+    override fun draw(grid: Grid, v: EffectValues) = if (small != null && grid.compact) small.on(grid, v) else make(grid, v)
 }
 
 /** A setting with a range: the shorthand the effect lists use. */

@@ -33,6 +33,7 @@ object MotionEffects {
         pct("kick", "Beat kick", 0.5f, MUSIC),
         pct("blips", "Blips on hits", 0.6f, MUSIC),
         category = EffectCategory.MOTION,
+        small = MotionSmall::radar,
     ) { g, v ->
         val arms = v.int("arms").coerceAtLeast(1)
         val sector = TAU / arms
@@ -90,6 +91,7 @@ object MotionEffects {
         pct("push", "Beat push", 0.6f, MUSIC),
         EffectParam.toggle("turn", "Turn on beats", false, MUSIC),
         category = EffectCategory.MOTION,
+        small = MotionSmall::scanner,
     ) { g, v ->
         val reach = g.r + 1.5
         val bounce = v.int("motion") == 1
@@ -144,6 +146,7 @@ object MotionEffects {
         pct("inner", "Inner rings", 0.6f, LOOK),
         pct("flash", "Beat flash", 0.4f, MUSIC),
         category = EffectCategory.MOTION,
+        small = MotionSmall::halo,
     ) { g, v ->
         // Depth of each LED from the edge (1 = outermost), by steps to the nearest missing LED.
         val depth = IntArray(g.n * g.n)
@@ -212,6 +215,7 @@ object MotionEffects {
         EffectParam.count("stars", "Stars", 10, 40, 24),
         p("streak", "Streak length", 0.5f, 3f, 1.5f),
         pct("jump", "Jump on hits", 0.6f, MUSIC),
+        small = MotionSmall::warp,
     ) { g, v ->
         val stars = Particles(v.int("stars"))
         var boost = 0.0 // extra speed from hits, dying away (it used to build up for good and fill the matrix)
@@ -245,6 +249,7 @@ object MotionEffects {
         EffectParam.count("comets", "Comets", 1, 3, 2),
         p("trail", "Trail", 0.1f, 0.5f, 0.25f, unit = "%"),
         EffectParam.toggle("outline", "Show the path", true, LOOK),
+        small = MotionSmall::trace,
     ) { g, v ->
         val path = PathShape.entries[v.int("path")]
         val comets = v.int("comets")
@@ -272,6 +277,7 @@ object MotionEffects {
         EffectParam.choice("pattern", "Pattern", listOf("Moiré", "Zebra", "Tunnel"), 0),
         p("density", "Line density", 0.5f, 1.5f, 1f),
         pct("bend", "Bend on bass", 0.6f, MUSIC),
+        small = MotionSmall::opArt,
     ) { g, v ->
         val pattern = v.int("pattern")
         val k = v["density"] * 1.2 * 25.0 / g.n;
@@ -306,6 +312,7 @@ object MotionEffects {
         pct("swing", "How far it swings", 0.7f),
         p("spin", "Spin", 0f, 1f, 0.4f),
         EffectParam.toggle("dots", "Dots", true, LOOK),
+        small = MotionSmall::balance,
     ) { g, v ->
         var angle = 0.0
         var lean = 0.0

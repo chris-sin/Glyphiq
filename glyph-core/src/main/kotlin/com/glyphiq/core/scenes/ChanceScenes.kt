@@ -3,6 +3,10 @@ package com.glyphiq.core.scenes
 import com.glyphiq.core.render.DIE_PIPS
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.breathe
+import com.glyphiq.core.render.cut
+import com.glyphiq.core.render.icon
+import com.glyphiq.core.render.mid
+import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.NEVER
@@ -99,6 +103,46 @@ class DiceScene : ToyScene() {
             if (after < 500) canvas.ring(4 + after / 500.0 * 8, (120 * (1 - after / 500.0)).roundToInt(), 1.2)
             if (two && on("total")) canvas.textCentered((faces[0] + faces[1]).toString(), 18, (255 * smooth(after / 300.0)).roundToInt())
         }
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        val since = if (rolledAt == NEVER) -1 else timeMs - rolledAt
+        val rolling = since in 0 until rollMs
+        val two = option("dice") == 1
+        val p = if (rolling) since.toDouble() / rollMs else 1.0
+        // Rolling, the faces change ever more slowly at a calm level; they light up as the dice land.
+        val step = (easeOut(p) * rollMs / 140).toInt()
+        val bright = when {
+            rolledAt == NEVER -> (120 + 100 * breathe(timeMs, 2400)).roundToInt()
+            rolling -> 110
+            else -> (110 + 145 * smooth((since - rollMs) / 250.0)).roundToInt()
+        }
+        val total = two && on("total")
+        for (d in 0..option("dice")) {
+            val face = if (rolling) pick(rolledAt + d * 101 + step * 7, 6) + 1 else faces[d]
+            val hop = if (rolling && (step + d) % 2 == 0) 1 else 0
+            if (two) smallDie(canvas, 1 + d * 6, (if (total) 2 else 4) - hop, face, bright) else bigDie(canvas, face, hop, bright)
+        }
+        if (total && !rolling && rolledAt != NEVER) {
+            SmallToys.light(canvas, SmallToys.digits(canvas, (faces[0] + faces[1]).toString(), 8, narrow = true), (255 * smooth((since - rollMs) / 300.0)).roundToInt())
+        }
+        return true
+    }
+
+    /** One die filling a small matrix: the matrix is the die, its dots three LEDs wide. */
+    private fun bigDie(canvas: MatrixCanvas, face: Int, hop: Int, bright: Int) {
+        for ((sx, sy) in DIE_PIPS[face - 1]) {
+            val x = canvas.mid + sx * 4
+            val y = canvas.mid + sy * 4 - hop
+            canvas.rect(x - 1, y - 1, 3, 3, bright)
+            if (option("pips") == 1) for (dy in listOf(-1, 1)) for (dx in listOf(-1, 1)) canvas.cut(x + dx, y + dy)
+        }
+    }
+
+    /** One of two dice on a small matrix: a lit block 5 LEDs wide with dark dots. */
+    private fun smallDie(canvas: MatrixCanvas, x: Int, y: Int, face: Int, bright: Int) {
+        canvas.rect(x, y, 5, 5, bright)
+        for ((sx, sy) in DIE_PIPS[face - 1]) canvas.cut(x + 2 + sx, y + 2 + sy)
     }
 
     /** A die [s] LEDs wide at [x], [y]: outline with cut corners, and its pips. */
@@ -216,6 +260,44 @@ class CoinScene : ToyScene() {
         streakBadge(canvas, 18, after - SETTLE_MS)
     }
 
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        if (flippedAt == NEVER) {
+            smallCoin(canvas, if (timeMs % 2400 < 1800) canvas.size else 9, canvas.size, 0, true, 190)
+            return true
+        }
+        val since = timeMs - flippedAt
+        if (since < FLIP_MS) {
+            val p = since.toDouble() / FLIP_MS
+            val turn = cos(p * PI * (if (heads) 4 else 5))
+            smallCoin(canvas, 1 + 2 * (abs(turn) * 4).roundToInt(), 9, (sin(PI * p) * 2).roundToInt(), turn >= 0, 255)
+            return true
+        }
+        // Landed: the coin, then the streak and the word pass by once, and the coin stays.
+        val word = if (heads) "HEADS" else "TAILS"
+        val after = since - FLIP_MS - SHOW_MS
+        val badge = if (on("streak") && streak > 1) SHOW_MS else 0
+        val wordMs = if (on("words")) SmallToys.passMs(canvas, word) else 0
+        when (after) {
+            in 0 until badge -> SmallToys.light(canvas, SmallToys.digits(canvas, "X$streak", 4, narrow = false), 255)
+            in badge until badge + wordMs -> SmallToys.pass(canvas, word, after - badge)
+            else -> {
+                val from = if (after < 0) -SHOW_MS else badge + wordMs
+                smallCoin(canvas, canvas.size, canvas.size, 0, heads, (80 + 175 * smooth((after - from) / 250.0)).roundToInt())
+            }
+        }
+        return true
+    }
+
+    /** The coin on a small matrix, [w] by [h] LEDs, raised by [lift]; its face shows while it is turned to us. */
+    private fun smallCoin(canvas: MatrixCanvas, w: Int, h: Int, lift: Int, headsUp: Boolean, bright: Int) {
+        val cy = canvas.mid - lift
+        SmallToys.oval(canvas, w, h, cy, bright)
+        val big = h > 9
+        if (w < 7) return
+        val faces = if (big && w > 9) BIG_FACES else SMALL_FACES
+        canvas.icon(faces[option("faces") * 2 + if (headsUp) 0 else 1], cy = cy, brightness = bright)
+    }
+
     private fun streakBadge(canvas: MatrixCanvas, y: Int, ms: Long) {
         if (!on("streak") || streak < 2 || ms < 0) return
         canvas.textCentered("X$streak", y, (170 * smooth(ms / 400.0)).roundToInt())
@@ -252,5 +334,22 @@ class CoinScene : ToyScene() {
     private companion object {
         const val FLIP_MS = 1400L
         const val SETTLE_MS = 700L
+
+        /** On a small matrix: how long the coin and the streak show. */
+        const val SHOW_MS = 1000L
+
+        /** Heads and tails as letters, then as a sun and a moon. */
+        val BIG_FACES = listOf(
+            listOf("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+            listOf("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+            listOf("...#...", ".#...#.", "..###..", "#.###.#", "..###..", ".#...#.", "...#..."),
+            listOf("..##.", ".##..", "##...", "##...", "##..#", ".####", "..##."),
+        )
+        val SMALL_FACES = listOf(
+            listOf("#.#", "#.#", "###", "#.#", "#.#"),
+            listOf("###", ".#.", ".#.", ".#.", ".#."),
+            listOf(".#.", "###", ".#."),
+            listOf(".##", "##.", "##.", "##.", ".##"),
+        )
     }
 }

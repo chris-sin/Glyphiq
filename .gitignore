@@ -34,3 +34,6 @@ keystore.properties
 
 # Android Studio release output (bundle, APK, R8 mapping): keep per release outside git
 /app/release/
+
+# Scratch space: comparison charts, work copies
+/tmp/

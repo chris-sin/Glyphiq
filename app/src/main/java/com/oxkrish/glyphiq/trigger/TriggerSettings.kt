@@ -3,6 +3,7 @@ package com.oxkrish.glyphiq.trigger
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.oxkrish.glyphiq.glyph.ThisPhone
 import com.oxkrish.glyphiq.prefs.boolean
 import com.oxkrish.glyphiq.prefs.int
 import com.oxkrish.glyphiq.prefs.lightValues
@@ -53,7 +54,7 @@ class TriggerSettings(context: Context) {
 
     /** [light] as set, at [level] %. */
     fun batteryScene(light: BatteryLight, level: Int): OneShotScene =
-        batteryLook(light).let { BatteryLooks.scene(it, batteryValues(light, it), level) }
+        batteryLook(light).let { BatteryLooks.scene(it, batteryValues(light, it), level, ThisPhone.matrix) }
 
     /** Whether the note about Nothing's own charging light has been shown (once, on the Battery lights page). */
     var chargingNoteSeen by prefs.boolean("charging_note_seen")

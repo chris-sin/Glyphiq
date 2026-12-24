@@ -1,5 +1,6 @@
 package com.glyphiq.core.render
 
+import com.glyphiq.core.device.COMPACT_BELOW
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.pow
@@ -37,18 +38,23 @@ class LetterRain(
     private val picks = letters.replace(" ", "")
 
     private val letterMode = size == Size.LETTERS
-    private val pitch = if (letterMode) 4 else 1
+    /** A small matrix (13×13): whole columns of letters only, drops a dark column apart, one dim level above the lowest. */
+    private val compact = n < COMPACT_BELOW
+    private val pitch = if (letterMode) 4 else if (compact) 2 else 1
     /** How many columns of streams fit across. */
-    val columns: Int = if (letterMode) (n + 3) / pitch else n
+    val columns: Int = if (compact) (n + 1) / pitch else if (letterMode) (n + 3) / pitch else n
     private val x0 = if (letterMode) (n - (columns * pitch - 1)) / 2 else 0
     /** Rows per letter, its gap included. */
     private val cell = if (letterMode) PixelFont.HEIGHT + 1 else 1
     /** Letters in a stream: the whole text when spelled (up to 12), else the trail and the lowest. */
     private val length = when {
-        letterMode && spelled -> letters.length.coerceIn(2, 12)
+        letterMode && spelled -> letters.length.coerceIn(2, if (compact) SMALL_SPELLED else 12)
+        compact -> if (letterMode) 1 + (trail + 1) / 2 else trail + 1
         letterMode -> trail + 1
         else -> trail * 3 + 1
     }
+    /** Three columns of letters on a small matrix rest less, or it would often be empty. */
+    private val busy = if (compact && letterMode) density * 1.25 else density
     /** How much dimmer each letter is than the one below it. */
     private val fade = if (spelled) 0.86 else 0.75
     /** A stream's whole journey in rows: in from above, out below, then a pause. */
@@ -76,16 +82,18 @@ class LetterRain(
             val lv = level(c).coerceIn(0.0, 1.0)
             if (lv <= 0) continue
             val x = x0 + c * pitch
+            // On a small matrix the two streams keep half a journey apart, so their letters never overlap.
             for (s in 0 until STREAMS) {
-                val travelled = fall(c) * pace(c) + hash01(seed + c, 23 + s) * span + s * span / 2.0
+                val travelled = fall(c) * pace(c) + hash01(seed + c, if (compact) 23 else 23 + s) * span + s * span / 2.0
                 val cycle = floor(travelled / span).toInt()
-                if (hash01(c * 31 + s, cycle * 7 + seed) > density) continue // this column rests this time
+                if (hash01(c * 31 + s, cycle * 7 + seed) > busy) continue // this column rests this time
                 val head = floor(travelled - cycle.toDouble() * span).toInt() - cell // top row of the lowest letter
                 for (j in 0 until length) {
                     val top = head - j * cell
                     if (top >= n || top + cell <= 0) continue
                     // The lowest letter is brightest; the rest fade upward, the last ones softly.
-                    val b = lv * (if (j == 0) 1.0 else 0.6 * fade.pow(j - 1)) * (if (j == length - 1 && !spelled) 0.5 else 1.0)
+                    val b = if (compact) lv * (if (j == 0 || spelled) 1.0 else SMALL_TRAIL)
+                    else lv * (if (j == 0) 1.0 else 0.6 * fade.pow(j - 1)) * (if (j == length - 1 && !spelled) 0.5 else 1.0)
                     if (letterMode) {
                         letter(out, charAt(c, s, cycle, j, travelled).takeIf { it != ' ' }?.let(PixelFont::glyph), x, top, b)
                     } else {
@@ -99,6 +107,11 @@ class LetterRain(
     /** The letter [j] places up from the bottom of stream [s] in column [c], this [cycle]. */
     private fun charAt(c: Int, s: Int, cycle: Int, j: Int, travelled: Double): Char {
         val l = letters.length
+        if (spelled && compact && l > length) {
+            // A longer text runs on from one stream to the next.
+            val i = ((2 * cycle - s) * length + length - 1 - j).mod(l + 1)
+            return if (i == l) ' ' else letters[i]
+        }
         if (spelled) {
             // Top to bottom reads the text; each stream starts at a word boundary, so names read whole.
             return letters[(length - 1 - j).mod(l)]
@@ -124,5 +137,8 @@ class LetterRain(
 
     private companion object {
         const val STREAMS = 2
+        const val SMALL_TRAIL = 0.5
+        /** Letters in a spelled stream on a small matrix: two streams still fit a column without touching. */
+        const val SMALL_SPELLED = 5
     }
 }

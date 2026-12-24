@@ -1,10 +1,5 @@
 package com.glyphiq.core.scenes.faces
 
-import kotlin.math.roundToInt
-import com.glyphiq.core.render.turnsAt
-import com.glyphiq.core.render.pointAt
-import com.glyphiq.core.render.PixelFont
-import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scene.ToyScene
@@ -119,47 +114,6 @@ abstract class FaceScene : ToyScene() {
 
     /** "21:05" or "9:05". */
     protected fun timeText(t: WallTime): String = "${hourText(t)}:${two(t.minute)}"
-
-    // ------------------------------------------------------------------ small matrix (13×13)
-    // A line of three 3x5 letters fits, two lines stacked fill it: these are the pieces faces
-    // build their small layouts from. Everything on or off, as on the big matrix.
-
-    /** The rows two stacked lines start on: rows 1-5 and 7-11 on 13×13, a dark row between. */
-    protected fun stackedRows(canvas: MatrixCanvas): Pair<Int, Int> {
-        val top = (canvas.size - 2 * PixelFont.HEIGHT - 1) / 2
-        return top to top + PixelFont.HEIGHT + 1
-    }
-
-    /** [upper] over [lower], centred. */
-    protected fun stacked(canvas: MatrixCanvas, upper: String, lower: String, lowerBrightness: Int = 255) {
-        val (a, b) = stackedRows(canvas)
-        canvas.textCentered(upper, a, 255)
-        canvas.textCentered(lower, b, lowerBrightness)
-    }
-
-    /** The hour over the minutes. */
-    protected fun stackedTime(canvas: MatrixCanvas, t: WallTime, minuteBrightness: Int = 255) =
-        stacked(canvas, hourText(t), two(t.minute), minuteBrightness)
-
-    /** The outline's LEDs from 12 o'clock clockwise up to [fraction] of the way round; [every] 2 = every other one. */
-    protected fun rimArc(canvas: MatrixCanvas, fraction: Double, every: Int = 1) {
-        val rim = canvas.surface.leds.filter { canvas.surface.depth[it.channel] == 0 }
-            .map { it.channel % canvas.size to it.channel / canvas.size }
-            .sortedBy { (x, y) -> canvas.turnsAt(x, y) }
-        val lit = (fraction.coerceIn(0.0, 1.0) * rim.size).roundToInt()
-        for ((i, p) in rim.take(lit).withIndex()) if (i % every == 0) canvas.light(p.first, p.second, 255)
-    }
-
-    /** One LED of the outline at [turns] round from 12 o'clock. */
-    protected fun rimDot(canvas: MatrixCanvas, turns: Double) {
-        val (x, y) = canvas.pointAt(canvas.center, turns)
-        val px = x.roundToInt()
-        val py = y.roundToInt()
-        val p = canvas.surface.leds.map { it.channel % canvas.size to it.channel / canvas.size }
-            .filter { (lx, ly) -> canvas.surface.depth[ly * canvas.size + lx] == 0 }
-            .minBy { (lx, ly) -> (lx - px) * (lx - px) + (ly - py) * (ly - py) }
-        canvas.light(p.first, p.second, 255)
-    }
 
     companion object {
         /** Hours: the phone's setting, 12 or 24 (its key is the Clock toy's, which already saves it). */

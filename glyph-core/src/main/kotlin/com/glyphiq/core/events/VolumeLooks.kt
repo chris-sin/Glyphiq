@@ -35,6 +35,8 @@ class VolumeLook(
     own: List<EffectParam> = emptyList(),
     /** Parts move on their own (a ripple, a spin): it gets Speed. */
     moves: Boolean = false,
+    /** Its version for a small matrix (13×13), in that matrix's own LEDs; null = [paint] fitted down. */
+    private val small: (MatrixCanvas.(level: Double, timeMs: Long, v: EffectValues, dim: Int) -> Unit)? = null,
     private val paint: MatrixCanvas.(level: Double, timeMs: Long, v: EffectValues, dim: Int) -> Unit,
 ) : Tunable {
     override val defaultText: String? = null
@@ -45,7 +47,8 @@ class VolumeLook(
     fun draw(canvas: MatrixCanvas, level: Double, timeMs: Long, v: EffectValues) {
         val dim = (TRACK * (1 - BaseSettings.crispness(v[MomentLook.CONTRAST.key]))).roundToInt()
         val t = (timeMs * (v.getOrNull(BaseSettings.SPEED.key) ?: 1f)).toLong()
-        canvas.drawnAtDesignSize { it.paint(level.coerceIn(0.0, 1.0), t, v, dim) }
+        val shown = level.coerceIn(0.0, 1.0)
+        if (small != null && canvas.surface.compact) canvas.small(shown, t, v, dim) else canvas.drawnAtDesignSize { it.paint(shown, t, v, dim) }
         MomentLook.finish(canvas, v, 1.0)
     }
 
@@ -66,7 +69,7 @@ object VolumeLooks {
         if (v.flag(SPEAKER.key)) Centrepieces.draw(this, Centre.SPEAKER, null, cx, center, scale, 0.0, 230)
     }
 
-    val ring = VolumeLook("ring", "Ring", "The edge fills clockwise from the top, a speaker in the middle", listOf(SPEAKER)) { level, _, v, dim ->
+    val ring = VolumeLook("ring", "Ring", "The edge fills clockwise from the top, a speaker in the middle", listOf(SPEAKER), small = VolumeLooksSmall::ring) { level, _, v, dim ->
         arc(center - 1.4, level, 255, dim, 2.0)
         speaker(v)
     }
@@ -74,6 +77,7 @@ object VolumeLooks {
     val dial = VolumeLook(
         "dial", "Dial", "A gauge round the edge with an open bottom, and the level in numbers",
         listOf(EffectParam.toggle("number", "Number", true, ParamGroup.LOOK)),
+        small = VolumeLooksSmall::dial,
     ) { level, _, v, dim ->
         // The gauge runs from 7:30 clockwise over the top to 4:30, leaving the bottom quarter open.
         for (y in 0 until size) for (x in 0 until size) {
@@ -86,7 +90,7 @@ object VolumeLooks {
         if (v.flag("number")) BigDigits.draw(this, (level * 100).roundToInt().toString(), (center - 3).toInt())
     }
 
-    val steps = VolumeLook("steps", "Steps", "A staircase of bars, rising left to right as it gets louder") { level, _, _, dim ->
+    val steps = VolumeLook("steps", "Steps", "A staircase of bars, rising left to right as it gets louder", small = VolumeLooksSmall::steps) { level, _, _, dim ->
         val bars = 7
         val bottom = (center + 7).toInt()
         for (i in 0 until bars) {
@@ -99,7 +103,7 @@ object VolumeLooks {
         }
     }
 
-    val fill = VolumeLook("fill", "Fill", "The circle fills like a glass, its surface gently rippling", moves = true) { level, t, _, dim ->
+    val fill = VolumeLook("fill", "Fill", "The circle fills like a glass, its surface gently rippling", moves = true, small = VolumeLooksSmall::fill) { level, t, _, dim ->
         val surfaceAt = { x: Int -> size - 0.5 - level * size + 0.6 * sin(x * 0.55 + t * 0.005) }
         for (y in 0 until size) for (x in 0 until size) {
             val d = y - surfaceAt(x)
@@ -107,7 +111,7 @@ object VolumeLooks {
         }
     }
 
-    val dots = VolumeLook("dots", "Dots", "Sixteen dots in a ring light up one by one", listOf(SPEAKER)) { level, _, v, dim ->
+    val dots = VolumeLook("dots", "Dots", "Dots in a ring light up one by one", listOf(SPEAKER), small = VolumeLooksSmall::dots) { level, _, v, dim ->
         val n = 16
         val lit = (level * n).roundToInt()
         for (i in 0 until n) {
@@ -117,7 +121,7 @@ object VolumeLooks {
         speaker(v, 0.8)
     }
 
-    val waves = VolumeLook("waves", "Waves", "A speaker on the left sends out more sound waves the louder it is") { level, _, _, dim ->
+    val waves = VolumeLook("waves", "Waves", "A speaker on the left sends out more sound waves the louder it is", small = VolumeLooksSmall::waves) { level, _, _, dim ->
         val cx = center - 5
         Centrepieces.draw(this, Centre.SPEAKER, null, cx, center, 0.8, 0.0, 230)
         val radii = listOf(5.5, 8.5, 11.5)
@@ -134,13 +138,13 @@ object VolumeLooks {
     }
 
     val hourglass = VolumeLook(
-        "hourglass", "Hourglass", "Sand piles up in an hourglass as it gets louder, grains glinting as they fall", moves = true,
+        "hourglass", "Hourglass", "Sand piles up in an hourglass as it gets louder, grains glinting as they fall", moves = true, small = VolumeLooksSmall::hourglass,
     ) { level, t, _, dim ->
         hourglass(1 - level, level, t, falling = level in 0.001..0.999, glass = 110, topSand = dim * 3) // the glass is the object, the top sand what is not reached
     }
 
     val vinyl = VolumeLook(
-        "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in", moves = true,
+        "vinyl", "Vinyl", "A spinning record whose grooves light up from the edge as the tonearm moves in", moves = true, small = VolumeLooksSmall::vinyl,
     ) { level, t, _, dim ->
         vinyl(t / 1000.0 * 0.6, level, dim * 2, level, rings = 3)
     }
@@ -148,6 +152,7 @@ object VolumeLooks {
     val fader = VolumeLook(
         "fader", "Fader", "A mixing-desk fader: the knob slides along its track as it gets louder",
         listOf(EffectParam.choice("direction", "Slides", listOf("Up", "Right"), 0, ParamGroup.LOOK)),
+        small = VolumeLooksSmall::fader,
     ) { level, _, v, dim ->
         val across = v["direction"] >= 0.5f
         val from = 4
@@ -172,6 +177,7 @@ object VolumeLooks {
     val number = VolumeLook(
         "number", "Number", "The volume in big numbers, a bar beneath filling up",
         listOf(EffectParam.toggle("bar", "Bar beneath", true, ParamGroup.LOOK)),
+        small = VolumeLooksSmall::number,
     ) { level, _, v, dim ->
         val bar = v.flag("bar")
         val top = (center - BigDigits.HEIGHT / 2.0).roundToInt() - if (bar) 2 else 0

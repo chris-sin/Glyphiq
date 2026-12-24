@@ -38,6 +38,7 @@ object RetroEffects {
         toggle("rim", "Outline", true, LOOK),
         toggle("grooves", "Grooves follow the music", true, MUSIC),
         RecordSpin.SCRATCH,
+        small = RetroSmall::turntable,
     ) { _, v ->
         val spin = RecordSpin(v)
         val follow = v.flag("grooves")
@@ -67,6 +68,7 @@ object RetroEffects {
         p("speed", "Reel speed", 0.2f, 2f, 1f),
         count("spokes", "Spokes", 2, 6, 3),
         pct("wobble", "Wobble on beats", 0.6f, MUSIC),
+        small = RetroSmall::mixtape,
     ) { g, v ->
         val shake = Spring(stiffness = 0.2, damping = 0.7)
         var spin = 0.0
@@ -109,6 +111,7 @@ object RetroEffects {
         pct("weight", "Needle weight", 0.5f),
         toggle("ticks", "Scale", true, LOOK),
         pct("kick", "Kick on hits", 0.6f, MUSIC),
+        small = RetroSmall::vuMeter,
     ) { g, v ->
         val pair = v.int("meters") == 1
         val stiff = 0.04 + 0.16 * (1 - v["weight"])
@@ -151,6 +154,7 @@ object RetroEffects {
         count("lines", "Grid lines", 3, 9, 5),
         toggle("mountains", "Mountains", true, LOOK),
         pct("dip", "Dip on drops", 0.5f, MUSIC),
+        small = RetroSmall::synthwave,
     ) { g, v ->
         val dip = Spring(stiffness = 0.15, damping = 0.75)
         val verticals = v.int("lines");
@@ -193,6 +197,7 @@ object RetroEffects {
         choice("lamp", "Lamp", listOf("Classic", "Globe", "None"), 0),
         count("blobs", "Blobs", 3, 8, 5),
         pct("goo", "Gooeyness", 0.5f),
+        small = RetroSmall::lavaLamp,
     ) { g, v ->
         val n = v.int("blobs")
         val lamp = v.int("lamp")
@@ -237,6 +242,7 @@ object RetroEffects {
         p("spin", "Spin", 0f, 1f, 0.4f),
         toggle("beams", "Specks round the edge", true, LOOK),
         pct("sparkle", "Sparkle", 0.6f, MUSIC),
+        small = RetroSmall::discoBall,
     ) { g, v ->
         val tile = v.int("tiles")
         val r = g.s(7.5)
@@ -280,6 +286,7 @@ object RetroEffects {
         p("width", "Trace width", 0.8f, 2.5f, 1.2f),
         p("afterglow", "Afterglow", 0f, 0.9f, 0.6f, group = LOOK, unit = "%"),
         p("gain", "Height", 0.3f, 1.5f, 1f),
+        small = RetroSmall::oscilloscope,
     ) { g, v ->
         val style = v.int("style")
         val trail = FloatArray(g.n * g.n)
@@ -321,6 +328,7 @@ object RetroEffects {
         p("spin", "Spin", 0f, 1.5f, 0.6f),
         p("width", "Edge width", 0.8f, 2f, 1.1f),
         pct("knock", "Knock on beats", 0.6f, MUSIC),
+        small = RetroSmall::wireframe,
     ) { g, v ->
         val solid = listOf(Solid.cube, Solid.pyramid, Solid.diamond, Solid.coin()).getOrElse(v.int("shape")) { Solid.cube }
         val knock = Spring(stiffness = 0.0, damping = 0.9)
@@ -345,6 +353,7 @@ object RetroEffects {
         pct("pump", "Speaker pump", 0.7f, MUSIC),
         toggle("handle", "Handle", true, LOOK),
         toggle("meters", "Meters", true, LOOK),
+        small = RetroSmall::boombox,
     ) { g, v ->
         val pump = v["pump"].toDouble()
         val handle = v.flag("handle")
@@ -381,6 +390,7 @@ object RetroEffects {
         choice("every", "Change every", listOf("1 beat", "2 beats", "4 beats", "8 beats"), 2),
         pct("snow", "Snow", 0.3f),
         toggle("scanlines", "Scanlines", true, LOOK),
+        small = RetroSmall::channelSurf,
     ) { g, v ->
         val every = 1 shl v.int("every")
         val snow = v["snow"].toDouble()
@@ -436,6 +446,7 @@ object RetroEffects {
         choice("shape", "Shape", listOf("Box", "Ring", "Diamond"), 0),
         count("trail", "Trail", 0, 8, 4),
         p("speed", "Speed", 0.3f, 2f, 1f),
+        small = RetroSmall::screensaver,
     ) { g, v ->
         val shape = v.int("shape")
         val trail = v.int("trail")

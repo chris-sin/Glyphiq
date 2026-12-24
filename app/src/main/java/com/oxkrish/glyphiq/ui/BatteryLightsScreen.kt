@@ -13,6 +13,7 @@ import com.glyphiq.core.moments.EffectLooks
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
+import com.oxkrish.glyphiq.glyph.ThisPhone
 import com.oxkrish.glyphiq.toy.BatteryInfo
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
@@ -56,7 +57,7 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
     }
     val levelOf = { light: BatteryLight -> if (light == BatteryLight.LOW) lowLevel else if (light == BatteryLight.CHARGED) chargedLevel else level }
     val shown = looks.getValue(showing)
-    val make: () -> OneShotScene = { BatteryLooks.scene(shown.look, shown.values, levelOf(showing)) }
+    val make: () -> OneShotScene = { BatteryLooks.scene(shown.look, shown.values, levelOf(showing), ThisPhone.matrix) }
     val on = when (showing) {
         BatteryLight.CHARGING -> charging
         BatteryLight.LOW -> low
@@ -162,7 +163,7 @@ fun BatteryLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenF
 /** The battery looks' previews at [level] %. */
 private class BatteryTiles(private val level: Int) : OneShotTiles<Tunable>() {
     override fun key(item: Tunable, values: EffectValues) = "battery|${item.id}|$level|${values.encoded()}"
-    override fun scene(item: Tunable, values: EffectValues) = BatteryLooks.scene(item, values, level)
+    override fun scene(item: Tunable, values: EffectValues) = BatteryLooks.scene(item, values, level, ThisPhone.matrix)
 }
 
 private const val NOTHING_FIRST = "Nothing OS always shows its own charging light first, for about 3 seconds; it " +

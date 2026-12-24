@@ -2,6 +2,10 @@
 
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.ui.components.NothingModal
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Button
+import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.DeviceProfiles
 import android.os.Build
 import android.os.SystemClock
@@ -80,8 +84,11 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
     val n = surface.size
     var spec by remember { mutableStateOf(PatternSpec()) }
     var send by remember { mutableStateOf(true) }
+    var tooBig by rememberSaveable { mutableStateOf(false) }
     var fps by remember { mutableFloatStateOf(30f) }
-    var raw by remember { mutableStateOf(IntArray(surface.channelCount)) }
+    // Per surface: simulating another phone changes the matrix size under a running loop.
+    var raw by remember(surface) { mutableStateOf(IntArray(surface.channelCount)) }
+    LaunchedEffect(surface) { spec = spec.copy(x = n / 2, y = n / 2) }
     var sentPerSecond by remember { mutableIntStateOf(0) }
     val liveOn by LiveVisualizer.status.collectAsStateWithLifecycle()
     val showOn by GlyphShow.running.collectAsStateWithLifecycle()
@@ -90,7 +97,7 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
 
     // One loop: render the pattern, preview it and (if sending) push changed frames at the chosen rate.
     val currentSpec by rememberUpdatedState(spec)
-    LaunchedEffect(sending, fps, fullScale) {
+    LaunchedEffect(surface, sending, fps, fullScale) {
         val start = SystemClock.uptimeMillis()
         var last: IntArray? = null
         var count = 0
@@ -277,7 +284,7 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
         GroupPanel {
             SwitchRow(
                 "Send to the matrix",
-                if (glyph.canMirror) "Off = preview only" else "Needs a connected phone, no background lights and no simulated phone",
+                glyph.offBack() ?: if (glyph.canMirror) "Off = preview only" else "Another light is on the back: stop it first",
                 send, glyph.canMirror,
             ) { send = it }
         }
@@ -287,11 +294,15 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
             ChoiceRow(
                 "Draw for",
                 "Every preview, effect list and light page then draws at that phone's matrix size, until the app " +
-                    "closes. Nothing is sent to the back while another phone is simulated.",
+                    "closes. A smaller phone's lights show in the middle of the back; a bigger one's only on screen.",
             ) {
-                SegmentedChoice(DeviceProfiles.all, glyph.profile, { it.displayName }) { glyph.simulate(it) }
+                SegmentedChoice(DeviceProfiles.all, glyph.profile, { it.displayName }) {
+                    glyph.simulate(it)
+                    tooBig = glyph.connected && glyph.offBack() != null
+                }
             }
         }
+        if (tooBig) TooBigNote(glyph.profile, glyph.phone) { tooBig = false }
 
         SectionCard("Device") {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -327,10 +338,24 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
     }
 }
 
+/** Picked a phone whose matrix is bigger than this one's: what still works, and what stays on screen. */
+@Composable
+private fun TooBigNote(simulated: DeviceProfile, phone: DeviceProfile, onClose: () -> Unit) {
+    fun size(p: DeviceProfile) = (p.surface as MatrixSurface).size.let { "$it × $it" }
+    NothingModal(
+        title = "${simulated.displayName}, on screen only",
+        message = "Its Glyph Matrix has ${size(simulated)} lights and this phone's has ${size(phone)}, so they can't " +
+            "show on the back. Every preview and effect in the app now looks as on a ${simulated.displayName}.\n\n" +
+            "Lights you've switched on, such as calls and notifications, keep playing on the back at this phone's own size.",
+        onBack = onClose,
+    ) { Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("OK") } }
+}
+
 /** Numbers about the frame being sent. Its own scope: new frames recompose only this text. */
 @Composable
 private fun PatternReadout(surface: MatrixSurface, spec: PatternSpec, cursorCh: Int, raw: () -> IntArray) {
     val values = raw()
+    if (values.size != surface.channelCount) return
     val lit = surface.leds.count { values[it.channel] > 0 }
     val max = values.max()
     val mean = surface.leds.sumOf { values[it.channel].toLong() } / surface.leds.size.coerceAtLeast(1)
@@ -345,7 +370,11 @@ private fun PatternReadout(surface: MatrixSurface, spec: PatternSpec, cursorCh: 
 
 /** The raw values as the preview's 0..255, relative to the current full scale. */
 private fun previewFrame(surface: MatrixSurface, raw: IntArray, fullScale: Int) =
-    GlyphFrame(surface, IntArray(raw.size) { GlyphBrightness.rawToCore(raw[it], fullScale) })
+    if (raw.size != surface.channelCount) {
+        GlyphFrame.blank(surface) // a frame from before the simulated phone changed
+    } else {
+        GlyphFrame(surface, IntArray(raw.size) { GlyphBrightness.rawToCore(raw[it], fullScale) })
+    }
 
 private val DeveloperHelp = Help(
     "Developer options",

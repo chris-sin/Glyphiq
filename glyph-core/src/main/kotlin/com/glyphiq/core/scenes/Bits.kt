@@ -3,6 +3,7 @@ package com.glyphiq.core.scenes
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.easeOut
+import com.glyphiq.core.render.icon
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
@@ -25,8 +26,16 @@ internal object Bits {
     val PAUSE = listOf("#.#", "#.#", "#.#", "#.#", "#.#")
     val NOTE = listOf("..#####", "..#...#", "..#...#", "..#...#", "###.###", "###.###")
 
-    /** How to start a toy that waits for a nod, filling the matrix: TILT / OR / SHAKE. */
+    /** TILT between two arrows, as wide as a small matrix. */
+    private val TILT = listOf(
+        "......#......", ".....#.#.....", ".............",
+        "###.#.#...###", ".#..#.#....#.", ".#..#.#....#.", ".#..#.#....#.", ".#..#.###..#.",
+        ".............", ".....#.#.....", "......#......",
+    )
+
+    /** How to start a toy that waits for a nod, filling the matrix: TILT / OR / SHAKE (on a small one TILT, up and down). */
     fun tiltHint(canvas: MatrixCanvas, brightness: Int) {
+        if (canvas.surface.compact) return canvas.icon(TILT, brightness = brightness)
         canvas.textCentered("TILT", 5, brightness)
         canvas.textCentered("OR", 10, (brightness * 0.45).roundToInt())
         canvas.textCentered("SHAKE", 15, brightness)

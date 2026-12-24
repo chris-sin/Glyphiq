@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.trigger
 
+import com.glyphiq.core.device.MatrixSurface
 import android.content.Context
 import android.os.Handler
 import android.os.HandlerThread
@@ -25,6 +26,8 @@ object TriggerPlayer {
     private val queue = ArrayDeque<LightMaker>()
     private var scene: OneShotScene? = null
     private var startedAt = 0L
+    /** The matrix [scene] was made for: it keeps it to its end, even if another phone is simulated meanwhile. */
+    private var sceneSurface: MatrixSurface? = null
 
     // The held light's key (a call's notification key, an event's id), its maker and its scene once playing.
     private var heldKey: String? = null
@@ -138,6 +141,7 @@ object TriggerPlayer {
             Log.e(TAG, "Could not build a light", e)
             null
         } ?: return next()
+        sceneSurface = surface
         if (make === heldMake) held = scene
         startedAt = SystemClock.uptimeMillis()
         MatrixOverlay.begin()
@@ -148,7 +152,7 @@ object TriggerPlayer {
         override fun run() {
             val s = scene ?: return
             val f = feed ?: return
-            val surface = f.surface ?: return
+            val surface = sceneSurface ?: return
             val t = SystemClock.uptimeMillis() - startedAt
             if (t > s.durationMs) {
                 finish()

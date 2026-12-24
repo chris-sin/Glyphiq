@@ -146,6 +146,7 @@ object Transitions {
         val r = n / 2.0
         val src = px.copyOf()
         val bright = max * 0.9 * gain
+        val front = if (surface.compact) bright * 0.6 else bright // a ring is a bigger share of a small matrix
         fun at(x: Int, y: Int) = if (x in 0 until n && y in 0 until n) src[y * n + x] else 0
         for (y in 0 until n) for (x in 0 until n) {
             val i = y * n + x
@@ -169,7 +170,7 @@ object Transitions {
                     val key = if (entering) d else 1 - d
                     m = reveal(key)
                     // The front: a bright ring where the picture begins.
-                    if (p in 0.01..0.99 && abs(key - p * (1 + edge) + edge / 2) < 0.07) v = maxOf(v, bright / gain * minOf(1.0, p / edge)).also { m = 1.0 }
+                    if (p in 0.01..0.99 && abs(key - p * (1 + edge) + edge / 2) < 0.07) v = maxOf(v, front / gain * minOf(1.0, p / edge)).also { m = 1.0 }
                 }
                 Transition.WIPE -> m = reveal(if (entering) y / (n - 1.0) else 1 - y / (n - 1.0))
                 Transition.SPLIT -> m = reveal(abs(x - c) / r)
@@ -184,7 +185,8 @@ object Transitions {
                     v = if (s < 0.05) 0.0 else at((c + (x - c) / s).roundToInt(), (c + (y - c) / s).roundToInt()).toDouble()
                 }
                 Transition.DROP -> {
-                    val off = if (entering) -(1 - bounceOut(p)) * n else (1 - p).pow(2) * n
+                    // No bounce on a small matrix: landing twice in a few frames would flash.
+                    val off = if (entering) -(1 - if (surface.compact) easeOut(p) else bounceOut(p)) * n else (1 - p).pow(2) * n
                     v = at(x, (y - off).roundToInt()).toDouble()
                 }
                 Transition.SLIDE -> {

@@ -65,9 +65,9 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
 
     private fun send(values: IntArray) {
         if (MatrixOwners.appBlocked) return
-        val surface = profile?.surface ?: return
-        if (values.size != surface.channelCount) {
-            Log.e(GLYPH_TAG, "Refusing frame of ${values.size} values for ${surface.channelCount} channels")
+        val p = profile ?: return
+        if (p.matrixFit(values) == null) {
+            Log.e(GLYPH_TAG, "Refusing frame of ${values.size} values for ${p.surface.channelCount} channels")
             return
         }
         // A copy: callers may reuse their array for the next frame.

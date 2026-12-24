@@ -1,10 +1,15 @@
 package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.Steady
+import com.glyphiq.core.render.ball
+import com.glyphiq.core.render.circle
+import com.glyphiq.core.render.icon
 import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -20,6 +25,9 @@ import kotlin.math.sin
  * scoring a point. Every zap makes the next bug crawl faster. A bug that gets across costs a life
  * (dots at the bottom); with none left the round ends and shows the score ("BEST" for a new best).
  * [GlyphEvent.LongPress] starts over.
+ *
+ * On a small matrix the crosshair is a sight's square frame, and the bug is caught while it is
+ * wholly inside, in whole LEDs: what you see is what counts.
  */
 class ZapScene : GameScene() {
     override val id = "zap"
@@ -38,14 +46,19 @@ class ZapScene : GameScene() {
     private enum class Mode { READY, PLAY, OVER }
 
     /** A bug crawling from (sx, sy) to (ex, ey) in [crawl] seconds, wiggling on the way. */
-    private class Bug(val sx: Double, val sy: Double, val ex: Double, val ey: Double, val crawl: Double, val wiggle: Double) {
+    private class Bug(val sx: Double, val sy: Double, val ex: Double, val ey: Double, val crawl: Double, val wiggle: Double, val swing: Double) {
         var t = 0.0 // seconds on its way
         var lock = 0.0 // seconds the crosshair has been on it
         val heading = atan2(ey - sy, ex - sx)
         fun x() = sx + (ex - sx) * f() - sin(heading) * sway()
         fun y() = sy + (ey - sy) * f() + cos(heading) * sway()
         private fun f() = (t / crawl).coerceIn(0.0, 1.0)
-        private fun sway() = sin(t * 2 * PI * wiggle) * 1.1 * sin(PI * f())
+        private fun sway() = sin(t * 2 * PI * wiggle) * swing * sin(PI * f())
+
+        // The LED it is on, from the centre (small matrix).
+        private val steadyX = Steady()
+        private val steadyY = Steady()
+        fun cell() = steadyX.of(x()) to steadyY.of(y())
     }
 
     private var mode = Mode.READY
@@ -60,6 +73,9 @@ class ZapScene : GameScene() {
     private var clock = 0.0
     private var lives = 0
     private var size = 25
+    private var small = false
+    private val sightX = Steady()
+    private val sightY = Steady()
 
     // For tests.
     internal val bugAt: Pair<Double, Double>? get() = bug?.let { it.x() to it.y() }
@@ -95,18 +111,18 @@ class ZapScene : GameScene() {
 
     private fun spawn() {
         val a = random() * 2 * PI
-        val b = a + PI + (random() - 0.5) * 1.6 // across, give or take
-        val crawl = max(MIN_CRAWL_S, START_CRAWL_S[option("pace")] * FASTER.pow(score))
+        val b = a + PI + (random() - 0.5) * (if (small) SMALL_SPREAD else 1.6) // across, give or take
+        val crawl = max(MIN_CRAWL_S, (if (small) SMALL_CRAWL_S else START_CRAWL_S)[option("pace")] * FASTER.pow(score))
         bug = Bug(
             cos(a) * radius, sin(a) * radius, cos(b) * radius, sin(b) * radius,
-            crawl, wiggle = 0.6 + random() * 0.8,
+            crawl, wiggle = 0.6 + random() * 0.8, swing = if (small) 0.8 else 1.1,
         )
     }
 
     override fun step() {
         clock += DT
         // The crosshair follows the tilt; about 20° (normal aim) reaches the edge.
-        val reach = radius - 0.5
+        val reach = radius - if (small) 1.0 else 0.5
         var gx = tx * GAIN[option("aim")] * reach
         var gy = ty * GAIN[option("aim")] * reach
         val d = hypot(gx, gy)
@@ -135,8 +151,8 @@ class ZapScene : GameScene() {
             return
         }
         b.t += DT
-        if (hypot(b.x() - aimX, b.y() - aimY) <= LOCK_DISTANCE) b.lock += DT else b.lock = max(0.0, b.lock - DT * 2)
-        if (b.lock >= LOCK_S) {
+        if (caught(b)) b.lock += DT else b.lock = max(0.0, b.lock - DT * 2)
+        if (b.lock >= lockSeconds) {
             score++
             zapAt = clock
             zapX = b.x()
@@ -153,6 +169,75 @@ class ZapScene : GameScene() {
                 clock = 0.0
                 endRound()
             }
+        }
+    }
+
+    private val lockSeconds get() = if (small) SMALL_LOCK_S else LOCK_S
+
+    /** True while the crosshair is on [b]; on a small matrix, while it is inside the frame drawn. */
+    private fun caught(b: Bug): Boolean {
+        if (!small) return hypot(b.x() - aimX, b.y() - aimY) <= LOCK_DISTANCE
+        val (x, y) = b.cell()
+        return abs(x - sightX.of(aimX)) <= 1 && abs(y - sightY.of(aimY)) <= 1
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        size = canvas.surface.size
+        small = true
+        advance(timeMs)
+        val c = size / 2
+        if (mode == Mode.OVER) {
+            drawSmallResult(canvas, clock - 0.3)
+            return true
+        }
+        if (mode == Mode.READY && best > 0) {
+            drawCrowned(canvas, best, clock)
+            return true
+        }
+        val b = bug
+        val since = clock - zapAt
+        if (since < SMALL_ZAP_S) {
+            drawSparks(canvas, since, c + zapX.roundToInt(), c + zapY.roundToInt())
+        } else {
+            drawSight(canvas, c + sightX.of(aimX), c + sightY.of(aimY), (b?.lock ?: 0.0) / SMALL_LOCK_S)
+        }
+        b?.cell()?.let { (x, y) ->
+            when (option("target")) {
+                0 -> canvas.ball(3, cx = c + x, cy = c + y)
+                1 -> canvas.circle(3, cx = c + x, cy = c + y)
+                else -> canvas.icon(if ((b.t * 5).toInt() % 2 == 0) BUG_A else BUG_B, c + x, c + y)
+            }
+        }
+        // Lives left, each dot in its own place at the bottom; the one just lost blinks out.
+        val all = LIVES[option("lives")]
+        for (i in 0 until all) {
+            val losing = i == lives && clock - missAt < 0.6 && ((clock - missAt) * 8).toInt() % 2 == 1
+            if (i < lives || losing) canvas.light(c - (all - 1) + i * 2, if (all > 3) size - 2 else size - 1, SMALL_DIM)
+        }
+        return true
+    }
+
+    /** The sight round ([x], [y]): the four corners of a square, dim; bright and closing up as it locks on ([lock] 0..1). */
+    private fun drawSight(canvas: MatrixCanvas, x: Int, y: Int, lock: Double) {
+        val v = if (lock > 0) 255 else SMALL_MID
+        val arm = if (lock > 0.66) 3 else if (lock > 0.33) 2 else 1
+        for (i in 3 - arm..3) for (s in listOf(-3, 3)) for (side in listOf(-i, i)) {
+            canvas.light(x + side, y + s, v)
+            canvas.light(x + s, y + side, v)
+        }
+    }
+
+    /** A zap on a small matrix: a flash of a dot, then eight sparks flying out. */
+    private fun drawSparks(canvas: MatrixCanvas, since: Double, x: Int, y: Int) {
+        val r = (since / 0.08).toInt()
+        if (r == 0) return canvas.ball(3, cx = x, cy = y)
+        val d = r + 1
+        val slant = (d * 0.75).roundToInt()
+        val v = if (r > 2) SMALL_MID else 255
+        for (s in listOf(-1, 1)) {
+            canvas.light(x + s * d, y, v)
+            canvas.light(x, y + s * d, v)
+            for (t in listOf(-1, 1)) canvas.light(x + s * slant, y + t * slant, v)
         }
     }
 
@@ -260,5 +345,13 @@ class ZapScene : GameScene() {
         private const val RING_RADIUS = 1.6
         private const val CROSS = 150
         private const val LIVES_DOT = 70
+
+        // Small matrix: half as far to crawl, off to the sides more often (a sight left in the middle misses most).
+        private val SMALL_CRAWL_S = doubleArrayOf(6.0, 4.6, 3.5)
+        private const val SMALL_SPREAD = 3.2
+        private const val SMALL_LOCK_S = 0.3
+        private const val SMALL_ZAP_S = 0.4
+        private val BUG_A = listOf("#.#", ".#.", "#.#")
+        private val BUG_B = listOf(".#.", "###", ".#.")
     }
 }

@@ -40,7 +40,7 @@ class ChargingScene(private val level: Int = 64, style: Int = 0, values: EffectV
         val t = o.lookTime(timeMs, baseMs)
         val lv = level.coerceIn(0, 100)
         val f = lv / 100.0
-        when (style) {
+        if (canvas.surface.compact) ChargingSmall.draw(canvas, style, t, lv, o) else when (style) {
             0 -> carryOn(canvas, t, lv)
             1 -> gather(canvas, t, lv, f)
             2 -> rise(canvas, t, lv, f)

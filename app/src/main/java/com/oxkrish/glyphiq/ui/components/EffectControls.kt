@@ -102,7 +102,7 @@ fun <T : Tunable> TunablePickerCard(
     more: List<T> = emptyList(),
     onSelect: (T) -> Unit,
 ) {
-    // Only what reads on this matrix (a small one leaves out the finest effects).
+    // Only what fits this matrix.
     val own = remember(all, surface) { all.filter { it.fits(surface) } }
     val more = remember(more, surface) { more.filter { it.fits(surface) } }
     val all = remember(own, more) { own + more }

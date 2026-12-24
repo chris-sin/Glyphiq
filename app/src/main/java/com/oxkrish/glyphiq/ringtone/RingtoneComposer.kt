@@ -60,7 +60,13 @@ import java.io.ByteArrayOutputStream
 class RingtoneComposer(private val context: Context, private val glyph: GlyphController) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    val surface: MatrixSurface get() = glyph.profile.surface as MatrixSurface
+
+    /** The phone this ringtone is for: fixed when its file is loaded, whatever is simulated afterwards. */
+    var madeFor by mutableStateOf(glyph.profile)
+        private set
+    val surface: MatrixSurface get() = madeFor.surface as MatrixSurface
+    /** Why these lights can't show on the back of this phone; null when they can. */
+    val offBack: String? get() = glyph.offBack(madeFor)
 
     private val noticeFlow = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
     val notices: SharedFlow<Notice> = noticeFlow
@@ -102,7 +108,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         private set
     var track by mutableStateOf<GlyphTrack?>(null)
         private set
-    var frame by mutableStateOf(GlyphFrame.blank(glyph.profile.surface))
+    var frame by mutableStateOf(GlyphFrame.blank(surface))
         private set
     var mirror by mutableStateOf(false)
         private set
@@ -145,7 +151,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     /** The trimmed part's picture as cell brightness, ready to become lights. */
     private var videoFrames: VideoDecoder.Frames? = null
 
-    val canMirror: Boolean get() = glyph.canMirror
+    val canMirror: Boolean get() = glyph.canMirror && offBack == null
 
     /** The live visualizer is using the matrix. */
     val glyphBusy: Boolean get() = glyph.liveOwnsMatrix
@@ -330,12 +336,12 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         val (info, lights) = withContext(Dispatchers.IO) {
             val stream = context.contentResolver.openInputStream(uri) ?: throw RingtoneFormatException("Could not open the file")
             val info = stream.use { OggOpusReader.read(it) }
-            info to RingtoneImport.classify(info.comments, surface.channelCount)
+            info to RingtoneImport.classify(info.comments, glyph.matrix.channelCount)
         }
         val matrix = when (lights) {
             is ImportedLights.Matrix -> lights
             is ImportedLights.OtherPhone -> throw RingtoneFormatException(
-                "this is a ${lights.phone} Glyph sound (${lights.columns} light zones), not a Phone (3) one",
+                "this is a ${lights.phone} Glyph sound (${lights.columns} light zones), not a ${glyph.profile.displayName} one",
             )
             ImportedLights.None -> throw RingtoneFormatException(
                 "this file has no Glyph light data. Use \"Create from a song\" to make one from it",
@@ -420,7 +426,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     }
 
     fun setMirroring(on: Boolean) {
-        mirror = on && glyph.canMirror
+        mirror = on && canMirror
         when {
             !mirror -> glyph.clearGlyphs()
             framing -> frameStep.show()
@@ -453,7 +459,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
                     OpusEncoder.encode(src.clip, jobs.progressTo(0.9f))
                 }
             }
-            ByteArrayOutputStream().also { RingtoneWriter.write(it, audio, t, glyph.profile, name, glyph.profile.composerDevice()) }.toByteArray()
+            ByteArrayOutputStream().also { RingtoneWriter.write(it, audio, t, madeFor, name, madeFor.composerDevice()) }.toByteArray()
         }
         jobs.status = "Writing the file…"
         // MediaStore may rename it ("name (1).ogg" when the name is taken): show the name it got.
@@ -540,12 +546,13 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         track = null
         videoFrames = null
         shownIndex = Int.MIN_VALUE
-        frame = GlyphFrame.blank(glyph.profile.surface)
+        frame = GlyphFrame.blank(surface)
         glyph.clearGlyphs()
     }
 
     /** Drops everything, including the trim step's file. */
     private fun resetAll() {
+        madeFor = glyph.profile
         resetPlayback()
         preview.release()
         trimInput = null

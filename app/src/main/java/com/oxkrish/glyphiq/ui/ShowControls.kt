@@ -43,14 +43,13 @@ fun ShowControls(
     ServiceControls(
         title = title,
         status = problem ?: when {
-            !glyph.connected -> NEEDS_PHONE
             playing -> listOfNotNull("Playing on the back", playingNote).joinToString(" · ")
-            else -> "Not playing"
+            else -> glyph.offBack() ?: "Not playing"
         },
         live = playing,
         problem = problem != null,
         running = playing,
-        supported = glyph.connected && ready,
+        supported = glyph.offBack() == null && ready,
         onStart = {
             glyph.setMirroring(false)
             GlyphShow.start(context, design = mode == ShowMode.DESIGN)

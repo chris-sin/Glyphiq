@@ -1,5 +1,6 @@
 package com.glyphiq.core.scene
 
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.EffectValues
@@ -96,6 +97,9 @@ abstract class ToyScene : MatrixScene(), Tunable {
 
     /** Everything the customiser shows: the toy's options, then Brightness. */
     val options: List<ToyOption> by lazy { toyOptions + BRIGHTNESS }
+
+    /** The [options] that act on [matrix]. */
+    open fun optionsOn(matrix: MatrixSurface): List<ToyOption> = options
 
     /** The option a long press of the Glyph Button steps through (null: the long press does something else). */
     open val lookKey: String? = null

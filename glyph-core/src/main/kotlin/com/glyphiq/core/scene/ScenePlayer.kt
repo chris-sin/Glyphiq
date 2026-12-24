@@ -15,7 +15,8 @@ fun interface GlyphOutput {
  */
 class ScenePlayer(
     val scene: GlyphScene,
-    val surface: GlyphSurface,
+    /** What the next frame is drawn for; may change while playing (another phone simulated). */
+    var surface: GlyphSurface,
     private val output: GlyphOutput,
 ) {
     init {

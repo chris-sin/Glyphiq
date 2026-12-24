@@ -2,9 +2,13 @@ package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.SlimDigits
+import com.glyphiq.core.render.SmallSprites
 import com.glyphiq.core.render.arc
 import com.glyphiq.core.render.breathe
+import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.comet
+import com.glyphiq.core.render.icon
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.turnsAt
 import com.glyphiq.core.scene.GlyphEvent
@@ -18,8 +22,6 @@ import kotlin.math.roundToInt
  * less, not charging) breathes.
  */
 class BatteryScene : ToyScene() {
-    override val paintsAtDesignSize get() = true
-
     override val id = "battery"
     override val title = "Battery"
     override val frameIntervalMs = 40L
@@ -70,10 +72,13 @@ class BatteryScene : ToyScene() {
         }
     }
 
+    /** Full, or breathing while the battery is low. */
+    private fun brightAt(timeMs: Long): Int =
+        if (on("low") && !charging && level <= 15) (90 + 165 * breathe(timeMs, 1600)).roundToInt() else 255
+
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         simulate(timeMs)
-        val low = on("low") && !charging && level <= 15
-        val bright = if (low) (90 + 165 * breathe(timeMs, 1600)).roundToInt() else 255
+        val bright = brightAt(timeMs)
         val anim = charging && on("charging")
         val number = on("number")
         val f = level / 100.0
@@ -112,6 +117,68 @@ class BatteryScene : ToyScene() {
                 if (number) canvas.textCentered(text, 18, 170)
             }
         }
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        simulate(timeMs)
+        val bright = brightAt(timeMs)
+        val anim = charging && on("charging")
+        val number = on("number")
+        val f = level / 100.0
+        val text = level.toString()
+        // While charging, the empty part fills up over and over.
+        val sweep = if (anim) f + (1 - f) * (timeMs % 1800) / 1800.0 else 0.0
+        fun middle() = when {
+            number -> SmallToys.inRing(canvas, text, bright)
+            anim -> canvas.icon(SmallSprites.BOLT)
+            else -> Unit
+        }
+        when (option(LOOK)) {
+            0 -> {
+                SmallToys.arc(canvas, f, bright)
+                if (anim) SmallToys.arc(canvas, sweep, SmallToys.MID)
+                middle()
+            }
+            1 -> {
+                // Twelve pairs of LEDs with a dark one between.
+                val rim = canvas.circlePath()
+                val lit = SmallToys.steps(f, 12)
+                rim.forEachIndexed { i, (x, y) ->
+                    val part = i / 3
+                    if (i % 3 != 0) canvas.light(x, y, if (part < lit) bright else if (anim && part == lit && timeMs % 1200 < 800) bright else SmallToys.MID / 2)
+                }
+                middle()
+            }
+            2 -> {
+                SmallToys.liquid(canvas, f, angle, if (anim) timeMs else null, bright)
+                if (number) SmallToys.onTop(canvas, SmallToys.digits(canvas, text, 4), bright)
+            }
+            3 -> {
+                if (level == 100) {
+                    canvas.rect(1, 2, 1, 7, bright)
+                    SlimDigits.draw(canvas, "00", 2, bright, cx = 7.0)
+                } else BigDigits.draw(canvas, text, 2, bright)
+                bar(canvas, 2, 10, 9, 1, f, sweep, bright, SmallToys.MID / 3)
+            }
+            else -> if (number) {
+                canvas.rect(2, 1, 8, 5, SmallToys.MID, filled = false)
+                canvas.rect(10, 2, 1, 3, SmallToys.MID)
+                bar(canvas, 3, 2, 6, 3, f, sweep, bright, 0)
+                SmallToys.light(canvas, SmallToys.digits(canvas, text, 7), bright)
+            } else {
+                canvas.rect(0, 3, 12, 7, 255, filled = false)
+                canvas.rect(12, 5, 1, 3, 255)
+                bar(canvas, 2, 5, 8, 3, f, sweep, bright, 0)
+            }
+        }
+        return true
+    }
+
+    /** A bar of [w] columns lit up to [f], at the middle level up to [sweep], the rest at [rest]. */
+    private fun bar(canvas: MatrixCanvas, x: Int, y: Int, w: Int, h: Int, f: Double, sweep: Double, bright: Int, rest: Int) {
+        val lit = SmallToys.steps(f, w)
+        val swept = SmallToys.steps(sweep, w)
+        for (i in 0 until w) canvas.rect(x + i, y, 1, h, if (i < lit) bright else if (i < swept) SmallToys.MID else rest)
     }
 
     /** Twenty segments around the edge, one per 5 %; while charging the next one fills softly. */

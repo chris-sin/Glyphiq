@@ -4,6 +4,7 @@ import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.render.PixelRasterizer
+import com.glyphiq.core.render.SmallText
 import com.glyphiq.core.render.TextBitmap
 import com.glyphiq.core.render.TextFont
 import com.glyphiq.core.render.TextRasterizers
@@ -21,7 +22,8 @@ enum class TextStyle(val label: String, val summary: String) {
  * Custom text on the matrix in one of the [TextStyle]s and a [TextFont]. [speed] 1..10: for the
  * scrolls the LEDs moved per second, for the others how long each letter or group stays (with a
  * short dark gap between them, so a repeated letter still reads as two). Letters come from
- * [TextRasterizers] once and are cached.
+ * [TextRasterizers] once and are cached. A small matrix has hand-drawn letters of its own
+ * ([SmallText]): a typeface shrunk to 13 LEDs blurs.
  */
 class TextScene(
     text: String,
@@ -47,6 +49,7 @@ class TextScene(
     private val letters = HashMap<Char, TextBitmap>()
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
+        if (canvas.surface.compact) return drawSmall(canvas, timeMs)
         when (style) {
             TextStyle.SCROLL -> scroll(canvas, timeMs, if (pixel) PixelFont.HEIGHT else SMALL_HEIGHT)
             TextStyle.BIG_SCROLL -> scroll(canvas, timeMs, BIG_HEIGHT)
@@ -75,8 +78,48 @@ class TextScene(
         }
     }
 
-    private fun scroll(canvas: MatrixCanvas, timeMs: Long, height: Int) {
-        val b = line ?: raster.render(text, font, height, null).also { line = it }
+    /** The styles on a small matrix: whole LEDs only, each letter clear of the round edge. */
+    private fun drawSmall(canvas: MatrixCanvas, timeMs: Long) {
+        fun letter(i: Int, size: SmallText.Size): TextBitmap {
+            val s = marks[i]
+            return smallLetters.getOrPut(s) { SmallText.render(s, font, size) }
+        }
+        when (style) {
+            TextStyle.SCROLL, TextStyle.BIG_SCROLL -> scroll(canvas, timeMs) {
+                SmallText.render(text, font, if (style == TextStyle.SCROLL) SmallText.Size.LINE else SmallText.Size.BIG)
+            }
+            TextStyle.ONE_BY_ONE -> {
+                val shown = marks.indices.filter { marks[it].isNotBlank() }
+                if (shown.isEmpty()) return
+                val (index, visible) = slot(timeMs, shown.size)
+                if (!visible) return
+                val b = letter(shown[index], SmallText.Size.BIG)
+                blit(canvas, b, (canvas.size - b.width) / 2, (canvas.size - b.height) / 2)
+            }
+            TextStyle.FOUR_UP -> {
+                val (index, visible) = slot(timeMs, (marks.size + 3) / 4)
+                if (!visible) return
+                for (i in 0 until 4) {
+                    val at = index * 4 + i
+                    if (at >= marks.size || marks[at].isBlank()) continue
+                    val b = letter(at, SmallText.Size.QUARTER)
+                    // Mirrored about the middle column; the narrow styles huddle closer to it.
+                    val out = QUARTER_X + (SmallText.QUARTER_WIDTH - b.width) / 2 + (if (font == TextFont.CONDENSED || font == TextFont.PIXEL || font == TextFont.NDOT) 1 else 0)
+                    blit(canvas, b, if (i % 2 == 0) out else canvas.size - out - b.width, if (i < 2) 1 else canvas.size - 1 - b.height)
+                }
+            }
+        }
+    }
+
+    /** The text letter by letter (a surrogate pair is one). */
+    private val marks by lazy { text.codePoints().toArray().map { String(Character.toChars(it)) } }
+    private val smallLetters = HashMap<String, TextBitmap>()
+
+    private fun scroll(canvas: MatrixCanvas, timeMs: Long, height: Int) =
+        scroll(canvas, timeMs) { raster.render(text, font, height, null) }
+
+    private inline fun scroll(canvas: MatrixCanvas, timeMs: Long, render: () -> TextBitmap) {
+        val b = line ?: render().also { line = it }
         val travel = canvas.size + b.width
         val offset = ((timeMs / stepMs) % travel).toInt()
         blit(canvas, b, canvas.size - offset, (canvas.size - b.height) / 2)
@@ -105,6 +148,8 @@ class TextScene(
         private const val BIG_HEIGHT = 15
         private const val BOX_W = 6
         private const val BOX_H = 10
+        /** Left edge of the left letters four at a time on a small matrix: where its second row starts. */
+        private const val QUARTER_X = 2
         private const val MIN_COVERAGE = 0.06f
 
         /**

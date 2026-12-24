@@ -46,7 +46,7 @@ import kotlin.math.sin
  */
 internal object ScreenLooks {
     private const val FULL = 255
-    private val WORDS = listOf("WAKE", "UP!", "RISE", "TIME")
+    internal val WORDS = listOf("WAKE", "UP!", "RISE", "TIME")
 
     /** Half the closed curtains' seam, in LEDs. */
     private const val SEAM = 0.6
@@ -108,11 +108,13 @@ internal object ScreenLooks {
     val shutterOpen = own(
         "unlock-shutter", "Shutter", "Camera blades twist open from the middle", MomentSection.UNLOCK, 1800,
         LookParams.BLADES,
+        small = ScreenLooksSmall::shutterOpen,
     ) { c, t, m -> c.shutter(easeOut(window(t, 200, 1400)), m.num("blades", 6f).toInt(), m) }
 
     val padlockOpen = own(
         "unlock-padlock", "Padlock", "The shackle pops up and swings open", MomentSection.UNLOCK, 2000,
         LookParams.KEYHOLE,
+        small = ScreenLooksSmall::padlockOpen,
     ) { c, t, m ->
         c.padlock(11.0, 2.2 * easeOut(window(t, 300, 700)), smooth(window(t, 700, 1300)), FULL, m.flag("keyhole"))
         c.rim(m.shade(70))
@@ -121,6 +123,7 @@ internal object ScreenLooks {
     val keyhole = own(
         "keyhole", "Keyhole", "A key turns in the keyhole and light floods out of it", MomentSection.UNLOCK, 2200,
         EffectParam.toggle("flood", "Light floods out", true, LOOK),
+        small = ScreenLooksSmall::keyhole,
     ) { c, t, m ->
         val turn = smooth(window(t, 300, 900)) * 0.25
         val flood = if (m.flag("flood")) easeOut(window(t, 1000, 1900)) * 12 else 0.0
@@ -134,6 +137,7 @@ internal object ScreenLooks {
     val sunrise = own(
         "sunrise", "Sunrise", "The sun climbs over the horizon and fans out its rays", MomentSection.UNLOCK, 2400,
         LookParams.RAYS,
+        small = ScreenLooksSmall::sunrise,
     ) { c, t, m ->
         val rise = easeOut(window(t, 0, 1400))
         val cy = 20 - 9 * rise
@@ -143,6 +147,7 @@ internal object ScreenLooks {
     val lotus = own(
         "lotus", "Lotus", "Petals fan open from the bottom like a lotus waking", MomentSection.UNLOCK, 2200,
         EffectParam("petals", "Petals", 3f, 7f, 5f, 1f),
+        small = ScreenLooksSmall::lotus,
     ) { c, t, m ->
         val n = m.num("petals", 5f).toInt()
         val open = easeOut(window(t, 100, 1500))
@@ -164,6 +169,7 @@ internal object ScreenLooks {
     val curtainOpen = own(
         "curtain-open", "Curtain", "Two curtains draw apart onto a bright ring", MomentSection.UNLOCK, 2000,
         EffectParam.choice("direction", "Opens", listOf("Sideways", "Up and down"), 0, LOOK),
+        small = ScreenLooksSmall::curtainOpen,
     ) { c, t, m ->
         // The seam shows while closed, so opening moves its edges rather than lighting new ones at once.
         val gap = SEAM + (12.5 - SEAM) * easeOut(window(t, 300, 1400))
@@ -177,6 +183,7 @@ internal object ScreenLooks {
     val boot = own(
         "boot", "Boot", "Dots switch on along a spiral, then a ring closes round them", MomentSection.UNLOCK, 2200,
         EffectParam("dots", "Dots", 12f, 40f, 24f, 1f),
+        small = ScreenLooksSmall::boot,
     ) { c, t, m ->
         val n = m.num("dots", 24f).toInt()
         for (i in 0 until n) {
@@ -192,6 +199,7 @@ internal object ScreenLooks {
     val waveHello = own(
         "wave-hello", "Wave hello", "A hand waves hello", MomentSection.UNLOCK, 2200,
         EffectParam("waves", "Waves", 1f, 3f, 2f, 1f),
+        small = ScreenLooksSmall::waveHello,
     ) { c, t, m ->
         val waves = m.num("waves", 2f)
         val q = window(t, 200, 1800)
@@ -212,6 +220,7 @@ internal object ScreenLooks {
     val wakeEye = own(
         "wake-eye", "Waking eye", "An eye opens, looks around and blinks", MomentSection.UNLOCK, 2400,
         EffectParam.toggle("blink", "Blink", true, LOOK),
+        small = ScreenLooksSmall::wakeEye,
     ) { c, t, m ->
         var open = easeOut(window(t, 100, 800))
         if (m.flag("blink") && t in 1700..1950) open *= abs(cos(PI * (t - 1700) / 250.0))
@@ -223,6 +232,7 @@ internal object ScreenLooks {
     val powerOn = own(
         "power-on", "Power on", "The power symbol draws itself and a ring lights round it", MomentSection.UNLOCK, 2000,
         LookParams.RING,
+        small = ScreenLooksSmall::powerOn,
     ) { c, t, m ->
         c.power(12.0, 13.0, 5.5, easeOut(window(t, 100, 800)), easeOut(window(t, 600, 1000)), FULL)
         if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, 0.0, easeOut(window(t, 900, 1500)), FULL)
@@ -234,11 +244,13 @@ internal object ScreenLooks {
     val shutterClose = own(
         "lock-shutter", "Shutter", "Camera blades twist shut over the middle", MomentSection.LOCK, 1600,
         LookParams.BLADES,
+        small = ScreenLooksSmall::shutterClose,
     ) { c, t, m -> c.shutter(1 - easeOut(window(t, 100, 1000)), m.num("blades", 6f).toInt(), m) }
 
     val padlockSnap = own(
         "lock-padlock", "Padlock", "The open shackle swings round and snaps shut", MomentSection.LOCK, 1800,
         LookParams.KEYHOLE,
+        small = ScreenLooksSmall::padlockSnap,
     ) { c, t, m ->
         val shut = smooth(window(t, 200, 800))
         val snap = easeOut(window(t, 800, 1000))
@@ -250,6 +262,7 @@ internal object ScreenLooks {
     val sunset = own(
         "sunset", "Sunset", "The sun slips under the horizon and the stars come out", MomentSection.LOCK, 2400,
         LookParams.STARS,
+        small = ScreenLooksSmall::sunset,
     ) { c, t, m ->
         val cy = 10 + 11 * smooth(window(t, 0, 1500))
         c.sunOverSea(cy, 0, 0.0, t, m)
@@ -259,6 +272,7 @@ internal object ScreenLooks {
     val tvOff = own(
         "tv-off", "TV off", "The picture squashes into a line, then a dot, like an old TV", MomentSection.LOCK, 1600,
         EffectParam.toggle("dot", "Last dot", true, LOOK),
+        small = ScreenLooksSmall::tvOff,
     ) { c, t, m ->
         val h = 1 - smooth(window(t, 250, 700))
         val w = 1 - smooth(window(t, 700, 1000))
@@ -270,6 +284,7 @@ internal object ScreenLooks {
     val goodnight = own(
         "goodnight", "Goodnight", "A crescent moon while the stars go out one by one", MomentSection.LOCK, 2400,
         EffectParam("stars", "Stars", 3f, 8f, 6f, 1f),
+        small = ScreenLooksSmall::goodnight,
     ) { c, t, m ->
         c.moon(10.0, 12.0, 6.0, 3.2, FULL)
         c.area(m.shade(60)) { u, v -> hypot(u - 10, v - 12) <= 6 }
@@ -283,6 +298,7 @@ internal object ScreenLooks {
     val sleepyEye = own(
         "sleepy-eye", "Sleepy eye", "An eye grows heavy and closes, then z's drift up", MomentSection.LOCK, 2400,
         LookParams.ZZZ,
+        small = ScreenLooksSmall::sleepyEye,
     ) { c, t, m ->
         val open = 1 - smooth(window(t, 200, 1300)) + 0.25 * sin(PI * window(t, 500, 800))
         c.eye(12.0, 13.0, 9.0, open.coerceIn(0.0, 1.0), 0.0, FULL)
@@ -296,6 +312,7 @@ internal object ScreenLooks {
     val spiralIn = own(
         "spiral-in", "Spiral in", "Dots swirl into the middle and vanish", MomentSection.LOCK, 1800,
         EffectParam("arms", "Arms", 1f, 4f, 3f, 1f),
+        small = ScreenLooksSmall::spiralIn,
     ) { c, t, m ->
         val arms = m.num("arms", 3f).toInt()
         for (a in 0 until arms) for (k in 0 until 5) {
@@ -312,6 +329,7 @@ internal object ScreenLooks {
     val fold = own(
         "fold", "Fold", "The circle folds in half, then in half again, and is gone", MomentSection.LOCK, 1800,
         EffectParam.toggle("crease", "Crease first", true, LOOK),
+        small = ScreenLooksSmall::fold,
     ) { c, t, m ->
         val start = if (m.flag("crease")) 350L else 0L
         c.folded(1 - smooth(window(t, start, start + 500)), 1 - smooth(window(t, start + 500, start + 1000)), m)
@@ -320,6 +338,7 @@ internal object ScreenLooks {
     val shield = own(
         "shield", "Shield", "A shield draws itself and a check mark seals it", MomentSection.LOCK, 2000,
         EffectParam.toggle("check", "Check mark", true, LOOK),
+        small = ScreenLooksSmall::shield,
     ) { c, t, m ->
         fun inside(u: Double, v: Double) = v in 4.0..20.0 && abs(u - 12) <= if (v < 12) 7.0 else 7.0 * (1 - ((v - 12) / 8.0).pow(1.6))
         val reveal = easeOut(window(t, 0, 900))
@@ -334,6 +353,7 @@ internal object ScreenLooks {
     val powerDown = own(
         "power-down", "Power down", "The power symbol unwinds and its line sinks away", MomentSection.LOCK, 1800,
         LookParams.RING,
+        small = ScreenLooksSmall::powerDown,
     ) { c, t, m ->
         c.power(12.0, 13.0, 5.5, 1 - smooth(window(t, 300, 1100)), 1 - smooth(window(t, 900, 1300)), FULL)
         if (t >= 1150) c.dot(12.0, 13.0, 1.0, FULL)
@@ -346,6 +366,7 @@ internal object ScreenLooks {
     val bellSwing = own(
         "bell-swing", "Bell", "A bell swings to and fro, sound waves rippling off each side", MomentSection.ALARM, 1200,
         LookParams.SOUND_WAVES,
+        small = AlarmLooksSmall::bell,
     ) { c, t, m ->
         val phase = sin(2 * PI * t / 1200.0)
         c.bell(12.0, 4.0, 0.4 * phase, FULL, -0.25 * phase)
@@ -358,6 +379,7 @@ internal object ScreenLooks {
     val alarmClock = own(
         "alarm-clock", "Alarm clock", "A twin-bell clock rattles on the spot", MomentSection.ALARM, 1000,
         EffectParam("rattle", "Rattle", 0f, 1f, 0.6f, unit = "%"),
+        small = AlarmLooksSmall::alarmClock,
     ) { c, t, m ->
         val k = m.num("rattle", 0.6f)
         val dx = k * 0.9 * (if ((t / 60) % 2 == 0L) 1 else -1)
@@ -373,6 +395,7 @@ internal object ScreenLooks {
     val beacon = own(
         "beacon", "Beacon", "A siren light turns, its beam sweeping round", MomentSection.ALARM, 1400,
         EffectParam("beams", "Beams", 1f, 2f, 1f, 1f),
+        small = AlarmLooksSmall::beacon,
     ) { c, t, m ->
         val beams = m.num("beams", 1f).toInt()
         val turn = t / 1400.0
@@ -395,6 +418,7 @@ internal object ScreenLooks {
     val wakeSun = own(
         "wake-sun", "Slow sunrise", "A sun rises slowly over and over, its rays brightening", MomentSection.ALARM, 4000,
         LookParams.RAYS,
+        small = AlarmLooksSmall::wakeSun,
     ) { c, t, m ->
         val q = (t % 4000) / 4000.0
         val cy = 20 - 10 * smooth(q * 1.4)
@@ -404,6 +428,7 @@ internal object ScreenLooks {
     val timerSweep = own(
         "timer-sweep", "Timer", "A hand sweeps round the dial, the ring filling behind it", MomentSection.ALARM, 2000,
         EffectParam.toggle("ticks", "Hour marks", true, LOOK),
+        small = AlarmLooksSmall::timer,
     ) { c, t, m ->
         val q = (t % 2000) / 2000.0
         c.progressRing(q, FULL, m.shade(60))
@@ -419,6 +444,7 @@ internal object ScreenLooks {
     val kitchenTimer = own(
         "kitchen-timer", "Kitchen timer", "A dial ticks round step by step", MomentSection.ALARM, 2400,
         EffectParam("steps", "Steps", 4f, 12f, 8f, 1f),
+        small = AlarmLooksSmall::kitchenTimer,
     ) { c, t, m ->
         val n = m.num("steps", 8f).toInt()
         val step = (t % 2400) * n / 2400
@@ -436,6 +462,7 @@ internal object ScreenLooks {
     val edgePulse = own(
         "edge-pulse", "Edge pulse", "The edge pulses twice a second, rings echoing inward", MomentSection.ALARM, 1000,
         EffectParam("rings", "Rings", 1f, 3f, 2f, 1f),
+        small = AlarmLooksSmall::edgePulse,
     ) { c, t, m ->
         val n = m.num("rings", 2f).toInt()
         for (k in 0 until n) {
@@ -448,6 +475,7 @@ internal object ScreenLooks {
     val bouncingWord = own(
         "bouncing-word", "Bouncing word", "Its letters hop one after another", MomentSection.ALARM, 1600,
         EffectParam.choice("word", "Word", WORDS, 0, LOOK),
+        small = AlarmLooksSmall::word,
     ) { c, t, m ->
         val word = WORDS[m.num("word").toInt().coerceIn(0, WORDS.size - 1)]
         c.spell(word, FULL) { i ->
@@ -460,6 +488,7 @@ internal object ScreenLooks {
     val soundWaves = own(
         "sound-waves", "Sound waves", "A bell in the middle sends waves out to both sides", MomentSection.ALARM, 1200,
         EffectParam("waves", "Waves", 2f, 4f, 3f, 1f),
+        small = AlarmLooksSmall::soundWaves,
     ) { c, t, m ->
         c.bell(12.0, 6.0, 0.0, FULL, size = 0.8)
         val n = m.num("waves", 3f).toInt()
@@ -473,6 +502,7 @@ internal object ScreenLooks {
     val raysBurst = own(
         "rays-burst", "Wake-up burst", "A sun whose rays burst out on every beat", MomentSection.ALARM, 1200,
         LookParams.RAYS,
+        small = AlarmLooksSmall::burst,
     ) { c, t, m ->
         val q = (t % 600) / 600.0
         c.dot(12.0, 12.0, 3.2, FULL)

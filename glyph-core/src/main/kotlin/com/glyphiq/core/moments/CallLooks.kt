@@ -28,8 +28,8 @@ import kotlin.math.sin
 internal object CallLooks {
     private const val FULL = 255
 
-    private fun own(id: String, title: String, description: String, vararg params: EffectParam, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
-        OwnLooks.own(id, title, description, MomentSection.IN_CALL, 4000, *params, draw = draw)
+    private fun own(id: String, title: String, description: String, vararg params: EffectParam, small: SmallDraw, draw: (MatrixCanvas, Long, MomentFrame) -> Unit) =
+        OwnLooks.own(id, title, description, MomentSection.IN_CALL, 4000, *params, small = small, draw = draw)
 
     /** Gently up and down, 0..1, once every [ms]. */
     private fun sway(t: Long, ms: Double, phase: Double = 0.0) = 0.5 + 0.5 * sin(2 * PI * t / ms + phase)
@@ -41,6 +41,7 @@ internal object CallLooks {
         "call-timer", "Call timer", "The edge fills round as the call goes on, a dot for each full round",
         EffectParam.choice("round", "One round", listOf("10 s", "30 s", "1 min"), 2, LOOK),
         EffectParam.toggle("hand", "Hand", true, LOOK),
+        small = CallLooksSmall::timer,
     ) { c, t, m ->
         val ms = listOf(10_000L, 30_000L, 60_000L)[m.num("round", 2f).toInt().coerceIn(0, 2)]
         val q = (t % ms).toDouble() / ms
@@ -61,6 +62,7 @@ internal object CallLooks {
     val chat = own(
         "call-chat", "Chat", "Two speech bubbles taking turns to swell",
         EffectParam.toggle("dots", "Dots inside", true, LOOK),
+        small = CallLooksSmall::chat,
     ) { c, t, m ->
         for (side in 0..1) {
             val s = sway(t, 3000.0, side * PI)
@@ -79,6 +81,7 @@ internal object CallLooks {
     val handset = own(
         "call-handset", "Handset", "A receiver with sound waves flowing gently out of it",
         EffectParam("waves", "Waves", 1f, 3f, 2f, 1f),
+        small = CallLooksSmall::handset,
     ) { c, t, m ->
         c.receiver(12.0, 13.0, 0.9)
         val n = m.num("waves", 2f).toInt()
@@ -93,6 +96,7 @@ internal object CallLooks {
     val voice = own(
         "call-voice", "Voice line", "A soft wave across the middle, like a voice speaking",
         EffectParam("height", "Height", 2f, 6f, 4f, 1f),
+        small = CallLooksSmall::voice,
     ) { c, t, m ->
         val h = m.num("height", 4f).toDouble()
         val pts = (0..24).map { x ->
@@ -107,6 +111,7 @@ internal object CallLooks {
         "call-duet", "Duet", "Two dots circling each other, as two voices do",
         EffectParam("apart", "Distance", 3f, 8f, 5f, 1f),
         EffectParam.toggle("trail", "Trails", true, LOOK),
+        small = CallLooksSmall::duet,
     ) { c, t, m ->
         val r = m.num("apart", 5f).toDouble()
         val a = t / 5000.0
@@ -121,6 +126,7 @@ internal object CallLooks {
     val tinCans = own(
         "call-string", "Tin cans", "Two tin cans joined by a string that hums as you talk",
         EffectParam("hum", "Hum", 0f, 1f, 0.5f, group = LOOK, unit = "%"),
+        small = CallLooksSmall::tinCans,
     ) { c, t, m ->
         for (cx in listOf(4.5, 19.5)) {
             c.outlined(m.shade(50)) { u, v -> abs(u - cx) <= 2.5 && v in 9.0..15.0 }
@@ -133,6 +139,7 @@ internal object CallLooks {
     val onAir = own(
         "call-on-air", "On air", "ON AIR, its frame glowing slowly brighter and dimmer",
         EffectParam.toggle("frame", "Frame", true, LOOK),
+        small = CallLooksSmall::onAir,
     ) { c, t, m ->
         c.textCentered("ON", (c.unit * 7).roundToInt())
         c.textCentered("AIR", (c.unit * 13).roundToInt())
@@ -144,6 +151,7 @@ internal object CallLooks {
     val signal = own(
         "call-signal", "Signal", "Signal bars filling up one by one, over and over",
         EffectParam("bars", "Bars", 3f, 5f, 4f, 1f),
+        small = CallLooksSmall::signal,
     ) { c, t, m ->
         val n = m.num("bars", 4f).toInt()
         val lit = 1 + ((t % 3200) * n / 3200).toInt()
@@ -159,6 +167,7 @@ internal object CallLooks {
     val satellite = own(
         "call-satellite", "Satellite", "A satellite circling the globe, carrying your call",
         EffectParam("orbits", "Satellites", 1f, 2f, 1f, 1f),
+        small = CallLooksSmall::satellite,
     ) { c, t, m ->
         c.outlined(m.shade(60)) { u, v -> hypot(u - 12, v - 12) <= 5.0 }
         c.stroke(7.5, 12.0, 16.5, 12.0, FULL)
@@ -173,6 +182,7 @@ internal object CallLooks {
     val equaliser = own(
         "call-eq", "Voice bars", "A row of bars rising and falling softly with the voice",
         EffectParam("bars", "Bars", 5f, 9f, 7f, 1f),
+        small = CallLooksSmall::equaliser,
     ) { c, t, m ->
         val n = m.num("bars", 7f).toInt()
         for (i in 0 until n) {

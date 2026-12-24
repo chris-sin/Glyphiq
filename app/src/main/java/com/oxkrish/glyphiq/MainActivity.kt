@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.oxkrish.glyphiq.glyph.GlyphBackends
 import com.oxkrish.glyphiq.glyph.MatrixOwners
+import com.oxkrish.glyphiq.glyph.ThisPhone
 import com.oxkrish.glyphiq.ringtone.ComposerNotices
 import com.oxkrish.glyphiq.ringtone.RingtoneComposer
 import com.oxkrish.glyphiq.ringtone.RingtoneComposerScreen
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
             view.animate().alpha(0f).setDuration(SPLASH_FADE_MS).withEndAction { view.remove() }.start()
         }
         enableEdgeToEdge()
+        // A fresh open never simulates; Android rebuilding the screen keeps it. (A quick reopen gets here before the old onDestroy.)
+        if (savedInstanceState == null) ThisPhone.simulated = null
         glyph = GlyphController(this)
         settings = AppSettings(this)
         settings.applyNightMode()
@@ -340,6 +343,7 @@ class MainActivity : ComponentActivity() {
         if (isFinishing) {
             AppIdentity.applyPending(this) // backed out of the app
             DeveloperMode.lock() // developer options are hidden again next time
+            glyph.simulate(null) // and lights still running go back to this phone's size
         }
         if (composerLazy.isInitialized()) composer.close()
         glyph.release()

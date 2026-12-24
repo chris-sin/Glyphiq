@@ -1,5 +1,6 @@
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.glyph.holds
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -15,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.glyphiq.core.device.DeviceProfile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -99,7 +101,7 @@ internal fun ShowCard(
         onClick = { onNavigate(page) },
         modifier = modifier,
         checked = on,
-        toggleEnabled = connected,
+        toggleEnabled = connected || on, // what plays can always be switched off
         onCheckedChange = { start ->
             when {
                 !start -> GlyphShow.stop(context)
@@ -147,11 +149,16 @@ internal fun CardPair(first: @Composable (Modifier) -> Unit, second: (@Composabl
 }
 
 @Composable
-internal fun StatusLine(status: DeviceStatus, modifier: Modifier = Modifier) {
+internal fun StatusLine(status: DeviceStatus, simulated: DeviceProfile?, modifier: Modifier = Modifier) {
     val (dot, text) = when (status) {
-        DeviceStatus.PreviewOnly -> MaterialTheme.colorScheme.outline to "Preview only · not a Nothing phone"
+        DeviceStatus.PreviewOnly -> MaterialTheme.colorScheme.outline to
+            (simulated?.let { "${it.displayName} (simulated) · Preview only" } ?: "Preview only · not a Nothing phone")
         DeviceStatus.Connecting -> MaterialTheme.colorScheme.outline to "Starting the Glyph Matrix…"
-        is DeviceStatus.Connected -> MaterialTheme.colorScheme.onSurface to "${status.profile.displayName} · Glyph Matrix ready"
+        is DeviceStatus.Connected -> MaterialTheme.colorScheme.onSurface to when {
+            simulated == null -> "${status.profile.displayName} · Glyph Matrix ready"
+            status.profile.holds(simulated) -> "${simulated.displayName} (simulated) · Glyph Matrix ready"
+            else -> "${simulated.displayName} (simulated) · On screen only"
+        }
         is DeviceStatus.Failed -> NothingRed to "Glyph unavailable · ${status.reason}"
     }
     StatusText(text, modifier, dot)

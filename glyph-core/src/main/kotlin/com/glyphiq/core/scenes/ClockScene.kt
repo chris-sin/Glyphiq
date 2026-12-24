@@ -3,10 +3,14 @@ package com.glyphiq.core.scenes
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.arc
+import com.glyphiq.core.render.circlePath
+import com.glyphiq.core.render.mid
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scenes.faces.FaceScene
+import com.glyphiq.core.scenes.faces.FacesSmall
+import com.glyphiq.core.scenes.faces.WallTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -80,6 +84,59 @@ class ClockScene : FaceScene() {
         }
     }
 
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        val t = now(timeMs)
+        val marks = on("marks")
+        val minutes = t.minute / 60.0
+        val hours = (t.hour % 12 + minutes) / 12
+        when (option(FACE)) {
+            0 -> {
+                if (marks) SmallToys.marks(canvas, SmallToys.MID, 0)
+                FacesSmall.numbers(canvas, hourText(t), two(t.minute))
+            }
+            1 -> {
+                if (marks) SmallToys.marks(canvas, 255, SmallToys.MID)
+                hand(canvas, hours, 3.0)
+                hand(canvas, minutes, 5.0)
+            }
+            2 -> {
+                // The hour in the middle; the minutes a moon on its orbit, the edge.
+                canvas.rim(SmallToys.MID / 2)
+                if (marks) SmallToys.marks(canvas, SmallToys.MID * 3 / 2, 0)
+                val rim = canvas.circlePath()
+                val at = (minutes * rim.size).roundToInt()
+                for (i in at - 1..at + 1) rim[Math.floorMod(i, rim.size)].let { (x, y) -> canvas.light(x, y, 255) }
+                SmallToys.inRing(canvas, hourText(t), 255)
+            }
+            3 -> {
+                if (marks) SmallToys.marks(canvas, SmallToys.MID, SmallToys.MID)
+                SmallToys.arc(canvas, minutes, 255)
+                SmallToys.inRing(canvas, hourText(t), 255)
+            }
+            else -> smallSky(canvas, t)
+        }
+        if (on("seconds") && option(FACE) < 4) SmallToys.rimDot(canvas, t.second / 60)
+        return true
+    }
+
+    private fun hand(canvas: MatrixCanvas, turns: Double, length: Double) {
+        val (x, y) = canvas.pointAt(length, turns)
+        canvas.line(canvas.mid, canvas.mid, x.roundToInt(), y.roundToInt())
+    }
+
+    /** The sun or moon over the horizon, which fills with the minutes; the hour under it. */
+    private fun smallSky(canvas: MatrixCanvas, t: WallTime) {
+        val hours = t.dayMs / 3_600_000.0
+        val day = hours in 6.0..18.0
+        val p = if (day) (hours - 6) / 12 else ((hours + 6) % 24) / 12
+        val x = (canvas.center - cos(PI * p) * 3).roundToInt()
+        val y = (HORIZON - sin(PI * p) * 4).roundToInt()
+        SmallToys.sky(canvas, day, x, y, HORIZON, (t.dayMs / 1000).toInt())
+        val lit = (t.minute * canvas.size / 60.0).roundToInt()
+        for (i in 0 until canvas.size) canvas.light(i, HORIZON, if (i < lit) 255 else SmallToys.MID / 2)
+        canvas.textCentered(hourText(t), HORIZON + 2)
+    }
+
     private fun sky(canvas: MatrixCanvas, local: Long, time: String) {
         val horizon = 14
         val c = canvas.center
@@ -108,5 +165,7 @@ class ClockScene : FaceScene() {
 
     companion object {
         const val FACE = "face"
+        /** The row the small Sky face's horizon is on. */
+        private const val HORIZON = 5
     }
 }

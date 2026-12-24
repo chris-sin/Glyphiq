@@ -4,6 +4,9 @@ import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.render.SlimDigits
+import com.glyphiq.core.render.SmallSprites
+import com.glyphiq.core.render.icon
+import com.glyphiq.core.render.mid
 import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scenes.two
 import kotlin.math.ceil
@@ -28,16 +31,6 @@ private const val SECONDARY = 200
 private fun numericDate(t: WallTime, monthFirst: Boolean) =
     if (monthFirst) "${two(t.month)}.${two(t.day)}" else "${two(t.day)}.${two(t.month)}"
 
-/**
- * A page of two lines on a small matrix: [upper] on rows 2-6 (where three letters fit whole) and
- * [lower] right under it, on rows 7-11.
- */
-private fun pageOf(canvas: MatrixCanvas, upper: String, lower: String) {
-    val lowerRow = (canvas.size - 2 * PixelFont.HEIGHT - 1) / 2 + PixelFont.HEIGHT + 1
-    canvas.textCentered(upper, lowerRow - PixelFont.HEIGHT, 255)
-    canvas.textCentered(lower, lowerRow, 255)
-}
-
 /** The weekday on top, the time, the date below. */
 class DateFace : FaceScene() {
     override val id = "face-date"
@@ -55,13 +48,16 @@ class DateFace : FaceScene() {
         canvas.textCentered(numericDate(t, option("order") == 1), BOTTOM, SECONDARY)
     }
 
-    /** The weekday over the day of the month (or the day over the month, in the Date order). */
+    /** The time beside the week (today bright), taking turns with the weekday and the date. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         val t = now(timeMs)
         when {
-            on("weekday") -> pageOf(canvas, t.weekday, t.day.toString())
-            option("order") == 1 -> pageOf(canvas, two(t.month), two(t.day))
-            else -> pageOf(canvas, two(t.day), two(t.month))
+            !FacesSmall.infoTurn(t) -> {
+                FacesSmall.numbers(canvas, hourText(t), two(t.minute))
+                if (on("weekday")) FacesSmall.week(canvas, t)
+            }
+            on("weekday") && t.minute % 2 == 1 -> FacesSmall.weekdayPage(canvas, t)
+            else -> FacesSmall.datePage(canvas, t, option("order") == 1)
         }
         return true
     }
@@ -99,10 +95,15 @@ class BatteryFace : FaceScene() {
         }
     }
 
-    /** The time, the battery round the outline (every other LED while charging). */
+    /** The time beside a battery (a bolt while charging), taking turns with the level in numbers. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        stackedTime(canvas, now(timeMs))
-        if (on("percent") || on("bar")) rimArc(canvas, battery / 100.0, if (charging) 2 else 1)
+        val t = now(timeMs)
+        if (on("percent") && FacesSmall.infoTurn(t)) {
+            FacesSmall.batteryPage(canvas, battery, charging)
+        } else {
+            FacesSmall.numbers(canvas, hourText(t), two(t.minute), beside = on("bar"))
+            if (on("bar")) if (charging) FacesSmall.icon(canvas, FacesSmall.BOLT) else FacesSmall.battery(canvas, battery)
+        }
         return true
     }
 
@@ -136,11 +137,12 @@ class CalendarFace : FaceScene() {
         if (on("weekday")) canvas.textCentered(t.weekday, 19, SECONDARY)
     }
 
-    /** The month over the day, with the binder rings at the top edge. */
+    /** The month (in turns, the weekday) over the day in thick digits, with the binder rings at the top edge. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         val t = now(timeMs)
-        pageOf(canvas, t.monthName, t.day.toString())
-        if (on("rings")) for (x in listOf(canvas.size / 2 - 2, canvas.size / 2 + 2)) canvas.light(x, 0, 255)
+        val letters = if (on("weekday") && FacesSmall.infoTurn(t)) t.weekday else t.monthName
+        FacesSmall.page(canvas, letters, t.day.toString(), BoldSmallDigits)
+        if (on("rings")) for (x in listOf(canvas.mid - 2, canvas.mid + 2)) canvas.light(x, 0)
         return true
     }
 }
@@ -180,12 +182,33 @@ class AlarmFace : FaceScene() {
         val BELL = listOf("..#..", ".###.", ".###.", "#####", "..#..")
     }
 
-    /** The time, and the alarm as a dot on the outline where the hour hand will point when it rings. */
+    /** The time beside a dim bell; in turns, the bell bright and the alarm dim, so the two are never mixed up (an hourglass with the time left). */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        stackedTime(canvas, now(timeMs))
+        val t = now(timeMs)
         val a = alarm()
-        val left = untilAlarm(timeMs)
-        if (a != null && left != null && left in 0 until DAY_MS) rimDot(canvas, ((a.hour % 12) + a.minute / 60.0) / 12)
+        val left = untilAlarm(timeMs)?.takeIf { it >= 0 }
+        val timeLeft = option("show") == 1
+        when {
+            a == null || left == null -> {
+                val date = option("none") == 0
+                if (date && FacesSmall.infoTurn(t)) return true.also { FacesSmall.weekdayPage(canvas, t) }
+                FacesSmall.numbers(canvas, hourText(t), two(t.minute))
+                if (date) FacesSmall.week(canvas, t)
+            }
+            !FacesSmall.infoTurn(t) -> {
+                FacesSmall.numbers(canvas, hourText(t), two(t.minute), beside = true)
+                FacesSmall.icon(canvas, FacesSmall.BELL, FacesSmall.MID)
+            }
+            timeLeft && left >= DAY_MS -> {
+                SmallCaps.draw(canvas, a.weekday, FacesSmall.UPPER + 1)
+                canvas.icon(SmallSprites.MINI_BELL, cy = FacesSmall.LOWER + 2)
+            }
+            else -> {
+                val (upper, lower) = if (timeLeft) (left / 3_600_000).toString() to left / 60_000 % 60 else hourText(a) to a.minute
+                FacesSmall.numbers(canvas, upper, two(lower.toInt()), beside = true, level = FacesSmall.MID)
+                FacesSmall.icon(canvas, if (timeLeft) FacesSmall.GLASS else FacesSmall.BELL)
+            }
+        }
         return true
     }
 }
@@ -201,10 +224,15 @@ class GlanceFace : FaceScene() {
         ToyOption.toggle("battery", "Battery"),
     )
 
-    /** The time, the battery round the outline in dots. */
+    /** The time between the battery, filling both sides from below, taking turns with the day. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        stackedTime(canvas, now(timeMs))
-        if (on("battery")) rimArc(canvas, battery / 100.0, 2)
+        val t = now(timeMs)
+        if (FacesSmall.infoTurn(t)) {
+            if (on("day")) FacesSmall.weekdayPage(canvas, t) else canvas.textCentered(t.weekday, canvas.mid - 2)
+        } else {
+            FacesSmall.numbers(canvas, hourText(t), two(t.minute))
+            if (on("battery")) for (i in 0 until FacesSmall.steps(battery, 9)) FacesSmall.sides(canvas, canvas.mid + 4 - i)
+        }
         return true
     }
 

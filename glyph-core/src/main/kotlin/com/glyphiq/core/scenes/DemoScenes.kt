@@ -2,6 +2,8 @@ package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.PixelFont
+import com.glyphiq.core.render.ball
+import com.glyphiq.core.render.circle
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.MatrixScene
 import kotlin.math.PI
@@ -31,14 +33,22 @@ class PulseScene : MatrixScene() {
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
         val breath = 0.5 + 0.5 * sin(2 * PI * timeMs / 2400.0)
+        ripples.removeAll { timeMs - it > RIPPLE_MS }
+        if (canvas.surface.compact) return drawSmall(canvas, breath, timeMs)
         if (inverted) canvas.fill(60)
         canvas.disc(radius = 2.0 + 1.5 * breath, brightness = (140 + 115 * breath).roundToInt())
 
-        ripples.removeAll { timeMs - it > RIPPLE_MS }
         for (start in ripples) {
             val p = (timeMs - start).toDouble() / RIPPLE_MS
             canvas.ring(radius = 3 + p * 11, brightness = (255 * (1 - p)).roundToInt(), thickness = 1.4)
         }
+    }
+
+    /** A solid dot 3 to 7 LEDs wide, and ripples growing from it to the edge; inverted, the edge stays lit. */
+    private fun drawSmall(canvas: MatrixCanvas, breath: Double, timeMs: Long) {
+        if (inverted) canvas.rim(100)
+        canvas.ball(3 + 2 * (breath * 2).roundToInt(), (140 + 115 * breath).roundToInt())
+        for (start in ripples) canvas.circle(9 + 2 * ((timeMs - start) * 3 / (RIPPLE_MS + 1)).toInt(), if (timeMs - start < RIPPLE_MS / 2) 255 else 110)
     }
 
     private companion object {
@@ -70,6 +80,12 @@ class CounterScene : MatrixScene() {
     }
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
+        if (canvas.surface.compact) {
+            canvas.rim(100)
+            canvas.textCentered(count.toString(), y = 4)
+            for (i in 0 until aodTicks.coerceAtMost(7)) canvas.light(3 + i, 10, 100)
+            return
+        }
         canvas.ring(radius = 11.0, brightness = 70)
         canvas.textCentered(count.toString(), y = 10)
         // One dot per AOD tick along the bottom, so AOD delivery is visible too.
@@ -114,10 +130,11 @@ class LevelsScene : MatrixScene() {
 
     override fun draw(canvas: MatrixCanvas, timeMs: Long) {
         val n = canvas.size
+        val bar = if (canvas.surface.compact) 3 else 5
         for (x in 0 until n) {
             val level = (x + 1) * 255 / n
-            for (y in 6 until n) canvas.light(x, y, level)
+            for (y in bar + 1 until n) canvas.light(x, y, level)
         }
-        canvas.rect(0, 0, n, 5, brightness = 255)
+        canvas.rect(0, 0, n, bar, brightness = 255)
     }
 }

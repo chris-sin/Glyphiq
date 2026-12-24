@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -23,6 +24,7 @@ private fun glassWidth(d: Double) = 0.9 + 0.7 * d
  * glass outline at [glass] (0 = none). [angle] turns it (radians), for a flip. Sand glints.
  */
 internal fun MatrixCanvas.hourglass(top: Double, bottom: Double, t: Long, falling: Boolean, glass: Int, topSand: Int = SAND, angle: Double = 0.0) {
+    if (surface.compact) return smallHourglass(top, bottom, t, falling, glass, topSand, angle)
     val cs = cos(angle)
     val sn = sin(angle)
     val pile = bottom.coerceIn(0.0, 1.0) * BULB
@@ -63,6 +65,7 @@ internal fun MatrixCanvas.hourglass(top: Double, bottom: Double, t: Long, fallin
  * Every part is one LED wide and one brightness, so it stays whole at full contrast.
  */
 internal fun MatrixCanvas.vinyl(turns: Double, grooves: Double, track: Int, arm: Double?, rings: Int = 2) {
+    if (surface.compact) return smallVinyl(turns, grooves, track, arm, rings)
     val k = size / 25.0
     val n = rings.coerceIn(1, 3)
     val radii = DoubleArray(n) { i -> if (n == 1) 7.0 else 8.8 - i * (8.8 - 4.8) / (n - 1) }
@@ -108,6 +111,7 @@ internal val RECORD_GROOVES = doubleArrayOf(10.4, 8.9, 7.4, 5.9, 4.4)
  * [label] draws the label with its notch; [arm] (0 = resting at the edge, 1 = near the label)
  * adds the tonearm from the top right, null leaves it out; [rim] lights the outline. [sharp] draws
  * one-LED grooves with no soft edges or faint dips (for crisp lights, where a soft sliver would stand alone).
+ * A small matrix gets its own drawing ([smallRecord]).
  */
 internal fun MatrixCanvas.record(
     turns: Double,
@@ -121,6 +125,7 @@ internal fun MatrixCanvas.record(
     rim: Int = 0,
     sharp: Boolean = false,
 ) {
+    if (surface.compact) return smallRecord(turns, lit(2, 0.0), shine, arm != null, label, rim)
     val spin = 2 * PI * turns
     val k = size / 25.0
     for (y in 0 until size) for (x in 0 until size) {
@@ -161,4 +166,25 @@ internal fun MatrixCanvas.record(
     }
     disc(1.0, 255, pivotX, pivotY)
     disc(0.9, (200 + 55 * sin(t / 90.0)).roundToInt(), sx, sy)
+}
+
+/**
+ * The record on a small matrix: the outline, a round label with its spindle hole and, between
+ * them, one groove whose two opposite glints turn in 16 clean steps, longer the more it is [lit]
+ * (0..1). The [arm] comes down the right side with its head on the groove, dark round it.
+ */
+private fun MatrixCanvas.smallRecord(turns: Double, lit: Double, shine: Double, arm: Boolean, label: Boolean, rim: Int) {
+    val level = (255 * shine).roundToInt()
+    val pose = floor(turns * 16) / 16
+    val half = 0.08 + 0.06 * lit.coerceIn(0.0, 1.0)
+    circle(9, level)
+    for (y in 0 until size) for (x in 0 until size) if (abs(wrap(turnsAt(x, y) - pose + 0.25, 0.5) - 0.25) > half) set(x, y, 0)
+    if (label) { ball(5, level); cut(mid, mid) }
+    if (rim > 0) rim(rim)
+    if (!arm) return
+    cut(9, 2, 2, 9)
+    rect(10, 2, 2, 2)
+    rect(10, 4, 1, 4)
+    light(9, 8)
+    light(9, 9)
 }

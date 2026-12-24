@@ -1,12 +1,16 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.icon
 import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.ringtone.FPS
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scene.ToyScene
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The shared base of the game toys. Deterministic: the game is simulated in fixed 60 Hz steps
@@ -96,7 +100,42 @@ abstract class GameScene : ToyScene() {
         if (newBest && (seconds * 3).toInt() % 2 == 0) canvas.textCentered("BEST", y = bestY, brightness = 160)
     }
 
+    /** The result on a small matrix, alone on it: big digits, or a new best under its crown ([seconds] since it came up). */
+    protected fun drawSmallResult(canvas: MatrixCanvas, seconds: Double) {
+        if (newBest) drawCrowned(canvas, score, seconds, blink = true) else {
+            val text = score.toString()
+            val v = appear(seconds)
+            if (BigDigits.width(text) <= canvas.size - 2) BigDigits.draw(canvas, text, 3, v) else canvas.textCentered(text, 4, v)
+        }
+    }
+
+    /** The best score on a small matrix: the number under a crown. */
+    protected fun drawCrowned(canvas: MatrixCanvas, value: Int, seconds: Double, blink: Boolean = false) {
+        val v = appear(seconds)
+        if (!blink || seconds * 2 % 1 < 0.7) canvas.icon(CROWN, cy = 3, brightness = v)
+        canvas.textCentered(value.toString(), 7, v)
+    }
+
+    /** Progress on a small matrix: up to five dim LEDs along its bottom row, [n] of them lit. */
+    protected fun drawSmallProgress(canvas: MatrixCanvas, n: Int) {
+        for (i in 0 until min(5, n)) canvas.light(4 + i, canvas.size - 1, SMALL_MID)
+    }
+
+    /** Full brightness, reached gently so a whole screen of digits doesn't flash. */
+    private fun appear(seconds: Double) = (255 * (seconds / 0.25).coerceIn(0.0, 1.0)).roundToInt()
+
     companion object {
+        /** The one level besides full on a small matrix: the ground, a sight, sparks. */
+        internal const val SMALL_MID = 100
+
+        /** The marks running along a small matrix's ground. */
+        internal const val SMALL_MARK = 190
+
+        /** A small matrix's background level, well under anything in play: the wall, lives left. */
+        internal const val SMALL_DIM = 55
+
+        private val CROWN = listOf("#..#..#", "#.###.#", "#######", "#######")
+
         internal val PACE = ToyOption("pace", "Pace", listOf("Relaxed", "Normal", "Fast"), default = 1)
 
         internal fun upIs(what: String) = ToyOption("updown", "Up is", listOf("Top away", "Top toward you"), summary = "Which way you tip the phone's top edge to $what")

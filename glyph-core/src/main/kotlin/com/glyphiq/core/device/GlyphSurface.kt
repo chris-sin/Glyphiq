@@ -1,6 +1,8 @@
 package com.glyphiq.core.device
 
 import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * The physical light surface on the back of a phone.
@@ -72,6 +74,24 @@ class MatrixSurface(
 
     /** True when [channel] has an LED behind it. */
     fun isLed(channel: Int): Boolean = mask[channel]
+
+    /** A matrix [otherSize] wide fits inside this one, centred: its circle is no wider. */
+    fun holds(otherSize: Int): Boolean = otherSize <= size
+
+    /**
+     * [values] of a square row-major matrix laid onto this one: as they are at the same size, centred
+     * LED for LED when smaller (a smaller phone simulated on this one: its circle fits inside), null
+     * when larger.
+     */
+    fun fit(values: IntArray): IntArray? {
+        if (values.size == channelCount) return values
+        val n = sqrt(values.size.toDouble()).roundToInt()
+        if (n * n != values.size || !holds(n)) return null
+        val off = (size - n) / 2
+        return IntArray(channelCount).also { out ->
+            for (y in 0 until n) for (x in 0 until n) out[(y + off) * size + x + off] = values[y * n + x]
+        }
+    }
 
     /**
      * Each channel's steps (up, down, left or right) in from the matrix's edge: 0 on its outline (an

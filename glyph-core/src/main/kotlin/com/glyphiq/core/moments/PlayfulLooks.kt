@@ -1,6 +1,7 @@
 package com.glyphiq.core.moments
 
 import com.glyphiq.core.moments.MomentLooks.look
+import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.hourglass
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.render.vinyl
@@ -18,8 +19,10 @@ internal object PlayfulLooks {
         MomentSection.PLAYFUL,
         LookParams.GLASS,
         EffectParam("pour", "Pour time", 1.5f, 6f, 3.4f, group = TIMING, unit = " s"),
-        centre = false, pass = { pour(it) + FLIP_MS },
-    ) { c, t, m ->
+        centre = false, pass = { pour(it) + FLIP_MS }, small = ::pouring, draw = ::pouring,
+    )
+
+    private fun pouring(c: MatrixCanvas, t: Long, m: MomentFrame) {
         val pour = pour(m)
         val p = t % (pour + FLIP_MS)
         val drained = window(p, 0, pour)
@@ -33,8 +36,10 @@ internal object PlayfulLooks {
         EffectParam("rings", "Grooves", 1f, 3f, 2f, 1f, group = SHAPE),
         EffectParam.toggle("arm", "Tonearm", false, LOOK),
         EffectParam("rpm", "Spin", 20f, 80f, 45f, 1f, group = SHAPE, unit = " rpm"),
-        centre = false, pass = { 3200 },
-    ) { c, t, m ->
+        centre = false, pass = { 3200 }, small = ::spinning, draw = ::spinning,
+    )
+
+    private fun spinning(c: MatrixCanvas, t: Long, m: MomentFrame) {
         val arm = if (m.flag("arm")) 0.4 * smooth(window(t, 0, 900)) else null
         c.vinyl(t / 60_000.0 * m.num("rpm"), 1.0, 0, arm, m.num("rings", 2f).toInt())
     }

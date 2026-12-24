@@ -29,8 +29,9 @@ object OwnLooks {
     internal fun own(
         id: String, title: String, description: String, section: MomentSection, passMs: Long,
         vararg params: EffectParam,
+        small: SmallDraw? = null,
         draw: (MatrixCanvas, Long, MomentFrame) -> Unit,
-    ): MomentLook = MomentLooks.look(id, title, description, section, *params, centre = false, pass = { passMs }, draw = draw)
+    ): MomentLook = MomentLooks.look(id, title, description, section, *params, centre = false, small = small, pass = { passMs }, draw = draw)
 }
 
 /** Settings several drawn looks have, defined once so each means the same everywhere. */

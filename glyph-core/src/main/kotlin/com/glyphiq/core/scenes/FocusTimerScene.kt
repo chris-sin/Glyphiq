@@ -4,6 +4,8 @@ import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.arc
 import com.glyphiq.core.render.breathe
+import com.glyphiq.core.render.circle
+import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.smooth
@@ -106,7 +108,8 @@ class FocusTimerScene : ToyScene() {
         needsWall = running
     }
 
-    override fun paint(canvas: MatrixCanvas, timeMs: Long) {
+    /** Moves the timer on to [timeMs] (work ends, a break starts) and gives the ms left. */
+    private fun advance(timeMs: Long): Long {
         val knowsTime = wall != null || !needsWall
         val n = now(timeMs)
         var left = if (running && knowsTime) endsAt - n else pausedLeft()
@@ -120,6 +123,17 @@ class FocusTimerScene : ToyScene() {
             if (running) endsAt = n + total()
             left = total()
         }
+        return left
+    }
+
+    /** Minutes left, or seconds in the last minute. */
+    private fun digits(left: Long): String {
+        val secs = ((left + 999) / 1000).coerceAtLeast(0)
+        return if (secs >= 60) ((secs + 59) / 60).toString() else secs.toString()
+    }
+
+    override fun paint(canvas: MatrixCanvas, timeMs: Long) {
+        val left = advance(timeMs)
         val since = if (doneAt == NEVER) -1 else timeMs - doneAt
         if (since in 0 until 3000) {
             for (k in 0 until 3) {
@@ -132,8 +146,7 @@ class FocusTimerScene : ToyScene() {
         val fraction = left.toDouble() / total()
         val bright = if (running) 255 else (110 + 90 * breathe(timeMs, 2000)).roundToInt()
         val main = if (onBreak) (bright * 0.75).roundToInt() else bright
-        val secs = ((left + 999) / 1000).coerceAtLeast(0)
-        val digits = if (secs >= 60) ((secs + 59) / 60).toString() else secs.toString()
+        val digits = digits(left)
         val label = on("label")
         val digitsY = if (label) 5 else 9
         when (option("display")) {
@@ -165,6 +178,40 @@ class FocusTimerScene : ToyScene() {
             }
         }
         if (label) canvas.textCentered(if (onBreak) "REST" else "WORK", 13, if (running) 170 else 110)
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        val left = advance(timeMs)
+        val since = if (doneAt == NEVER) -1 else timeMs - doneAt
+        val word = if (onBreak) "REST" else "WORK"
+        if (since in 0 until 3000) {
+            // A ring opens, then the word for what comes next slides by.
+            if (since < 700) canvas.circle(3 + 2 * (since / 120).toInt().coerceAtMost(5)) else SmallToys.word(canvas, word, since - 700)
+            return true
+        }
+        val fraction = left.toDouble() / total()
+        val bright = if (running) 255 else (110 + 90 * breathe(timeMs, 2000)).roundToInt()
+        // A break is the calmer one: its scale is dimmer.
+        val scale = if (onBreak) bright / 2 else bright
+        val tick = running && timeMs % 1000 >= 500
+        when (option("display")) {
+            0 -> {
+                SmallToys.arc(canvas, fraction, scale)
+                val rim = canvas.circlePath()
+                if (tick) rim[SmallToys.steps(fraction, rim.size).coerceAtLeast(1) - 1].let { (x, y) -> canvas.set(x, y, 0) }
+            }
+            1 -> {
+                val lit = ceil(fraction * 12).toInt() - if (tick) 1 else 0
+                val rim = canvas.circlePath()
+                for (i in 0 until lit) rim[i * rim.size / 12].let { (x, y) -> canvas.light(x, y, scale) }
+            }
+            else -> SmallToys.liquid(canvas, fraction, 0.0, null, scale)
+        }
+        // The label takes the number's place for a moment now and then.
+        val t = timeMs % 8000 - 6000
+        if (on("label") && t >= 0) SmallToys.word(canvas, word, t, bright)
+        else SmallToys.onTop(canvas, SmallToys.digits(canvas, digits(left), 3, tall = true), bright)
+        return true
     }
 
     companion object {

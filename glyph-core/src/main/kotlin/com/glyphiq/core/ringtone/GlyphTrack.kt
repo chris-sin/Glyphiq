@@ -1,5 +1,8 @@
 package com.glyphiq.core.ringtone
 
+import kotlin.math.sqrt
+import kotlin.math.roundToInt
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.render.GlyphFrame
@@ -52,9 +55,15 @@ class GlyphTrack(val channelCount: Int, frames: List<IntArray>) {
         /** Ringtone brightness full scale (12 bit), equal to the raw SDK full scale. */
         const val MAX_VALUE = GlyphBrightness.SDK_MAX
 
-        /** A raw row (0..4095) scaled to core brightness (0..255) for the on-screen preview. */
-        fun preview(surface: GlyphSurface, row: IntArray): GlyphFrame =
-            GlyphFrame(surface, IntArray(row.size) { GlyphBrightness.rawToCore(row[it]) })
+        /**
+         * A raw row (0..4095) scaled to core brightness (0..255) for the on-screen preview. A row of
+         * another matrix size (a light still running while another phone is simulated) is fitted.
+         */
+        fun preview(surface: GlyphSurface, row: IntArray): GlyphFrame {
+            val core = IntArray(row.size) { GlyphBrightness.rawToCore(row[it]) }
+            if (row.size == surface.channelCount || surface !is MatrixSurface) return GlyphFrame(surface, core)
+            return GlyphFrame(MatrixSurface(sqrt(row.size.toDouble()).roundToInt()), core).on(surface)
+        }
 
         /**
          * Rows needed to light the whole audio. Light data longer than the audio is not played, and

@@ -74,15 +74,18 @@ import com.oxkrish.glyphiq.ui.components.rememberPrefsValue
  * the preview at once and reach a toy that is open on the back live (it watches its prefs).
  */
 @Composable
-fun ToysScreen(glyph: GlyphController, onOpenManager: (() -> Unit)?, onBack: () -> Unit) = SubScreen("Glyph Toys", onBack, ToysHelp) {
+fun ToysScreen(glyph: GlyphController, onOpenManager: (() -> Unit)?, onBack: () -> Unit) = SubScreen(
+    "Glyph Toys", onBack, if (glyph.profile.glyphButton) ToysHelp else AlwaysOnToysHelp,
+) {
     val context = LocalContext.current
     val prefs = remember { ToyPrefs(context) }
     val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
+    val toys = GlyphiqToys.on(glyph.profile)
     for (section in ToySection.entries) {
+        val inSection = toys.filter { it.section == section }
+        if (inSection.isEmpty()) continue // a phone without a Glyph Button has no games
         SectionLabel(section.title)
-        for (toy in GlyphiqToys.on(glyph.profile).filter { it.section == section }) {
-            ToyPanel(glyph, toy, prefs, access)
-        }
+        for (toy in inSection) ToyPanel(glyph, toy, prefs, access)
     }
     InfoNote(
         "To use a toy on the back of your phone, keep it switched on here and add it in Nothing's Glyph Toys.",
@@ -136,7 +139,7 @@ private fun ToyPanel(glyph: GlyphController, toy: GlyphiqToys, prefs: ToyPrefs, 
             TileDivider()
             SwitchRow(
                 title = stringResource(toy.title),
-                summary = stringResource(toy.summary),
+                summary = stringResource(toy.summary).let { if (glyph.profile.glyphButton) it else withoutButton(it) },
                 checked = shown,
             ) {
                 toy.setEnabled(context, it)
@@ -207,6 +210,24 @@ private fun summaryOf(scene: ToyScene, values: EffectValues): String =
     scene.options.map { o -> o to o.fromParam(values[o.key]) }
         .filter { (o, v) -> !o.isToggle && !(o.isSlider && v == o.default) }
         .joinToString(" · ") { (o, v) -> o.format(v) }
+
+/** A toy's text for a phone without a Glyph Button: its long-press sentence points to Customise instead. */
+private fun withoutButton(text: String): String {
+    val cut = text.indexOf("Long press the Glyph Button")
+    return if (cut < 0) text else text.substring(0, cut) + "Choose the look under Customise."
+}
+
+/** Help on a phone without a Glyph Button (Phone (4a) Pro): toys show only on the always-on display. */
+private val AlwaysOnToysHelp = Help(
+    "Glyph Toys",
+    "On this phone" to "This phone has no Glyph Button, so Glyph Toys show while the screen is off: the " +
+        "battery, the clock and the clock faces. Pick one in Nothing's Always-on Glyph Toy setting. It changes " +
+        "about once a minute.",
+    "Customise" to "Open Customise under a toy to choose its look and details: clock faces, seconds and hour " +
+        "marks, battery looks and brightness. The preview changes as you choose, and the toy on the back " +
+        "changes too.",
+    "Switching off" to "A toy switched off here disappears from Nothing's list.",
+)
 
 private val ToysHelp = Help(
     "Glyph Toys",

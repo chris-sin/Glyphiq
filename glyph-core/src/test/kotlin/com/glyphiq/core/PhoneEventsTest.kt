@@ -1,7 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
@@ -17,14 +15,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Phone event lights: each event's looks, the volume looks and shake detection. */
-class PhoneEventsTest {
-    private val surface = DeviceProfiles.PHONE_3.surface
+class PhoneEventsTest(phone: String) : OnEveryPhone(phone) {
 
     @Test
     fun `every event lights with its own symbol and ends dark`() {
         for (e in PhoneEvent.entries) {
             val look = e.defaultLook ?: continue
-            val s = MomentScene(look, look.defaults(), e.moment())
+            val s = MomentScene(look, look.defaults(), e.moment(), surface)
             val ends = if (e.held) listOf(GlyphEvent.End(3000)) else emptyList()
             val frames = ScenePlayer.record(s, surface, if (e.held) 3400 else s.durationMs, 16, ends)
             assertTrue("${e.id} shows something", frames.any { it.litCount > 10 })
@@ -36,7 +33,7 @@ class PhoneEventsTest {
     fun `at full contrast every part is one brightness, at the peak unless it is fading`() {
         val m = PhoneEvent.UNLOCK.moment()
         for (t in listOf(400L, 1200L, 2000L)) {
-            val frames = MomentLooks.all.associate { it.id to MomentScene(it, it.defaults(), m).render(surface, t) } +
+            val frames = MomentLooks.all.associate { it.id to MomentScene(it, it.defaults(), m, surface).render(surface, t) } +
                 VolumeLooks.all.associate { "volume ${it.id}" to VolumeScene(0.4f, it).render(surface, t) }
             for ((id, f) in frames) {
                 val shapes = shapes(f.toIntArray())
@@ -58,10 +55,10 @@ class PhoneEventsTest {
                 val p = queue.removeFirst()
                 out += px[p]
                 for (dy in -1..1) for (dx in -1..1) {
-                    val x = p % 25 + dx
-                    val y = p / 25 + dy
-                    val q = y * 25 + x
-                    if (x in 0..24 && y in 0..24 && px[q] > 0 && !seen[q]) { seen[q] = true; queue += q }
+                    val x = p % surface.size + dx
+                    val y = p / surface.size + dy
+                    val q = y * surface.size + x
+                    if (x in 0 until surface.size && y in 0 until surface.size && px[q] > 0 && !seen[q]) { seen[q] = true; queue += q }
                 }
             }
             out
@@ -70,8 +67,9 @@ class PhoneEventsTest {
 
     @Test
     fun `a halo at full contrast is whole, every LED of the outline lit`() {
-        val f = MomentScene(MomentLooks.iris, MomentLooks.iris.defaults(), PhoneEvent.UNLOCK.moment()).render(surface, 1500).toIntArray()
-        val depth = (surface as MatrixSurface).depth
+        onlyOnTheLargeMatrix() // the small one's halo is four brackets
+        val f = MomentScene(MomentLooks.iris, MomentLooks.iris.defaults(), PhoneEvent.UNLOCK.moment(), surface).render(surface, 1500).toIntArray()
+        val depth = surface.depth
         val outline = depth.indices.filter { depth[it] == 0 }
         assertTrue(outline.size > 60)
         assertTrue(outline.all { f[it] > 0 })

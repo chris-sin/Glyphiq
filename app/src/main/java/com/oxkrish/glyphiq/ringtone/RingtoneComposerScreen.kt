@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.oxkrish.glyphiq.ui.NEEDS_PHONE
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.HelpButton
@@ -208,9 +207,9 @@ internal fun StepColumn(content: @Composable ColumnScope.() -> Unit) = Column(
 internal fun MirrorRow(composer: RingtoneComposer) = SwitchRow(
     title = "Show on the Glyph Matrix",
     summary = when {
+        composer.offBack != null -> composer.offBack!!
         composer.canMirror -> "Plays the lights on the back of your phone too while you edit"
-        composer.glyphBusy -> "The music visualizer or an animation is using the matrix. Stop it to show the lights here."
-        else -> NEEDS_PHONE
+        else -> "The music visualizer or an animation is using the matrix. Stop it to show the lights here."
     },
     checked = composer.mirror && composer.canMirror,
     enabled = composer.canMirror,

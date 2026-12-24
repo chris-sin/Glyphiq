@@ -1,6 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.moments.Centre
 import com.glyphiq.core.moments.Centrepieces
 import com.glyphiq.core.moments.Moment
@@ -17,8 +16,7 @@ import com.glyphiq.core.render.Transitions
 import org.junit.Test
 
 /** The moment lights (calls and notifications): every look, at every setting's ends, for both kinds. */
-class MomentLooksTest {
-    private val surface = DeviceProfiles.PHONE_3.surface
+class MomentLooksTest(phone: String) : OnEveryPhone(phone) {
     private val icon = IntArray(625) { i -> val x = i % 25; val y = i / 25; if (x in 5..19 && y in 5..19 && (x + y) % 3 != 0) 220 else 0 }
 
     private fun moment(kind: MomentKind, withIcon: Boolean = true) =
@@ -31,10 +29,10 @@ class MomentLooksTest {
     @Test
     fun `every notification look plays, stays calm and ends dark`() {
         for (look in MomentLooks.all) for (v in variants(look)) for (withIcon in listOf(true, false)) {
-            val s = MomentScene(look, v, moment(MomentKind.NOTIFICATION, withIcon))
+            val s = MomentScene(look, v, moment(MomentKind.NOTIFICATION, withIcon), surface)
             val name = "${look.id} ${v.toMap()} icon=$withIcon"
             val frames = ScenePlayer.record(s, surface, s.durationMs, 16)
-            assertTrue("$name shows something", frames.any { it.litCount > 5 })
+            assertTrue("$name shows something", frames.any { it.litCount > share(5) })
             assertEquals("$name ends dark", 0, s.render(surface, s.durationMs).litCount)
             assertCalm(name, frames)
         }
@@ -43,28 +41,29 @@ class MomentLooksTest {
     @Test
     fun `every call look rings until it ends, then fades out`() {
         for (look in MomentLooks.all) for (v in variants(look)) {
-            val s = MomentScene(look, v, moment(MomentKind.CALL))
+            val s = MomentScene(look, v, moment(MomentKind.CALL), surface)
             val name = "${look.id} ${v.toMap()}"
             val frames = ScenePlayer.record(s, surface, 6000, 16, listOf(GlyphEvent.End(5000)))
-            assertTrue("$name shows something", frames.drop(20).any { it.litCount > 5 })
+            assertTrue("$name shows something", frames.drop(20).any { it.litCount > share(5) })
             assertEquals(5000L + Transitions.Spec(v, MomentLook.TRANSITIONS).outMs, s.durationMs)
             assertEquals("$name is dark after it ends", 0, s.render(surface, s.durationMs).litCount)
             assertCalm(name, frames)
         }
         val look = MomentLooks.default(MomentKind.CALL)
-        assertEquals("rings on without an end", MomentScene.MAX_MS, MomentScene(look, look.defaults(), moment(MomentKind.CALL)).durationMs)
+        assertEquals("rings on without an end", MomentScene.MAX_MS, MomentScene(look, look.defaults(), moment(MomentKind.CALL), surface).durationMs)
     }
 
     @Test
     fun `named looks show the name and others don't need one`() {
         for (look in MomentLooks.all) {
-            val named = MomentScene(look, look.defaults(), moment(MomentKind.NOTIFICATION)).render(surface, 1500)
-            val blank = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "", "", icon)).render(surface, 1500)
-            if (look.named) assertTrue("${look.id} draws the name", named != blank)
+            val named = MomentScene(look, look.defaults(), moment(MomentKind.NOTIFICATION), surface)
+            val blank = MomentScene(look, look.defaults(), Moment(MomentKind.NOTIFICATION, "", "", icon), surface)
+            // On a small matrix the emblem and the lines take turns.
+            if (look.named) assertTrue("${look.id} draws the name", listOf(1500L, 2500L).any { named.render(surface, it) != blank.render(surface, it) })
         }
         // Right to left mirrors the text.
-        val ltr = MomentScene(MomentLooks.card, MomentLooks.card.defaults(), Moment(MomentKind.CALL, "Ann", "Lee")).render(surface, 800)
-        val rtl = MomentScene(MomentLooks.card, MomentLooks.card.defaults(), Moment(MomentKind.CALL, "Ann", "Lee", rtl = true)).render(surface, 800)
+        val ltr = MomentScene(MomentLooks.card, MomentLooks.card.defaults(), Moment(MomentKind.CALL, "Ann", "Lee"), surface).render(surface, 2000)
+        val rtl = MomentScene(MomentLooks.card, MomentLooks.card.defaults(), Moment(MomentKind.CALL, "Ann", "Lee", rtl = true), surface).render(surface, 2000)
         assertTrue(ltr != rtl)
     }
 
@@ -76,23 +75,26 @@ class MomentLooksTest {
             assertTrue("$c has a shape", inside > 1500)
         }
         val look = MomentLooks.ripple
-        val once = MomentScene(look, look.defaults(), moment(MomentKind.NOTIFICATION)).durationMs
-        val thrice = MomentScene(look, look.defaults().with("plays", 3f), moment(MomentKind.NOTIFICATION)).durationMs
+        val once = MomentScene(look, look.defaults(), moment(MomentKind.NOTIFICATION), surface).durationMs
+        val thrice = MomentScene(look, look.defaults().with("plays", 3f), moment(MomentKind.NOTIFICATION), surface).durationMs
         assertEquals(once * 3, thrice)
-        val fast = MomentScene(look, look.defaults().with("speed", 2f).with("plays", 2f), moment(MomentKind.NOTIFICATION)).durationMs
+        val fast = MomentScene(look, look.defaults().with("speed", 2f).with("plays", 2f), moment(MomentKind.NOTIFICATION), surface).durationMs
         assertEquals(once, fast)
     }
 
     @Test
-    fun `Orbit without Glide never moves, whatever the name's length`() {
+    fun `Orbit without Glide keeps the letters still, whatever the name's length`() {
+        onlyOnTheLargeMatrix() // a small one shows the lines in turn
         val look = MomentLooks.orbit
         val still = look.defaults().with("motion", 1f) // centrepiece Still, so only the text could move
         for (name in listOf("Jo" to "Li", "Alexandra" to "Fernandes-Lopez", "Ann" to "Van der Berg")) {
             val m = Moment(MomentKind.CALL, name.first, name.second)
-            val s = MomentScene(look, still, m)
-            val a = s.render(surface, 2000).toIntArray()
-            for (t in listOf(3000L, 5500L, 9000L)) assertTrue("$name stays still", a.contentEquals(s.render(surface, t).toIntArray()))
-            val g = MomentScene(look, still.with("glide", 1f), m)
+            val s = MomentScene(look, still, m, surface)
+            // Inside the edge, where only the comets move.
+            fun inside(t: Long) = s.render(surface, t).toIntArray().filterIndexed { i, _ -> surface.depth[i] > 0 }
+            val a = inside(2000)
+            for (t in listOf(3000L, 5500L, 9000L)) assertEquals("$name stays still", a, inside(t))
+            val g = MomentScene(look, still.with("glide", 1f), m, surface)
             assertTrue("$name glides when asked", !g.render(surface, 2000).toIntArray().contentEquals(g.render(surface, 3000).toIntArray()))
         }
     }

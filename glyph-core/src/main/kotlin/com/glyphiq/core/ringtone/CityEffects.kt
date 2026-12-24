@@ -63,6 +63,7 @@ object CityEffects {
         count("buildings", "Buildings", 5, 10, 7),
         toggle("moon", "Moon", true, LOOK),
         toggle("train", "Train on the beat", true, MUSIC),
+        small = CitySmall::nightCity,
     ) { g, v ->
         val count = v.int("buildings")
         val edges = IntArray(count + 1) { (it * g.n / count.toDouble()).toInt() }
@@ -97,6 +98,7 @@ object CityEffects {
         p("speed", "Speed", 0.3f, 2f, 1f),
         toggle("lamps", "Street lamps", true, LOOK),
         toggle("car", "Car ahead", true, LOOK),
+        small = CitySmall::nightDrive,
     ) { g, v ->
         val city = Skyline(g, g.s(3.0), 7)
         val speed = v["speed"].toDouble()
@@ -132,6 +134,7 @@ object CityEffects {
         p("speed", "Speed", 0.3f, 2f, 1f),
         toggle("window", "Window frame", true, LOOK),
         pct("rock", "Rock on beats", 0.6f, MUSIC),
+        small = CitySmall::lateTrain,
     ) { g, v ->
         val far = Skyline(g, g.s(3.0), 11)
         val speed = v["speed"].toDouble()
@@ -167,6 +170,7 @@ object CityEffects {
         count("beams", "Beams", 1, 4, 2),
         p("sweep", "Sweep", 0.2f, 1f, 0.6f, unit = "%"),
         toggle("skyline", "Skyline", true, LOOK),
+        small = CitySmall::searchlights,
     ) { g, v ->
         val beams = v.int("beams")
         val sweep = v["sweep"].toDouble()
@@ -199,6 +203,7 @@ object CityEffects {
         count("blocks", "Blocks", 2, 4, 3),
         count("cars", "Cars", 4, 16, 10),
         toggle("trails", "Tail lights", true, LOOK),
+        small = CitySmall::traffic,
     ) { g, v ->
         val blocks = v.int("blocks")
         val streets = DoubleArray(blocks - 1) { floor((it + 1) * g.n / blocks.toDouble()) }
@@ -242,6 +247,7 @@ object CityEffects {
         count("columns", "Columns", 4, 8, 6),
         toggle("tv", "TV flicker", true, MUSIC),
         toggle("beacon", "Roof beacon", true, LOOK),
+        small = CitySmall::apartments,
     ) { g, v ->
         val cols = v.int("columns")
         val tv = v.flag("tv")
@@ -276,6 +282,7 @@ object CityEffects {
         count("rings", "Rings", 2, 6, 4),
         p("height", "Height", 0.5f, 1f, 0.8f, unit = "%"),
         toggle("hill", "Hill", true, LOOK),
+        small = CitySmall::radioTower,
     ) { g, v ->
         val most = v.int("rings")
         val hill = v.flag("hill")
@@ -312,6 +319,7 @@ object CityEffects {
         choice("shape", "Shape", listOf("Heart", "Star", "Circle", "Infinity"), 0),
         pct("flicker", "Flicker", 0.5f),
         toggle("inner", "Inner tube", true, LOOK),
+        small = CitySmall::neonSign,
     ) { g, v ->
         val shape = listOf(PathShape.HEART, PathShape.STAR, PathShape.CIRCLE, PathShape.INFINITY)[v.int("shape")]
         val flicker = v["flicker"].toDouble()

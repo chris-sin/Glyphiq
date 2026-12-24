@@ -1,6 +1,8 @@
 package com.glyphiq.core.moments
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.SmallSprites
+import com.glyphiq.core.render.icon
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -9,6 +11,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * What sits in the middle of a moment light. [AUTO] is the receiver for calls, the app's icon for
@@ -50,6 +53,7 @@ object Centrepieces {
      */
     fun draw(canvas: MatrixCanvas, shape: Centre, icon: IntArray?, cx: Double, cy: Double, scale: Double, angle: Double, brightness: Int) {
         if (scale <= 0 || brightness <= 0) return
+        if (canvas.surface.compact) return drawSmall(canvas, shape, icon, cx, cy, scale, angle, brightness)
         val n = canvas.size
         val c = cos(-angle)
         val s = sin(-angle)
@@ -70,6 +74,69 @@ object Centrepieces {
             if (sum > 0) canvas.light(x, y, (brightness * sum / (SS * SS)).roundToInt())
         }
     }
+
+    /**
+     * On a small matrix: the shape LED by LED at one of two sizes ([scale] in its LEDs: 13 fill it),
+     * leaning by a step sideways where a bigger one would turn.
+     */
+    private fun drawSmall(canvas: MatrixCanvas, shape: Centre, icon: IntArray?, cx: Double, cy: Double, scale: Double, angle: Double, brightness: Int) {
+        val lean = if (abs(angle) < LEAN) 0 else if (angle > 0) 1 else -1
+        val x = cx.roundToInt() + lean
+        val y = cy.roundToInt()
+        val size = STEPS.count { scale >= it }
+        if (shape == Centre.ICON && icon != null) return smallIcon(canvas, icon, x, y, 5 + 2 * size, brightness)
+        val sizes = small[shape] ?: return
+        canvas.icon(sizes[size], x, y, brightness)
+    }
+
+    /** The app's icon as [w] x [w] whole LEDs: lit where it is brighter than the middle of its range. */
+    private fun smallIcon(canvas: MatrixCanvas, icon: IntArray, cx: Int, cy: Int, w: Int, brightness: Int) {
+        val n = sqrt(icon.size.toDouble()).roundToInt()
+        val span = ICON_SPAN * n / MatrixCanvas.DESIGN_SIZE
+        val from = (n - span) / 2.0
+        val cells = DoubleArray(w * w) { i ->
+            var sum = 0.0
+            for (sy in 0 until SS) for (sx in 0 until SS) {
+                val px = (from + (i % w + (sx + 0.5) / SS) * span / w).toInt().coerceIn(0, n - 1)
+                val py = (from + (i / w + (sy + 0.5) / SS) * span / w).toInt().coerceIn(0, n - 1)
+                sum += icon[py * n + px]
+            }
+            sum / (SS * SS)
+        }
+        val top = cells.max()
+        if (top <= 0) return
+        // An icon that is all one brightness (a solid tile) lights whole.
+        val floor = cells.min().let { if (top - it < top * 0.2) 0.0 else it }
+        for (i in cells.indices) if (cells[i] > (floor + top) / 2) canvas.light(cx - w / 2 + i % w, cy - w / 2 + i / w, brightness)
+    }
+
+    /** Each shape's sizes: 5, 7, 9 and (where the big one leaves room) 11 LEDs wide. */
+    private val small: Map<Centre, List<List<String>>> = with(SmallSprites) {
+        fun sizes(mini: List<String>, mid: List<String>, big: List<String>, grown: List<String> = grown(big)) = listOf(mini, mid, big, grown)
+        mapOf(
+            Centre.RECEIVER to sizes(MINI_RECEIVER, MID_RECEIVER, RECEIVER), Centre.BUBBLE to sizes(MINI_BUBBLE, MID_BUBBLE, BUBBLE),
+            Centre.BELL to sizes(MINI_BELL, MID_BELL, BELL), Centre.HEART to sizes(MINI_HEART, MID_HEART, HEART),
+            Centre.ENVELOPE to sizes(MINI_ENVELOPE, MID_ENVELOPE, ENVELOPE, GROWN_ENVELOPE), Centre.STAR to sizes(MINI_STAR, MID_STAR, STAR),
+            Centre.LOCK to sizes(MINI_LOCK, MID_LOCK, LOCK), Centre.UNLOCK to sizes(MINI_UNLOCK, MID_UNLOCK, UNLOCK),
+            Centre.SHAKE to sizes(MINI_SHAKE, MID_SHAKE, SHAKE, GROWN_SHAKE), Centre.TORCH to sizes(MINI_TORCH, MID_TORCH, TORCH),
+            Centre.ALARM to sizes(MINI_ALARM, MID_ALARM, ALARM, GROWN_ALARM), Centre.SPEAKER to sizes(MINI_SPEAKER, MID_SPEAKER, SPEAKER),
+        )
+    }
+
+    /** [art] two columns and a row bigger: whole lines doubled, so it stays clean. */
+    private fun grown(art: List<String>): List<String> {
+        val k = art[0].length / 4
+        val wide = art.map { it.take(k + 1) + it.substring(k, it.length - k) + it.takeLast(k + 1) }
+        return wide.take(art.size / 2 + 1) + wide.drop(art.size / 2)
+    }
+
+    /**
+     * The scales a small matrix steps up at, from the mini shape (at 0.4 a [MomentFrame.pulse] makes it one
+     * size bigger) over the mid one to the big one from 0.5 (one size bigger with a pulse at 1).
+     */
+    private val STEPS = doubleArrayOf(0.428, 0.5, 1.07)
+    /** Turned further than this (radians), a small shape steps sideways. */
+    private const val LEAN = 0.1
 
     /** Whether ([u], [v]) is inside [shape]. */
     fun inside(shape: Centre, u: Double, v: Double): Boolean = when (shape) {

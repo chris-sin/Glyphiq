@@ -1,5 +1,6 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
@@ -19,6 +20,8 @@ import kotlin.math.sin
  * "BEST" for a new best), then waits for the phone to be held level and tilted again. [GlyphEvent.LongPress] starts over.
  *
  * The field is the LEDs inside the circle, less the outer ring, which glows faintly as the wall.
+ * A small matrix has no wall: the snake uses every LED, leaves one side to come back in on the other, and
+ * only biting itself ends the round. It starts shorter, slower and grows less.
  */
 class SnakeScene : GameScene() {
     override val id = "snake"
@@ -32,6 +35,8 @@ class SnakeScene : GameScene() {
         ToyOption("edges", "Edges", listOf("Wall", "Wrap"), summary = "Wrap: leave one side, come back in on the other"),
         ToyOption.toggle("wall", "Show the wall", summary = "A faint ring marking the edge"),
     )
+
+    override fun optionsOn(matrix: MatrixSurface) = if (matrix.compact) options.filter { it.key != "edges" && it.key != "wall" } else options
 
     private enum class Mode { READY, PLAY, OVER }
 
@@ -49,12 +54,14 @@ class SnakeScene : GameScene() {
     private var clock = 0.0 // seconds in this mode
     private var armed = false // held level once since the round was set up
     private var size = 25
+    private var small: MatrixSurface? = null // the matrix, when it is a small one
 
     // For tests.
     internal val head: Pair<Int, Int> get() = body.first().let { it % size to it / size }
     internal val fruitAt: Pair<Int, Int>? get() = if (fruit < 0) null else fruit % size to fruit / size
     internal val points: Int get() = score
     internal val heading: Pair<Int, Int> get() = (next ?: dir).let { it.dx to it.dy }
+    internal fun free(x: Int, y: Int): Boolean = inField(x, y) && y * size + x !in body
     internal val playing: Boolean get() = mode == Mode.PLAY
     internal val over: Boolean get() = mode == Mode.OVER
 
@@ -75,12 +82,13 @@ class SnakeScene : GameScene() {
         rounds++
         body.clear()
         val c = size / 2
-        for (i in 0 until START_LENGTH) body.addLast(c * size + c - 1 - i + 1) // head at the centre, body to the left
+        for (i in 0 until if (small == null) START_LENGTH else SMALL_LENGTH) body.addLast(c * size + c - 1 - i + 1) // head at the centre, body to the left
         placeFruit()
     }
 
-    /** True for the cells the snake may be on: inside the circle, less its outer ring. */
+    /** True for the cells the snake may be on: inside the circle, less its outer ring (all of a small matrix). */
     private fun inField(x: Int, y: Int): Boolean {
+        small?.let { return it.isLed(x, y) }
         val c = (size - 1) / 2.0
         return hypot(x - c, y - c) <= size / 2.0 - 1.5
     }
@@ -98,7 +106,12 @@ class SnakeScene : GameScene() {
         for (y in 0 until size) for (x in 0 until size) {
             val cell = y * size + x
             // Not right on the wall, so it never needs a hairpin turn at the rim.
-            if (inField(x, y) && hypot(x - c, y - c) <= size / 2.0 - 2.5 && cell !in body) free += cell
+            if (inField(x, y) && (small != null || hypot(x - c, y - c) <= size / 2.0 - 2.5) && cell !in body) free += cell
+        }
+        if (small != null) {
+            // Clear of the snake, so it reads as a dot of its own, while there is room for that.
+            val clear = free.filter { cell -> body.none { abs(it % size - cell % size) <= 1 && abs(it / size - cell / size) <= 1 } }
+            if (clear.isNotEmpty()) free.retainAll(clear.toSet())
         }
         fruit = if (free.isEmpty()) -1 else free[(random() * free.size).toInt().coerceAtMost(free.size - 1)]
     }
@@ -138,7 +151,7 @@ class SnakeScene : GameScene() {
         }
     }
 
-    private fun speed() = min(MAX_SPEED, START_SPEED + SPEED_PER_FRUIT * score) * PACES[option("pace")]
+    private fun speed() = (if (small == null) min(MAX_SPEED, START_SPEED + SPEED_PER_FRUIT * score) else min(SMALL_MAX_SPEED, SMALL_START_SPEED + SMALL_SPEED_PER_FRUIT * score)) * PACES[option("pace")]
 
     private fun move() {
         next?.let { dir = it }
@@ -147,7 +160,7 @@ class SnakeScene : GameScene() {
         var x = head % size + dir.dx
         var y = head / size + dir.dy
         if (!inField(x, y)) {
-            if (option("edges") == 1) {
+            if (small != null || option("edges") == 1) {
                 // Come back in on the far side of the same row or column.
                 do {
                     x -= dir.dx
@@ -166,7 +179,7 @@ class SnakeScene : GameScene() {
         if (grow > 0) grow-- else body.removeLast()
         if (cell == fruit) {
             score++
-            grow += GROW
+            grow += if (small == null) GROW else 1
             eatenAt = clock
             eatenCell = cell
             placeFruit()
@@ -177,6 +190,37 @@ class SnakeScene : GameScene() {
         mode = Mode.OVER
         clock = 0.0
         endRound()
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        if (small == null) {
+            size = canvas.surface.size
+            small = canvas.surface
+            newRound()
+        }
+        advance(timeMs)
+        if (mode == Mode.OVER && clock > CRASH_S) {
+            drawSmallResult(canvas, clock - CRASH_S)
+            return true
+        }
+        // Waiting: the field and the best score take turns.
+        val turn = clock % 4.5
+        if (mode == Mode.READY && best > 0 && turn > 3) {
+            drawCrowned(canvas, best, turn - 3)
+            return true
+        }
+        val shown = mode != Mode.OVER || (clock * 8).toInt() % 2 == 0
+        if (shown) body.forEachIndexed { i, cell -> canvas.set(cell % size, cell / size, if (i == 0) HEAD else SMALL_BODY) }
+        // Waiting: the head blinks.
+        if (mode == Mode.READY && clock % 1.0 > 0.7) canvas.set(body.first() % size, body.first() / size, SMALL_BODY)
+        if (fruit >= 0) canvas.set(fruit % size, fruit / size, if (clock % 0.6 < 0.4) 255 else SMALL_MID)
+        // Four sparks where a fruit was eaten.
+        val since = clock - eatenAt
+        if (mode == Mode.PLAY && since in 0.0..0.3) {
+            val d = if (since < 0.12) 1 else 2
+            for (sy in listOf(-d, d)) for (sx in listOf(-d, d)) canvas.light(eatenCell % size + sx, eatenCell / size + sy, if (d == 1) 255 else SMALL_MID)
+        }
+        return true
     }
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
@@ -237,5 +281,13 @@ class SnakeScene : GameScene() {
         private const val BODY_FAR = 60
         private const val FRUIT_LOW = 110
         private const val WALL = 22
+
+        // Small matrix: twelve moves across, so about a third slower.
+        private const val SMALL_LENGTH = 3
+        private const val SMALL_START_SPEED = 3.0
+        private const val SMALL_SPEED_PER_FRUIT = 0.12
+        private const val SMALL_MAX_SPEED = 6.5
+        private const val SMALL_BODY = 150
+        private const val CRASH_S = 0.8 // the crash blinks this long, then the score
     }
 }

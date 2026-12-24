@@ -1,5 +1,9 @@
 package com.glyphiq.core
 
+import com.glyphiq.core.show.ShowSpec
+import com.glyphiq.core.show.ShowPlayer
+import com.glyphiq.core.design.GlyphDesign
+import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
@@ -7,10 +11,45 @@ import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.render.MatrixCanvas
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SurfaceTest {
+
+    /** Lights of one matrix size shown on another (a simulated phone): never a crash, never blank, always the target's size. */
+    @Test
+    fun framesAndDesignsMoveBetweenMatrixSizes() {
+        val phones = listOf(DeviceProfiles.PHONE_3, DeviceProfiles.PHONE_4A_PRO).map { it.surface as MatrixSurface }
+        for (from in phones) for (to in phones) {
+            val row = IntArray(from.channelCount) { if (from.isLed(it)) GlyphBrightness.SDK_MAX else 0 }
+            val shown = GlyphTrack.preview(to, row)
+            assertSame(to, shown.surface)
+            assertEquals(minOf(from.leds.size, to.leds.size), shown.litCount)
+            val design = GlyphDesign.blank(from)
+            assertEquals(to.channelCount, ShowPlayer(to, ShowSpec.Design(design)).next().size)
+        }
+    }
+
+    /** A Phone (4a) Pro frame simulated on a Phone (3): every LED lands on an LED, in the middle, value kept. */
+    @Test
+    fun smallerMatrixFitsCentredLedForLed() {
+        val big = DeviceProfiles.PHONE_3.surface as MatrixSurface
+        val small = DeviceProfiles.PHONE_4A_PRO.surface as MatrixSurface
+        val values = IntArray(small.channelCount) { if (small.isLed(it)) 1 + it else 0 }
+        val out = big.fit(values)!!
+        val off = (big.size - small.size) / 2
+        for (y in 0 until small.size) for (x in 0 until small.size) {
+            val at = (y + off) * big.size + x + off
+            assertEquals(values[y * small.size + x], out[at])
+            if (small.isLed(x, y)) assertTrue("($x, $y) has no LED on the Phone (3)", big.isLed(at))
+        }
+        assertEquals(values.sum(), out.sum()) // nothing else lit
+        assertEquals(12, off + small.size / 2) // centre on centre
+        assertSame(values, small.fit(values))
+        assertNull(small.fit(IntArray(big.channelCount)))
+    }
 
     private val phone3 = DeviceProfiles.PHONE_3.surface as MatrixSurface
 

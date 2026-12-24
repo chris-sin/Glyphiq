@@ -108,6 +108,9 @@ abstract class MomentLook(
     /** Draws the look at [t] (already sped up), full brightness; the scene applies Brightness and fades. */
     abstract fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame)
 
+    /** Draws the look's own version for a small matrix (13×13); false = it has none (then [draw]). */
+    open fun drawSmall(canvas: MatrixCanvas, t: Long, m: MomentFrame): Boolean = false
+
     /**
      * Drawn in the Phone (3)'s LED units and fitted to a smaller matrix ([MatrixCanvas.drawnAtDesignSize]).
      * Looks with text lay it out for the matrix they're on instead.
@@ -287,7 +290,9 @@ class MomentScene(
         val t = timeMs.coerceIn(0, durationMs)
         val lt = (t * speed).toLong()
         frame.t = lt
-        if (look.drawnAtDesignSize) canvas.drawnAtDesignSize { look.draw(it, lt, frame) } else look.draw(canvas, lt, frame)
+        if (canvas.surface.compact && look.drawSmall(canvas, lt, frame)) {
+            // Its own version for a small matrix.
+        } else if (look.drawnAtDesignSize) canvas.drawnAtDesignSize { look.draw(it, lt, frame) } else look.draw(canvas, lt, frame)
         val gain = look.finishFrame(canvas, values)
         val ending = moment.kind == MomentKind.NOTIFICATION || endAt != NEVER
         canvas.transition(ends, t, if (ending) durationMs - t else null, gain)

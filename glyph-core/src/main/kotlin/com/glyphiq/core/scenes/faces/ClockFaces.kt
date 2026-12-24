@@ -1,6 +1,5 @@
 package com.glyphiq.core.scenes.faces
 
-import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.BoldDigits
 import com.glyphiq.core.render.MatrixCanvas
@@ -11,6 +10,7 @@ import com.glyphiq.core.scene.ToyOption
 import com.glyphiq.core.scenes.Bits
 import com.glyphiq.core.scenes.two
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -35,7 +35,8 @@ class BoldFace : FaceScene() {
     }
 
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        stackedTime(canvas, now(timeMs), if (on("dim")) 140 else 255)
+        val t = now(timeMs)
+        FacesSmall.numbers(canvas, hourText(t), two(t.minute), font = BoldSmallDigits, lowerLevel = if (on("dim")) FacesSmall.MID else 255)
         return true
     }
 }
@@ -58,14 +59,12 @@ class SlimFace : FaceScene() {
         if (on("rim")) canvas.rim(90)
     }
 
-    /** The colon becomes two dots at the sides of the row between hours and minutes. */
+    /** The colon is a dot at each side, blinking by the minute (always-on draws no faster); the edge ring curves round the sides, open at the colon. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         val t = now(timeMs)
-        stackedTime(canvas, t)
-        val blinkOff = option("colon") == 1 && t.second.toInt() % 2 == 1
-        val row = stackedRows(canvas).second - 1
-        if (!blinkOff) for (x in listOf(1, canvas.size - 2)) canvas.light(x, row, 255)
-        if (on("rim")) canvas.rim(90)
+        FacesSmall.numbers(canvas, hourText(t), two(t.minute))
+        if (option("colon") == 0 || t.minute % 2 == 0) FacesSmall.sides(canvas, FacesSmall.HINGE)
+        if (on("rim")) for (row in FacesSmall.HINGE - 4..FacesSmall.HINGE + 4) if (abs(row - FacesSmall.HINGE) > 1) FacesSmall.sides(canvas, row)
         return true
     }
 }
@@ -98,15 +97,9 @@ class DialFace : FaceScene() {
         canvas.light(canvas.center.roundToInt(), canvas.center.roundToInt(), 255)
     }
 
-    /** Hands and the outline's 12, 3, 6 and 9 (or twelve marks): no room for numbers. */
+    /** Hands and marks on the edge: bars at 12, 3, 6 and 9, or twelve dots. The seconds are a dot on the edge. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        val t = now(timeMs)
-        val marks = if (option("numbers") == 0) 4 else 12
-        for (q in 0 until marks) rimDot(canvas, q / marks.toDouble())
-        val reach = canvas.center - 1.6
-        Bits.hand(canvas, ((t.hour % 12) + t.minute / 60.0) / 12, reach * 0.6, 255)
-        Bits.hand(canvas, t.minute / 60.0, reach, 255)
-        if (on("seconds")) Bits.hand(canvas, t.second.toInt() / 60.0, reach, 110, from = 2.0)
+        FacesSmall.dial(canvas, now(timeMs), twelve = option("numbers") == 1, seconds = on("seconds"))
         return true
     }
 
@@ -137,26 +130,9 @@ class FlipFace : FaceScene() {
         card(canvas, two(t.minute), 14, lit)
     }
 
-    /** Two cards filling the halves, split by the hinge row: outlined by their notches, or lit with the digits cut out. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         val t = now(timeMs)
-        val (top, bottom) = stackedRows(canvas)
-        val hinge = bottom - 1
-        if (option("cards") == 1) {
-            for (y in 0 until canvas.size) for (x in 0 until canvas.size) if (y != hinge) canvas.light(x, y, 255)
-            for ((text, row) in listOf(hourText(t) to top, two(t.minute) to bottom)) {
-                val w = PixelFont.width(text)
-                var x = ((canvas.size - w) / 2.0).roundToInt()
-                for (c in text) {
-                    val g = PixelFont.glyph(c)
-                    g.forEachIndexed { dy, r -> r.forEachIndexed { dx, ch -> if (ch == '#') canvas.set(x + dx, row + dy, 0) } }
-                    x += g[0].length + PixelFont.TRACKING
-                }
-            }
-        } else {
-            stackedTime(canvas, t)
-            for (x in listOf(0, 1, canvas.size - 2, canvas.size - 1)) canvas.light(x, hinge, 255)
-        }
+        FacesSmall.flip(canvas, hourText(t), two(t.minute), lit = option("cards") == 1)
         return true
     }
 
@@ -215,19 +191,8 @@ class SweepFace : FaceScene() {
         for ((dx, dy) in listOf(-1 to 0, 1 to 0, 0 to -1, 0 to 1)) canvas.light(cx + dx, cy + dy, 200)
     }
 
-    /** The hours as a slice (or the outline) growing round, the minute as a hand. */
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
-        val t = now(timeMs)
-        val hours = ((t.hour % 12) + t.minute / 60.0) / 12
-        if (option("fill") == 0) {
-            for (y in 0 until canvas.size) for (x in 0 until canvas.size) {
-                if (canvas.turnsAt(x, y) < hours && hypot(x - canvas.center, y - canvas.center) in 2.5..canvas.center - 1.5) canvas.light(x, y, 255)
-            }
-        } else {
-            rimArc(canvas, hours)
-        }
-        Bits.hand(canvas, t.minute / 60.0, canvas.center - 1.6, 255)
-        if (option("fill") == 0) rimDot(canvas, t.minute / 60.0)
+        FacesSmall.sweep(canvas, now(timeMs), slice = option("fill") == 0, marks = on("marks"))
         return true
     }
 }

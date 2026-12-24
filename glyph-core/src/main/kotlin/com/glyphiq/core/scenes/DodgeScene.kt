@@ -1,6 +1,7 @@
 package com.glyphiq.core.scenes
 
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.Steady
 import com.glyphiq.core.ringtone.DT
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.ToyOption
@@ -16,6 +17,9 @@ import kotlin.math.sqrt
  * dodges blocks falling from the top. Each block that falls past scores a point; the blocks fall
  * faster and more often over time. A hit shows the score ("BEST" for a new best), then a new round
  * starts by itself. [GlyphEvent.LongPress] starts a new round at once.
+ *
+ * On a small matrix the blocks are two LEDs tall and slower, and whole LEDs count: a hit is a hit
+ * exactly when it looks like one.
  */
 class DodgeScene : GameScene() {
     override val id = "dodge"
@@ -38,6 +42,16 @@ class DodgeScene : GameScene() {
     private var playSeconds = 0.0
     private var untilSpawn = 0.0
     private var size = 25
+    private var small = false
+    private val column = Steady() // the small paddle's middle LED
+
+    // For tests.
+    internal val points: Int get() = score
+    internal val playing: Boolean get() = mode == Mode.PLAY
+    internal val over: Boolean get() = mode == Mode.OVER
+
+    /** The columns of the lowest block still above the paddle or on it. */
+    internal val threat: IntRange? get() = blocks.filter { it.y <= row + 1 }.maxByOrNull { it.y }?.let { it.x until it.x + it.w }
 
     init {
         newRound()
@@ -56,7 +70,7 @@ class DodgeScene : GameScene() {
     }
 
     private val centre get() = (size - 1) / 2.0
-    private val row get() = size - 5 // the paddle's row
+    private val row get() = if (small) size - 3 else size - 5 // the paddle's row
 
     /** Half the width of the matrix circle on row [y]. */
     private fun halfWidth(y: Double): Double {
@@ -76,7 +90,7 @@ class DodgeScene : GameScene() {
     override fun step() {
         clock += DT
         // The paddle follows the tilt: a third of full tilt (about 20 degrees) reaches the edge.
-        val reach = halfWidth(row.toDouble()) - PADDLE_HALF
+        val reach = (if (small) SMALL_HALF.toDouble() else halfWidth(row.toDouble())) - PADDLE_HALF
         val target = (tx.coerceIn(-1.0, 1.0) * GAIN[option("steer")]).coerceIn(-1.0, 1.0) * reach
         paddle += (target - paddle) * min(1.0, DT * PADDLE_RATE)
         when (mode) {
@@ -85,7 +99,7 @@ class DodgeScene : GameScene() {
                 clock = 0.0
             }
             Mode.OVER -> if (clock > OVER_S) newRound()
-            Mode.PLAY -> play()
+            Mode.PLAY -> if (small) playSmall() else play()
         }
     }
 
@@ -121,6 +135,48 @@ class DodgeScene : GameScene() {
         }
     }
 
+    /** A round on a small matrix, in whole LEDs. */
+    private fun playSmall() {
+        playSeconds += DT
+        val fall = min(SMALL_MAX_FALL, SMALL_START_FALL + SMALL_FALL_ACCEL * playSeconds) * PACES[option("pace")]
+        untilSpawn -= DT
+        if (untilSpawn <= 0) {
+            val w = if (random() < 0.4) 2 else 1
+            val x = size / 2 - SMALL_HALF + (random() * (2 * SMALL_HALF + 2 - w)).toInt().coerceAtMost(2 * SMALL_HALF + 1 - w)
+            blocks += Block(x, w, -1.0)
+            // At least a few rows apart, so there is always a way through.
+            untilSpawn = max(SMALL_MIN_GAP_S, SMALL_START_GAP_S - playSeconds * 0.012) * (0.8 + random() * 0.5) / PACES[option("pace")]
+        }
+        val at = column.of(centre + paddle)
+        for (b in blocks) {
+            b.y += fall * DT
+            val low = b.y.roundToInt()
+            if (row in low - 1..low && b.x <= at + 1 && b.x + b.w - 1 >= at - 1) {
+                mode = Mode.OVER
+                clock = 0.0
+                endRound()
+                return
+            }
+        }
+        if (blocks.removeAll { it.y.roundToInt() > row + 1 }) score++
+    }
+
+    override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
+        size = canvas.surface.size
+        small = true
+        advance(timeMs)
+        if (mode == Mode.OVER && clock > CRASH_S) {
+            drawSmallResult(canvas, clock - CRASH_S)
+            return true
+        }
+        for (b in blocks) canvas.rect(b.x, b.y.roundToInt() - 1, b.w, 2)
+        val hidden = (mode == Mode.OVER && (clock * 8).toInt() % 2 == 1) || (mode == Mode.READY && (clock * 4).toInt() % 2 == 1)
+        if (!hidden) canvas.rect(column.of(centre + paddle) - 1, row, 3, 1)
+        if (mode != Mode.READY) drawSmallProgress(canvas, score / 5)
+        else if (best > 0) canvas.textCentered(best.toString(), y = 3, brightness = SMALL_MID)
+        return true
+    }
+
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         size = canvas.surface.size
         advance(timeMs)
@@ -153,5 +209,14 @@ class DodgeScene : GameScene() {
         private const val FALL_ACCEL = 0.18
         private const val START_GAP_S = 0.8
         private const val MIN_GAP_S = 0.28
+
+        // Small matrix: half as far to fall, so slower, and 3 of 11 columns are the paddle, so sparser.
+        private const val SMALL_HALF = 5 // columns each side of the middle one on the paddle's row
+        private const val SMALL_START_FALL = 4.5
+        private const val SMALL_MAX_FALL = 11.0
+        private const val SMALL_FALL_ACCEL = 0.09
+        private const val SMALL_START_GAP_S = 1.0
+        private const val SMALL_MIN_GAP_S = 0.42
+        private const val CRASH_S = 0.6 // the hit blinks this long, then the score
     }
 }

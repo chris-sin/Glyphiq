@@ -25,6 +25,7 @@ Restored at the end:
 - the screen timeout setting;
 - notification listener access;
 - battery simulation;
+- the media volume (a muted phone plays at the lowest step: with no sound the visualizer has nothing to follow);
 - battery-optimisation exemption;
 - test media and the files it saved.
 
@@ -400,12 +401,15 @@ class State:
         self.stay_on = sh("settings get global stay_on_while_plugged_in").strip()
         self.listener_before = LISTENER.split("/")[1] in sh("settings get secure enabled_notification_listeners")
         self.idle_before = PKG in sh("dumpsys deviceidle whitelist")
+        self.muted = "volume is 0 " in sh("cmd media_session volume --stream 3 --get")
         self.media: list[str] = []      # device paths pushed
         self.saved_ids: list[str] = []  # MediaStore ids of files the app saved
 
     def restore(self):
         sh(f"settings put global stay_on_while_plugged_in {self.stay_on or 0}")
         sh("dumpsys battery reset")
+        if self.muted:
+            sh("cmd audio set-volume 3 0")
         if not self.listener_before:
             sh(f"cmd notification disallow_listener {LISTENER}")
         for i in self.saved_ids:
@@ -1013,6 +1017,9 @@ def main():
     must = {"launch", "intro", "permissions", "crashes"}
     results = []
     try:
+        if STATE.muted:
+            sh("cmd audio set-volume 3 10")  # tenths of a step on Nothing OS: the lowest one
+            expect("volume is 0 " not in sh("cmd media_session volume --stream 3 --get"), "couldn't unmute the media volume")
         for name, fn in STEPS:
             if only and name not in only and name not in must:
                 continue

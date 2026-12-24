@@ -102,10 +102,14 @@ class ClockFacesTest {
 
     @Test fun `print faces`() {
         if (System.getenv("GLYPH_PRINT_FACES") != "1") return
-        val at = 21 * 3_600_000L + 47 * 60_000L
-        for (id in faces) {
-            val f = render(face(id), at, listOf(GlyphEvent.Battery(0, 64, false), GlyphEvent.NextAlarm(0, at + 9 * 3_600_000L)))
-            println("== $id\n${f.toAscii()}")
+        val at = LocalDate.of(2026, 12, 23).toEpochDay() * day + 21 * 3_600_000L + 47 * 60_000L
+        surfaces.forEach { s ->
+            surface = s
+            // On 13×13 a face's pages take turns by the minute.
+            for (id in faces) for (minute in if ((s as MatrixSurface).compact) 0..4 else 0..0) {
+                val f = render(face(id), at + minute * 60_000L, listOf(GlyphEvent.Battery(0, 64, false), GlyphEvent.NextAlarm(0, at + 9 * 3_600_000L)))
+                println("== $id +$minute\n${f.toAscii()}")
+            }
         }
     }
 }

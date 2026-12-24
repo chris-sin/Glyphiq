@@ -104,6 +104,7 @@ object PlayfulEffects {
         choice("moves", "Moves", listOf("Mix", "Bounce", "Sway", "Hop", "Wiggle"), 0),
         p("size", "Size", 0.6f, 1f, 0.85f, unit = "%"),
         toggle("blink", "Blink", true, LOOK),
+        small = PlayfulSmall::pet,
     ) { g, v ->
         val creature = v.int("creature")
         val squash = Spring(1.0, 0.18, 0.7)
@@ -162,6 +163,7 @@ object PlayfulEffects {
         choice("eyes", "Eyes", listOf("Auto", "Dot", "Heart", "Star"), 0),
         toggle("wink", "Wink on beats", true, MUSIC),
         pct("sing", "Sings with the bass", 0.6f, MUSIC),
+        small = PlayfulSmall::face,
     ) { g, v ->
         val mood = v.int("mood")
         val bop = Spring(0.0, 0.15, 0.75)
@@ -209,6 +211,7 @@ object PlayfulEffects {
         p("size", "Size", 0.6f, 1f, 0.85f, unit = "%"),
         toggle("eyes", "Eyes", true, LOOK),
         pct("splash", "Droplets", 0.6f, MUSIC),
+        small = PlayfulSmall::slime,
     ) { g, v ->
         val modes = List(3) { Spring(0.0, 0.06 + 0.03 * it, 0.9) }
         val squash = Spring(1.0, 0.12, 0.8)
@@ -269,6 +272,7 @@ object PlayfulEffects {
         p("amount", "Amount", 0.2f, 1f, 0.6f, unit = "%"),
         p("size", "Size", 0.5f, 1.5f, 1f),
         pct("pop", "Pop on hits", 0.7f, MUSIC),
+        small = PlayfulSmall::bubbles,
     ) { g, v ->
         val bubbles = Particles(18)
         val pops = Particles(10)
@@ -319,6 +323,7 @@ object PlayfulEffects {
         choice("style", "Style", listOf("Filled", "Outline"), 0),
         pct("beat", "Beat", 0.6f, MUSIC),
         count("breakEvery", "Breaks every", 8, 32, 16),
+        small = PlayfulSmall::heart,
     ) { g, v ->
         val apart = Spring(0.0, 0.05, 0.85)
         var cracks = 0
@@ -352,6 +357,7 @@ object PlayfulEffects {
         choice("burst", "Burst", listOf("Peony", "Ring", "Willow"), 0),
         count("sparks", "Sparks", 8, 24, 18),
         pct("trail", "Trail", 0.5f, LOOK),
+        small = PlayfulSmall::fireworks,
     ) { g, v ->
         val rockets = Particles(6)
         val sparks = Particles(80)

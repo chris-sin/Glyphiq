@@ -39,7 +39,7 @@ fun MirrorToMatrix(editor: DesignEditor, glyph: GlyphController) {
             if (f === sent && t - sentAt < RESEND_MS) return@frameTicks
             sent = f
             sentAt = t
-            glyph.showRaw(GlyphFrame(editor.design.surface, f.leds).toHardware(GlyphBrightness.SDK_MAX))
+            glyph.showRaw(GlyphFrame(editor.design.surface, f.leds).on(glyph.matrix).toHardware(GlyphBrightness.SDK_MAX))
         }
     }
 }
@@ -53,7 +53,7 @@ fun MirrorControls(editor: DesignEditor, glyph: GlyphController, modifier: Modif
         ServiceControls(
             title = null,
             status = when {
-                !glyph.connected -> "Preview only: no Glyph Matrix connected"
+                glyph.offBack() != null -> glyph.offBack()!!
                 on -> "Live on the back"
                 !glyph.canMirror -> "Another light is on the back. Start replaces it."
                 else -> "Not on the back"
@@ -61,7 +61,7 @@ fun MirrorControls(editor: DesignEditor, glyph: GlyphController, modifier: Modif
             live = on,
             problem = false,
             running = on,
-            supported = glyph.connected,
+            supported = glyph.offBack() == null,
             onStart = {
                 if (!glyph.canMirror) MatrixOwners.stopBackground(context)
                 editor.live = true

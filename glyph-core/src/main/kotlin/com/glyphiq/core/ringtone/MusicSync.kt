@@ -336,14 +336,23 @@ internal class Look(v: EffectValues, grid: Grid) {
     private val gamma = BaseSettings.curve(v[MusicSync.CONTRAST.key])
     private val glow = v[MusicSync.GLOW.key]
     private val guard = FlashGuard(grid.n)
+    private val compact = grid.compact
 
     fun apply(out: FloatArray) {
         for (i in out.indices) {
             var x = out[i].coerceIn(0f, 1f)
             x = BaseSettings.shape(x, gamma)
+            if (compact) x *= lit(x)
             out[i] = max(x, glow) * brightness
         }
         guard.apply(out)
+    }
+
+    /** On a small matrix the faintest light is only haze round the shapes: it goes dark (smoothly, so fades don't pop). */
+    private fun lit(x: Float): Float = ((x - HAZE) / HAZE).coerceIn(0f, 1f)
+
+    private companion object {
+        const val HAZE = 0.1f
     }
 }
 

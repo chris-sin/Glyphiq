@@ -75,7 +75,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
     }
     val askNotifications = rememberNotificationsRequest()
 
-    val supported = glyph.connected
+    val offBack = glyph.offBack()
     // Without audio access the service can't run (a refused start leaves a PROBLEM behind): offer
     // Start, which asks, rather than a Stop that does nothing useful.
     val running = status.running && audioOk
@@ -96,11 +96,11 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
         controls = {
             ServiceControls(
                 title = null,
-                status = statusText(status, supported),
+                status = statusText(status, offBack),
                 live = status.state == LiveVisualizer.State.PLAYING,
                 problem = status.state == LiveVisualizer.State.PROBLEM,
                 running = running,
-                supported = supported,
+                supported = offBack == null,
                 onStart = {
                     glyph.setMirroring(false)
                     askAudioThenStart()
@@ -165,8 +165,8 @@ private val LiveHelp = Help(
         "Glyph Button covers the visualizer until you leave it.",
 )
 
-private fun statusText(status: LiveVisualizer.Status, supported: Boolean): String = when (status.state) {
-    LiveVisualizer.State.OFF -> if (supported) "Off" else NEEDS_PHONE
+private fun statusText(status: LiveVisualizer.Status, offBack: String?): String = when (status.state) {
+    LiveVisualizer.State.OFF -> offBack ?: "Off"
     LiveVisualizer.State.WAITING -> "On · waiting for music"
     LiveVisualizer.State.PLAYING -> "On · following the music"
     LiveVisualizer.State.PROBLEM -> status.detail

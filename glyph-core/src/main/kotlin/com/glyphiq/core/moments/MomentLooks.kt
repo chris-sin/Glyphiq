@@ -85,7 +85,7 @@ object MomentLooks {
         MomentSection.NAMES,
         EffectParam("bulbs", "Bulbs", 12f, 36f, 24f, 3f, group = SHAPE),
         EffectParam("chase", "Chase", 2f, 12f, 6f, 1f, group = SHAPE, unit = "/s"),
-        named = true, centre = false, pass = { maxOf(3200, it.names.linesMs()) },
+        named = true, centre = false, pass = { maxOf(3200, it.names.marqueeMs()) },
     ) { c, t, m -> m.names.marquee(c, t, m.num("bulbs").toInt(), m.num("chase").toDouble(), TEXT) }
 
     val spotlight = look(
@@ -104,7 +104,7 @@ object MomentLooks {
         EffectParam("density", "Streams", 0.3f, 1f, 0.7f, group = SHAPE, unit = "%"),
         // Spelled streams show the whole name: the trail is Mixed's.
         EffectParam("trail", "Trail", 2f, 8f, 4f, 1f, group = SHAPE).needingNot("order", 1f),
-        named = true, centre = false, pass = { maxOf(4000, it.names.linesMs() + 1200) },
+        named = true, centre = false, small = RainSmall::draw, pass = { maxOf(4000, it.names.linesMs() + 1200) },
     ) { c, t, m ->
         val reveal = if (m.flag("reveal", true)) smooth(window(t, 1000, 1600)) else 0.0
         LetterRain(
@@ -121,7 +121,7 @@ object MomentLooks {
         MomentSection.CENTRE,
         EffectParam("size", "Size", 0.8f, 1.5f, 1.3f, group = SHAPE, unit = "×"),
         EffectParam.toggle("halo", "Halo", true, LOOK),
-        pass = { 3200 },
+        small = MomentLooksSmall::iris, pass = { 3200 },
     ) { c, t, m ->
         val p = t % 3200
         // Opens gently from a dot (a big filled centrepiece must not flash), closes back to it at the end.
@@ -141,7 +141,7 @@ object MomentLooks {
         MomentSection.CENTRE,
         EffectParam("halo", "Halo", 0f, 1f, 0.6f, group = LOOK, unit = "%"),
         EffectParam("breath", "Breath", 1.5f, 6f, 2.6f, group = TIMING, unit = " s"),
-        pass = { (breath(it) * 2) },
+        small = MomentLooksSmall::breathe, pass = { (breath(it) * 2) },
     ) { c, t, m ->
         val b = breathe(t, breath(m))
         m.emblem?.draw(c, c.center, c.center, 0.95 + 0.08 * b, (70 + (EMBLEM - 70) * b).roundToInt())
@@ -157,7 +157,7 @@ object MomentLooks {
         MomentSection.CENTRE,
         EffectParam("bpm", "Beats a minute", 50f, 140f, 72f, 1f, group = TIMING),
         EffectParam.toggle("echo", "Echoes", true, LOOK),
-        defaultCentre = Centre.HEART, pass = { (beat(it) * 4) },
+        defaultCentre = Centre.HEART, small = MomentLooksSmall::heartbeat, pass = { (beat(it) * 4) },
     ) { c, t, m ->
         val period = beat(m)
         val p = (t % period).toDouble() / period
@@ -176,7 +176,7 @@ object MomentLooks {
         EffectParam("moons", "Moons", 1f, 4f, 3f, 1f, group = SHAPE),
         EffectParam("turn", "Orbit speed", 0.1f, 1f, 0.35f, group = SHAPE, unit = "/s"),
         EffectParam.toggle("trails", "Trails", true, LOOK),
-        pass = { 3200 },
+        small = MomentLooksSmall::orbiters, pass = { 3200 },
     ) { c, t, m ->
         m.emblem?.draw(c, c.center, c.center, 0.7, EMBLEM)
         val moons = m.num("moons").toInt()
@@ -201,7 +201,7 @@ object MomentLooks {
         MomentSection.CENTRE,
         EffectParam("density", "Sparkles", 4f, 30f, 12f, 1f, group = SHAPE),
         EffectParam("twinkle", "Twinkle", 0.3f, 1.5f, 0.7f, group = TIMING, unit = " s"),
-        pass = { 3000 },
+        small = MomentLooksSmall::sparkle, pass = { 3000 },
     ) { c, t, m ->
         m.emblem?.draw(c, c.center, c.center, 0.75, EMBLEM)
         val count = m.num("density").toInt()
@@ -224,7 +224,7 @@ object MomentLooks {
         MomentSection.EDGES,
         EffectParam("rings", "Rings", 1f, 5f, 3f, 1f, group = SHAPE),
         EffectParam("width", "Ring width", 1f, 3f, 2f, group = SHAPE),
-        defaultCentre = Centre.NONE, pass = { 900L + 420L * it.num("rings").toLong() + 500 },
+        small = MomentLooksSmall::ripple, defaultCentre = Centre.NONE, pass = { 900L + 420L * it.num("rings").toLong() + 500 },
     ) { c, t, m ->
         val rings = m.num("rings").toInt()
         val period = 900L + 420L * rings + 500
@@ -254,7 +254,7 @@ object MomentLooks {
         EffectParam("depth", "Depth", 1f, 4f, 3f, 1f, group = SHAPE),
         EffectParam.toggle("core", "Glowing core (no centrepiece)", true, LOOK),
         EffectParam("glow", "Glow", 0.8f, 3f, 1.3f, group = TIMING, unit = " s"),
-        defaultCentre = Centre.NONE, pass = { (it.num("glow") * 2000).toLong() },
+        defaultCentre = Centre.NONE, small = MomentLooksSmall::glow, pass = { (it.num("glow") * 2000).toLong() },
     ) { c, t, m ->
         val period = (m.num("glow") * 1000).toLong()
         val v = sin(PI * (t % period) / period).pow(2)
@@ -272,7 +272,7 @@ object MomentLooks {
         EffectParam("tail", "Tail", 0.15f, 0.6f, 0.35f, group = SHAPE),
         EffectParam("laps", "Laps", 0.5f, 3f, 1.5f, 0.5f, group = SHAPE),
         EffectParam.toggle("bloom", "Bloom at the end", true, LOOK),
-        defaultCentre = Centre.NONE, pass = { lapMs(it) + 800 },
+        defaultCentre = Centre.NONE, small = MomentLooksSmall::comet, pass = { lapMs(it) + 800 },
     ) { c, t, m ->
         val run = lapMs(m)
         val p = t % (run + 800)
@@ -292,7 +292,7 @@ object MomentLooks {
         EffectParam("beams", "Beams", 1f, 3f, 1f, 1f, group = SHAPE),
         EffectParam("trail", "Trail", 0.1f, 0.5f, 0.25f, group = SHAPE),
         EffectParam.toggle("blips", "Blips", true, LOOK),
-        pass = { 3200 },
+        small = MomentLooksSmall::radar, pass = { 3200 },
     ) { c, t, m ->
         val beams = m.num("beams").toInt()
         val turn = t / 1600.0
@@ -328,7 +328,7 @@ object MomentLooks {
         MomentSection.EDGES,
         EffectParam("count", "Dots", 6f, 16f, 10f, 1f, group = SHAPE),
         EffectParam("trail", "Trail", 1f, 6f, 3f, 1f, group = SHAPE),
-        pass = { 2400 },
+        small = MomentLooksSmall::dots, pass = { 2400 },
     ) { c, t, m ->
         val count = m.num("count").toInt()
         val head = (t / 1200.0 * count).toInt()
@@ -347,7 +347,7 @@ object MomentLooks {
         MomentSection.EDGES,
         EffectParam("waves", "Waves", 1f, 4f, 2f, 1f, group = SHAPE),
         EffectParam("height", "Height", 1f, 6f, 3.5f, group = SHAPE),
-        defaultCentre = Centre.NONE, pass = { 2600 },
+        defaultCentre = Centre.NONE, small = MomentLooksSmall::wave, pass = { 2600 },
     ) { c, t, m ->
         val waves = m.num("waves").toDouble()
         val amp = m.num("height") * (0.35 + 0.65 * m.pulse())
@@ -407,10 +407,15 @@ object MomentLooks {
         id: String, title: String, description: String, section: MomentSection,
         vararg own: EffectParam,
         named: Boolean = false, centre: Boolean = true, defaultCentre: Centre = Centre.AUTO,
+        small: SmallDraw? = null,
         pass: (MomentFrame) -> Long,
         draw: (MatrixCanvas, Long, MomentFrame) -> Unit,
     ): MomentLook = object : MomentLook(id, title, description, section, own.toList(), named, centre, defaultCentre) {
         override fun passMs(m: MomentFrame) = pass(m)
         override fun draw(canvas: MatrixCanvas, t: Long, m: MomentFrame) = draw(canvas, t, m)
+        override fun drawSmall(canvas: MatrixCanvas, t: Long, m: MomentFrame) = small?.invoke(canvas, t, m) != null
     }
 }
+
+/** A look's drawing for a small matrix (13×13), in its own LEDs. */
+internal typealias SmallDraw = (MatrixCanvas, Long, MomentFrame) -> Unit

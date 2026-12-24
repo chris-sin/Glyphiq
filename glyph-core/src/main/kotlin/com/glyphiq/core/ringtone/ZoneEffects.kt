@@ -41,13 +41,15 @@ data class Zone(val lowHz: Float, val highHz: Float, val lowPct: Float = 0f, val
  * Everything is precomputed when the effect starts. Each frame is one pass over the ranges and
  * one over the LEDs, with no allocation.
  */
-class ZoneEffect(
+class ZoneEffect internal constructor(
     id: String,
     title: String,
     description: String,
     /** Old-style fade 0..1 (fraction kept per frame 0.86..0.96), turned into the shared fade time. */
     fade: Float,
     shape: List<EffectParam> = emptyList(),
+    /** Its own layout for a small matrix, played by [SmallZones]; null = the same layout reads well there. */
+    private val small: SmallLayout?,
     private val layout: (Grid, EffectValues) -> Array<Zone>,
 ) : RingtoneEffect(
     id, title, description,
@@ -62,6 +64,7 @@ class ZoneEffect(
     look = LookDefaults(contrast = 2.2f),
 ) {
     override fun draw(grid: Grid, v: EffectValues): EffectDraw {
+        if (grid.compact && small != null) return SmallZones(grid, v, small)
         val zones = layout(grid, v)
         require(zones.size == grid.n * grid.n) { "$id: layout gave ${zones.size} zones" }
 
@@ -175,6 +178,7 @@ object ZoneLayouts {
         "spiral", "Dot galaxy",
         "Spiral arms of dots, bass at the core and treble at the tips, swelling with the music", 0.78f,
         listOf(EffectParam.count("arms", "Arms", 2, 5, 3), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.85f)),
+        ZoneLayoutsSmall::dotGalaxy,
     ) { g, v ->
         val arms = v.int("arms")
         val twist = v["twist"]
@@ -192,6 +196,7 @@ object ZoneLayouts {
     val glyphBurst = ZoneEffect(
         "sunburst", "Glyph burst", "Mirrored spokes shoot out from a kick core, one band each", 0.65f,
         listOf(EffectParam.count("spokes", "Spokes per side", 5, 12, 9), EffectParam("core", "Core size", 0.1f, 0.35f, 0.18f)),
+        ZoneLayoutsSmall::glyphBurst,
     ) { g, v ->
         val spokes = v.int("spokes")
         val core = v["core"].toDouble()
@@ -211,6 +216,7 @@ object ZoneLayouts {
     val roseWindow = ZoneEffect(
         "kaleidoscope", "Rose window", "Mirrored petals in rings, bass inside and air on the rim", 0.75f,
         listOf(EffectParam.count("symmetry", "Symmetry", 3, 8, 4), EffectParam.count("rings", "Rings", 2, 4, 3)),
+        ZoneLayoutsSmall::roseWindow,
     ) { g, v ->
         val folds = v.int("symmetry") * 2 // mirrored segments around the circle
         val rings = v.int("rings")
@@ -228,6 +234,7 @@ object ZoneLayouts {
     val mirrorBars = ZoneEffect(
         "mirror-bars", "Mirror bars", "Dot columns mirrored around the middle row, bass left, treble right", 0.75f,
         listOf(EffectParam.count("bars", "Bars", 5, 25, 18)), // 13+ bars leave no dark columns between them
+        ZoneLayoutsSmall::mirrorBars,
     ) { g, v ->
         val bars = v.int("bars")
         val gaps = bars * 2 <= g.n // room for a dark column between bars
@@ -244,6 +251,7 @@ object ZoneLayouts {
     val bassBloom = ZoneEffect(
         "bass-bloom", "Bass bloom", "A disc that swells with the kick and sub-bass; Steps makes it ring by ring", 0.6f,
         listOf(EffectParam.count("steps", "Steps (0 = smooth)", 0, 8, 0)),
+        ZoneLayoutsSmall::bassBloom,
     ) { g, v ->
         val steps = v.int("steps")
         g.build { _, _, d, _ ->
@@ -257,6 +265,7 @@ object ZoneLayouts {
     val ripple = ZoneEffect(
         "ripple", "Ripple", "Rings of bands from the centre out; flip it to put the treble inside", 0.7f,
         listOf(EffectParam.count("rings", "Rings", 3, 13, 7), EffectParam.toggle("inside", "Treble inside", false)),
+        small = null, // many soft rings: brightness carries the ripple
     ) { g, v ->
         val rings = v.int("rings")
         val flip = v.flag("inside")
@@ -270,6 +279,7 @@ object ZoneLayouts {
     val dotEq = ZoneEffect(
         "equalizer", "Dot EQ", "Equaliser bars rising from the bottom edge, bass to treble", 0.7f,
         listOf(EffectParam.count("bars", "Bars", 3, 9, 7), EffectParam.toggle("gaps", "Gaps between bars", true)),
+        ZoneLayoutsSmall::dotEq,
     ) { g, v ->
         val bars = v.int("bars")
         val gaps = v.flag("gaps")
@@ -289,6 +299,7 @@ object ZoneLayouts {
     val halftone = ZoneEffect(
         "halftone", "Halftone", "A print dot screen: each cell's dot swells to solid as its band gets louder", 0.6f,
         listOf(EffectParam.count("cell", "Cell size", 3, 7, 5)),
+        ZoneLayoutsSmall::halftone,
     ) { g, v ->
         val cell = v.int("cell")
         // Fill order inside a cell: by distance from its centre, so the dot grows round.
@@ -311,6 +322,7 @@ object ZoneLayouts {
     val nightSky = ZoneEffect(
         "starfield", "Night sky", "Stars that each answer one sliver of the spectrum; Background glow adds a sky", 0.5f,
         listOf(EffectParam("stars", "Stars", 0.1f, 0.6f, 0.3f)),
+        ZoneLayoutsSmall::nightSky,
     ) { g, v ->
         val density = v["stars"]
         g.build { x, y, _, _ ->
@@ -325,6 +337,7 @@ object ZoneLayouts {
     val glitch = ZoneEffect(
         "glitch", "Glitch", "Slabs that snap on and off, one band each, in shuffled order", 0.3f,
         listOf(EffectParam.count("height", "Slab height", 1, 4, 2), EffectParam.count("split", "Pieces per slab", 1, 3, 2)),
+        ZoneLayoutsSmall::glitch,
     ) { g, v ->
         val height = v.int("height")
         val split = v.int("split")
@@ -342,6 +355,7 @@ object ZoneLayouts {
     val stripes = ZoneEffect(
         "diagonal", "Slant", "Stripes of bands at any angle, bass first", 0.7f,
         listOf(EffectParam("angle", "Angle", 0f, 165f, 45f, step = 15f), EffectParam.count("bands", "Bands", 5, 25, 13)),
+        ZoneLayoutsSmall::stripes,
     ) { g, v ->
         val rad = Math.toRadians(v["angle"].toDouble())
         val bands = v.int("bands")
@@ -356,6 +370,7 @@ object ZoneLayouts {
     val fizz = ZoneEffect(
         "scatter", "Fizz", "Every LED on its own random frequency and threshold; Pattern reshuffles them", 0.65f,
         listOf(EffectParam.count("pattern", "Pattern", 1, 12, 1)),
+        ZoneLayoutsSmall::fizz,
     ) { g, v ->
         val seed = v.int("pattern") * 101
         g.build { x, y, _, _ ->

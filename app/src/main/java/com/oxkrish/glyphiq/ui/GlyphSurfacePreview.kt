@@ -75,7 +75,8 @@ fun GlyphSurfacePreview(frame: () -> GlyphFrame, surface: GlyphSurface, modifier
                 onDrawBehind {
                     // The matrix's black face: a disc for square (matrix) surfaces, so it sits well on light themes too.
                     if (square) drawOval(Color.Black) else drawRect(Color.Black)
-                    val f = frame()
+                    // A frame drawn just before another phone was simulated may still be of the old size.
+                    val f = frame().let { if (s is MatrixSurface && it.surface is MatrixSurface) it.on(s) else it }
                     if (dots != null) {
                         dots.draw(drawContext.canvas.nativeCanvas, size.width) { MatrixDots.CORE_TEXELS[f[it].coerceIn(0, 255)] }
                         return@onDrawBehind

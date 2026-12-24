@@ -109,9 +109,9 @@ phone and never stored. Sound is only read to drive the lights; it is never reco
 
 **Which phones does it work on?**
 Nothing Phone (3), with a Nothing OS version that lets apps use the Glyph Matrix (system version 20250801 or
-later), and Nothing Phone (4a) Pro. The Phone (4a) Pro's matrix is smaller (13×13), so its lights have their own
-layouts: names take turns in the middle, clock faces stack the hours over the minutes, and the few effects too fine
-for it are left out. On other phones you see the on-screen preview only.
+later), and Nothing Phone (4a) Pro. The Phone (4a) Pro's matrix is smaller (13×13), so every light has its own
+version drawn for it: names take turns in the middle, clock faces stack the hours over the minutes, and shapes are
+simpler and sharper. On other phones you see the on-screen preview only.
 
 **How do I add the Glyph Toys?**
 Switch the toys on in Glyphiq, then pick them in Nothing's Glyph Toys settings. Press the Glyph Button on the back

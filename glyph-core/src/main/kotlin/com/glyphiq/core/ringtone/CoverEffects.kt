@@ -51,8 +51,9 @@ object CoverEffects {
     /** An album-art effect: [make] gets the cover and its chosen style. */
     private fun coverEffect(
         id: String, title: String, description: String, sync: SyncDefaults, vararg own: EffectParam,
+        small: SmallCoverDraw,
         make: (Grid, EffectValues, (u: Double, v: Double) -> Double) -> Field.(MusicPulse) -> Unit,
-    ) = fieldEffect(id, title, description, EffectCategory.COVER, sync, LookDefaults(), *own, STYLE) { g, v ->
+    ) = fieldEffect(id, title, description, EffectCategory.COVER, sync, LookDefaults(), *own, STYLE, small = SmallCover.field(STYLE.key, small)) { g, v ->
         val cover = v.cover ?: Cover.PLACEHOLDER
         val style = v.int(STYLE.key)
         make(g, v) { u, w -> cover.at(u, w, style) }
@@ -63,7 +64,7 @@ object CoverEffects {
         "cover-pulse", "Cover pulse", "The song's cover zooms in on every kick, and every few beats a ring of light runs out through it",
         SyncDefaults(Follow.BEAT, fadeMs = 240f),
         pct("zoom", "Zoom on beats", 0.6f, MUSIC),
-        toggle("rings", "Rings on the beat", true, MUSIC),
+        toggle("rings", "Rings on the beat", true, MUSIC), small = SmallCovers::pulse,
     ) { g, v, cover ->
         val zoom = Spring(1.0, 0.2, 0.7)
         val rings = DoubleArray(3) { -10.0 };
@@ -88,7 +89,7 @@ object CoverEffects {
     val spin = coverEffect(
         "cover-spin", "Cover spin", "The song's cover pressed into a record that turns with the music; every beat jogs it back",
         SyncDefaults(Follow.BEAT, fadeMs = 240f),
-        RecordSpin.SPEED, toggle("grooves", "Grooves", true, LOOK), RecordSpin.SCRATCH,
+        RecordSpin.SPEED, toggle("grooves", "Grooves", true, LOOK), RecordSpin.SCRATCH, small = SmallCovers::spin,
     ) { g, v, cover ->
         val spin = RecordSpin(v)
         val k = g.n / 25.0;
@@ -113,7 +114,7 @@ object CoverEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 260f),
         count("tile", "Tile size", 2, 6, 4),
         toggle("gaps", "Gaps between tiles", true, LOOK),
-        pct("pop", "Pop on hits", 0.6f, MUSIC),
+        pct("pop", "Pop on hits", 0.6f, MUSIC), small = SmallCovers::tiles,
     ) { g, v, cover ->
         val tile = v.int("tile")
         val gaps = v.flag("gaps");
@@ -135,7 +136,7 @@ object CoverEffects {
         "cover-ripple", "Cover ripple", "Every hit drops into the cover like a stone into water, and ripples bend the picture as they spread",
         SyncDefaults(Follow.BEAT, fadeMs = 260f),
         p("depth", "Ripple depth", 0.2f, 1.5f, 0.8f),
-        toggle("centre", "From the middle", false),
+        toggle("centre", "From the middle", false), small = SmallCovers::ripple,
     ) { g, v, cover ->
         val drops = Array(4) { doubleArrayOf(0.0, 0.0, -1.0) } // x, y, age in frames
         var next = 0;

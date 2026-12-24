@@ -1,7 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.AudioAnalysis
 import com.glyphiq.core.ringtone.AudioClip
 import com.glyphiq.core.ringtone.AudioFeatures
@@ -30,8 +28,7 @@ import kotlin.math.roundToInt
  * Prints a table per effect (GLYPH_PRINT_SYNC=1 for the live one too). Also writes the song to
  * build/test-song.wav.
  */
-class MusicSyncTest {
-    private val surface = DeviceProfiles.PHONE_3.surface as MatrixSurface
+class MusicSyncTest(phone: String) : OnEveryPhone(phone) {
     private val leds = surface.leds.map { it.channel }.toIntArray()
 
     private fun pulses(effect: RingtoneEffect, values: EffectValues, features: List<AudioFeatures>): List<Pair<Boolean, Float>> {

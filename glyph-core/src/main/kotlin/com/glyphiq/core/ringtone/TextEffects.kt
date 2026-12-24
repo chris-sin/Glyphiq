@@ -27,9 +27,10 @@ object TextEffects {
         override fun draw(grid: Grid, v: EffectValues): EffectDraw {
             val surface = MatrixSurface(grid.n)
             val scene = TextScene(v.text, style, v["speed"].toInt(), TextFont.entries[v["font"].toInt()])
-            val depth = v["beat"]
+            // Thin letters on a small matrix need to dim more for the beat to show. Never below 15 %.
+            val depth = (v["beat"] * if (grid.compact) 1.2f else 0.85f).coerceAtMost(0.85f)
             return EffectDraw { m, out ->
-                val bright = if (m.reacting) 1 - depth * 0.85f * (1 - m.drive) else 1f // never below 15 %
+                val bright = if (m.reacting) 1 - depth * (1 - m.drive) else 1f
                 val f = scene.render(surface, m.frame * 1000L / FPS)
                 for (i in out.indices) out[i] = f[i] / DeviceProfile.MAX_BRIGHTNESS.toFloat() * bright
             }

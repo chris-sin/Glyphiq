@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.oxkrish.glyphiq.glyph.ThisPhone
+import com.oxkrish.glyphiq.glyph.isSupportedPhone
 import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.PillTabs
 import com.oxkrish.glyphiq.ui.components.SectionCard
@@ -105,6 +107,9 @@ private fun SavedPanel(composer: RingtoneComposer) {
                 Icon(Icons.Filled.CheckCircle, null)
                 Spacer(Modifier.width(8.dp))
                 TitleBlock("Saved", composer.savedLabel, MaterialTheme.typography.titleSmall, subtitleColor = LocalContentColor.current)
+            }
+            if (composer.madeFor.id != ThisPhone.real.id && isSupportedPhone()) {
+                Text("Made for the ${composer.madeFor.displayName}: on this phone it plays without its lights.", style = MaterialTheme.typography.bodySmall)
             }
             // What the user set out to make comes first; the other use stays one tap away.
             RingtoneUse.entries.sortedBy { it != composer.use }.forEachIndexed { i, use ->

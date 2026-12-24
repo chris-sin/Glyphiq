@@ -62,9 +62,8 @@ fun BetaBanner(profile: DeviceProfile, modifier: Modifier = Modifier) {
                     BetaBadge()
                 }
                 NoteText(
-                    "Glyphiq on the ${profile.displayName} is in beta testing and hasn't been checked on the phone " +
-                        "yet, so some lights may not show or may look different. The previews show what's meant to " +
-                        "light up.",
+                    "Glyphiq for the ${profile.displayName} is in beta. Some lights may not work yet, or may look " +
+                        "different from their previews.",
                 )
             }
             IconButton(onClick = { closed = true }) {

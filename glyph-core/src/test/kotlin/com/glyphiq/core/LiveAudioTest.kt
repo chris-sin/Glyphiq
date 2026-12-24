@@ -1,7 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.AudioFeatures
 import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.LiveAudioAnalyzer
@@ -16,9 +14,8 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-class LiveAudioTest {
+class LiveAudioTest(phone: String) : OnEveryPhone(phone) {
 
-    private val surface = DeviceProfiles.PHONE_3.surface as MatrixSurface
 
     /** A Visualizer-style capture (8-bit waveform + packed 8-bit FFT) of a sine. */
     private fun capture(hz: Double, amplitude: Double, size: Int = 1024, rate: Int = 48_000, hiss: Double = 0.0): Pair<ByteArray, ByteArray> {

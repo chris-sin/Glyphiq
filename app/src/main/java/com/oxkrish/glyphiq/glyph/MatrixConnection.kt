@@ -36,9 +36,25 @@ internal fun codenameProfile(): DeviceProfile? = DeviceProfiles.byCodename(Build
 object ThisPhone {
     val real: DeviceProfile = codenameProfile() ?: DeviceProfiles.default
 
-    /** Set by Developer options' "Simulate phone" (in memory only). */
+    /** Set by Developer options' "Simulate phone" (in memory only); bumps [generation]. */
     @Volatile
     var simulated: DeviceProfile? = null
+        set(value) {
+            field = value
+            generation++
+        }
+
+    /** Goes up on every change of [simulated], so running lights redraw at the new size. */
+    @Volatile
+    var generation = 0
+        private set
+
+    /**
+     * What to draw for on [hardware]: a simulated phone whose matrix fits inside it (shown in the
+     * middle, LED for LED, by [fit]), else [hardware] itself.
+     */
+    fun drawsFor(hardware: DeviceProfile): DeviceProfile =
+        simulated?.takeIf { hardware.holds(it) } ?: hardware
 
     val profile: DeviceProfile get() = simulated ?: real
     val matrix: MatrixSurface get() = profile.surface as MatrixSurface
@@ -61,8 +77,24 @@ internal fun DeviceProfile.composerDevice(): String =
 internal val DeviceProfile.usesAppMatrix: Boolean get() = id != DeviceProfiles.PHONE_4A_PRO.id
 
 /** Shows app content (raw values) the way [profile] takes it. */
-internal fun GlyphMatrixManager.showApp(profile: DeviceProfile?, values: IntArray) =
-    if (profile?.usesAppMatrix == false) setMatrixFrame(values) else setAppMatrixFrame(values)
+internal fun GlyphMatrixManager.showApp(profile: DeviceProfile?, values: IntArray) {
+    val v = profile?.matrixFit(values) ?: return
+    if (!profile.usesAppMatrix) setMatrixFrame(v) else setAppMatrixFrame(v)
+}
+
+/** A toy's frame, drawn for this phone or a smaller simulated one ([ThisPhone.drawsFor]). */
+internal fun GlyphMatrixManager.showToy(profile: DeviceProfile, values: IntArray) {
+    setMatrixFrame(profile.matrixFit(values) ?: return)
+}
+
+/** Lights drawn for [other] fit on this phone's matrix, LED for LED. */
+internal fun DeviceProfile.holds(other: DeviceProfile): Boolean {
+    val own = surface as? MatrixSurface ?: return false
+    return (other.surface as? MatrixSurface)?.let { own.holds(it.size) } == true
+}
+
+/** [values] ready for this phone's matrix: as they are, or a smaller phone's centred ([MatrixSurface.fit]); null if they can't be. */
+internal fun DeviceProfile.matrixFit(values: IntArray): IntArray? = (surface as? MatrixSurface)?.fit(values)
 
 /** Lets app content go, the way [profile] takes it. */
 internal fun GlyphMatrixManager.closeApp(profile: DeviceProfile?) =

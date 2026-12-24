@@ -1,7 +1,5 @@
 package com.glyphiq.core
 
-import com.glyphiq.core.device.DeviceProfiles
-import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.ringtone.RingtoneEffects
@@ -17,8 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ShowTest {
-    private val surface = DeviceProfiles.PHONE_3.surface as MatrixSurface
+class ShowTest(phone: String) : OnEveryPhone(phone) {
 
     private fun frames(spec: ShowSpec, count: Int = 240) = ShowPlayer(surface, spec).let { p -> List(count) { p.next() } }
 
@@ -102,6 +99,7 @@ class ShowTest {
 
     @Test
     fun `four-at-a-time letter boxes fit inside the circle without overlapping`() {
+        onlyOnTheLargeMatrix() // SmallTextTest checks the small letters
         val boxes = TextScene.quadrantBoxes(surface.size)
         val used = HashSet<Int>()
         for ((x0, y0) in boxes) for (y in y0 until y0 + 10) for (x in x0 until x0 + 6) {

@@ -32,7 +32,8 @@ import kotlin.math.sqrt
  *
  * Motion is modelled on real eyes where it helps: a glance is a fast saccade (about 50 ms) and a
  * blink closes in ~80 ms and opens in ~170 ms; blinks are at most one a second.
- * Shapes are soft distance fields, so they stay smooth on 25 x 25 dots.
+ * Shapes are soft distance fields, so they stay smooth on 25 x 25 dots; a small matrix draws its
+ * own whole-LED versions from the same motion ([SmallEye]).
  */
 object EyeEffects {
     private fun pupil(default: Float = 0.5f) = pct("pupil", "Pupil size", default)
@@ -51,25 +52,25 @@ object EyeEffects {
     private fun whirl(default: Float) = pct("whirl", "Beat whirl", default, MUSIC)
 
     /** The shared eye: rim, iris fill, pupil, gaze, blinks and spin. One per running effect. */
-    private class Eye(private val g: Grid, v: EffectValues) {
-        private val rim = v["rim"]
-        private val iris = v["iris"]
+    internal class Eye(private val g: Grid, v: EffectValues) {
+        val rim = v["rim"]
+        val iris = v["iris"]
         /** Pupil style: 0 solid, 1 ring, 2 hidden. */
         val style = v["pupilStyle"].toInt()
-        private val dilate = v["dilate"]
+        val dilate = v["dilate"]
         private val blink = v["blink"]
-        private val lidCurve = v["lidCurve"]
+        val lidCurve = v["lidCurve"]
         /** Lids meeting in a vertical line from left and right, like a reptile's (a dragon's eye). */
-        private val sideLids = v["lidStyle"].toInt() == 1
+        val sideLids = v["lidStyle"].toInt() == 1
         private val gaze = v["gaze"]
-        private val pupilSize = v.getOrNull("pupil") ?: 0.5f
+        val pupilSize = v.getOrNull("pupil") ?: 0.5f
         private val spin = v.getOrNull("spin") ?: 0f
         private val whirl = v.getOrNull("whirl") ?: 0f
         /** Blinks squash the whole eye flat, cartoon style, instead of closing lids over it. */
-        private val squash = v["blinkStyle"].toInt() == 1
+        val squash = v["blinkStyle"].toInt() == 1
         private val nerves = v["nerves"]
         /** Glances: held, then a quick dart on a hit (shared with the playful characters). */
-        private val glances = Poser(g.s(2.8) * gaze, minHold = 30, maxHold = 120, seed = 13)
+        private val glances = Poser(if (g.compact) SmallEye.reach(gaze) else g.s(2.8) * gaze, minHold = 30, maxHold = 120, seed = 13)
         private val squashed = FloatArray(g.n * g.n)
 
         /** The followed music 0..1, and the beat pulse. */
@@ -83,7 +84,8 @@ object EyeEffects {
         var pupilR = 0.0; private set
 
         private var kick = 0.0
-        private var lid = 0.0
+        /** How closed the lids are, 0..1. */
+        var lid = 0.0; private set
         private var closing = false
         private var sinceBlink = 999
 
@@ -97,9 +99,10 @@ object EyeEffects {
             angle += (spin * 1.0 + dir * (abs(spin) * level * 1.4 + kick)) * DT
             // Glance: held, then a dart on a hit; Nerves add a tremble with the treble.
             glances.step(m)
-            val shake = nerves * m.treble * g.s(1.2)
-            ex = g.c + glances.x + (hash01(m.frame, 3) - 0.5) * shake
-            ey = g.c + glances.y + (hash01(m.frame, 4) - 0.5) * shake
+            val shake = nerves * m.treble * (if (g.compact) SmallEye.SHAKE else g.s(1.2))
+            val tremble = if (g.compact) m.frame / SmallEye.SHAKE_FRAMES else m.frame
+            ex = g.c + glances.x + (hash01(tremble, 3) - 0.5) * shake
+            ey = g.c + glances.y + (hash01(tremble, 4) - 0.5) * shake
             // Blink: on a hit, after a cooldown of 4 s (Blink 0+) down to 1 s (Blink 1).
             sinceBlink++
             val cooldown = (240 - blink * 180).toInt()
@@ -204,12 +207,13 @@ object EyeEffects {
     private fun eyeEffect(
         id: String, title: String, description: String, sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
         rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null,
+        small: SmallEyeDraw,
         make: (Grid, EffectValues, Eye) -> EffectDraw,
     ) = effect(
         id, title, description, sync, look,
         *own, rim(rim), iris(iris), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
         dilate(dilate), blink(blink), lidCurve(), lidStyle(), blinkStyle(), nerves(),
-        category = EffectCategory.EYES,
+        category = EffectCategory.EYES, small = SmallEye.field(small),
     ) { g, v ->
         val eye = Eye(g, v)
         val draw = make(g, v, eye)
@@ -222,7 +226,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
         pct("orbit", "Orbit line", 0.35f, LOOK),
-        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f,
+        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f, small = SmallEyes::tomoe,
     ) { g, v, e ->
         val marks = v["marks"].toInt()
         val orbit = g.s(6.4)
@@ -260,7 +264,7 @@ object EyeEffects {
         count("rings", "Rings", 3, 7, 5), EffectParam("width", "Ring width", 0.5f, 1.6f, 0.9f),
         EffectParam("flow", "Drift", 0f, 1f, 0.3f), pupil(0.4f), gaze(0f),
         pct("push", "Beat ripple", 0.6f, MUSIC),
-        rim = 0.5f, iris = 0.03f, dilate = 0.5f, blink = 0f,
+        rim = 0.5f, iris = 0.03f, dilate = 0.5f, blink = 0f, small = SmallEyes::ripple,
     ) { g, v, e ->
         val rings = v["rings"].toInt()
         val width = v["width"].toDouble()
@@ -292,7 +296,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 220f), LookDefaults(contrast = 1.2f),
         count("blades", "Blades", 3, 8, 5), EffectParam("curve", "Curve", -0.6f, 0.6f, 0.3f), spin(0.3f), pupil(0.4f), gaze(0f),
         pct("edge", "Blade edge", 0.45f, LOOK),
-        rim = 0.5f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.5f,
+        rim = 0.5f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.5f, small = SmallEyes::pinwheel,
     ) { g, v, e ->
         val blades = v["blades"].toInt()
         val curve = v["curve"].toDouble()
@@ -313,7 +317,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 260f), LookDefaults(contrast = 1.2f),
         EffectParam("slit", "Slit width", 0.2f, 1f, 0.6f), gaze(0.35f),
         pct("streaks", "Iris streaks", 0.5f, LOOK),
-        rim = 0.5f, iris = 0.08f, dilate = 0.45f, blink = 0.5f,
+        rim = 0.5f, iris = 0.08f, dilate = 0.45f, blink = 0.5f, small = SmallEyes::slit,
     ) { g, v, e ->
         val streaks = v["streaks"]
         EffectDraw { m, out ->
@@ -343,7 +347,7 @@ object EyeEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 240f), LookDefaults(contrast = 1.3f),
         count("fibres", "Fibres", 8, 32, 16), pupil(0.5f), gaze(0.6f),
         pct("collarette", "Collarette", 0.5f, LOOK),
-        rim = 0.6f, iris = 0.04f, dilate = 0.7f, blink = 0.35f,
+        rim = 0.6f, iris = 0.04f, dilate = 0.7f, blink = 0.35f, small = SmallEyes::iris,
     ) { g, v, e ->
         val fibres = v["fibres"].toInt()
         val collarette = v["collarette"]
@@ -375,7 +379,7 @@ object EyeEffects {
         SyncDefaults(Follow.BEAT, fadeMs = 300f), LookDefaults(contrast = 1.2f),
         count("arms", "Arms", 1, 4, 2), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.8f), spin(0.5f), pupil(0.3f), gaze(0f),
         pct("width", "Arm width", 0.5f, LOOK),
-        rim = 0.5f, iris = 0f, dilate = 0.4f, blink = 0f, whirl = 0.6f,
+        rim = 0.5f, iris = 0f, dilate = 0.4f, blink = 0f, whirl = 0.6f, small = SmallEyes::spiral,
     ) { g, v, e ->
         val arms = v["arms"].toInt()
         val twist = v["twist"] * 3.0

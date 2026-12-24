@@ -21,6 +21,8 @@ class Grid(val n: Int) {
     val last: Int = n - 1
     /** Scales 25-wide constants to other sizes. */
     fun s(v: Double): Double = v * n / 25.0
+    /** A small matrix (Phone (4a) Pro): effects draw a version of their own there ([FieldDraw]). */
+    val compact: Boolean = n < com.glyphiq.core.device.COMPACT_BELOW
     fun dist(x: Number, y: Number, cx: Double = c, cy: Double = c): Double {
         val dx = x.toDouble() - cx; val dy = y.toDouble() - cy
         return sqrt(dx * dx + dy * dy)
@@ -127,9 +129,16 @@ internal class Field(val g: Grid) {
 internal fun fieldEffect(
     id: String, title: String, description: String, category: EffectCategory,
     sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
-    make: (Grid, EffectValues) -> Field.(MusicPulse) -> Unit,
-) = effect(id, title, description, sync, look, *own, category = category) { g, v ->
+    small: FieldDraw? = null,
+    make: FieldDraw,
+) = effect(id, title, description, sync, look, *own, category = category, small = small) { g, v -> make.on(g, v) }
+
+/** An effect's drawing on a [Field]: sets it up and returns the per-frame drawing. As `small`, its own version for a small matrix (13×13). */
+internal typealias FieldDraw = (Grid, EffectValues) -> Field.(MusicPulse) -> Unit
+
+/** This drawing on a field of its own for [g]. */
+internal fun FieldDraw.on(g: Grid, v: EffectValues): EffectDraw {
     val field = Field(g)
-    val draw = make(g, v)
-    EffectDraw { m, out -> field.out = out; field.draw(m) }
+    val draw = this(g, v)
+    return EffectDraw { m, out -> field.out = out; field.draw(m) }
 }

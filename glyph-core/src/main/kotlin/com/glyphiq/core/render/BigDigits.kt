@@ -9,6 +9,9 @@ import kotlin.math.roundToInt
  */
 open class DigitFont(val glyphWidth: Int, val glyphHeight: Int, private val glyphs: Map<Char, List<String>>, val gap: Int = 1) {
 
+    /** [c]'s rows ('#' = lit), or null if the font lacks it. */
+    fun glyph(c: Char): List<String>? = glyphs[c]
+
     private fun advance(c: Char): Int = glyphs[c]?.get(0)?.length ?: glyphWidth
 
     fun width(text: String): Int = if (text.isEmpty()) 0 else text.sumOf { advance(it) } + (text.length - 1) * gap

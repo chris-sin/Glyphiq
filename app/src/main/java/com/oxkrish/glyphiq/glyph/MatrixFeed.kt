@@ -61,8 +61,9 @@ class MatrixFeed(
     private var lastSent: IntArray? = null
     private val drops = FrameDropLog(owner)
 
-    var surface: MatrixSurface? = null
-        private set
+    /** The matrix to draw for: this phone's, or a smaller simulated phone's ([ThisPhone.drawsFor]). */
+    val surface: MatrixSurface? get() = profile?.let { ThisPhone.drawsFor(it).surface as? MatrixSurface }
+    private var drawnFor = ThisPhone.generation
 
     /** Something is on the matrix (sent since the last [release]). */
     private var shown = false
@@ -80,6 +81,8 @@ class MatrixFeed(
     /** Sends [row] unless it equals the last frame sent; true if it went out. */
     fun send(row: IntArray): Boolean {
         val gm = matrix ?: return false
+        // A phone simulated or no longer: draw at its size from the next frame.
+        if (drawnFor != ThisPhone.generation) profile?.let { ready(gm, it) }
         if (!overlay) {
             if (MatrixOverlay.active) return false
             // A trigger light was on top: send the next frame even if it equals the last one.
@@ -121,7 +124,7 @@ class MatrixFeed(
         if (!open) return
         matrix = gm
         this.profile = profile
-        surface = profile.surface as? MatrixSurface
+        drawnFor = ThisPhone.generation
         retry.reset()
         surface?.let(onReady)
     }

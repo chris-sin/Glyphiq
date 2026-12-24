@@ -72,7 +72,8 @@ class EffectScene(private val effect: RingtoneEffect) : GlyphScene {
     private var played = 0L
     private var row = IntArray(0)
 
-    override fun supports(surface: GlyphSurface) = surface is MatrixSurface
+    /** Only where the pickers offer it (`fits`): left-out effects aren't reviewed on a small matrix. */
+    override fun supports(surface: GlyphSurface) = surface is MatrixSurface && effect.fits(surface)
 
     override fun render(surface: GlyphSurface, timeMs: Long): GlyphFrame {
         val target = timeMs * 60 / 1000
