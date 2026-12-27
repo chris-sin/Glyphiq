@@ -116,3 +116,33 @@ fun MatrixCanvas.arc(radius: Double, fraction: Double, brightness: Int, track: I
         light(x, y, (v * coverage).roundToInt())
     }
 }
+
+/**
+ * A round halo at the edge, lit from 12 o'clock clockwise up to [level] (0..1), the rest at
+ * [track]. On the 25×25 it is two LEDs thick with soft sides: draw it after Contrast, which would
+ * make its edge ragged. On a small matrix it is the edge itself, in whole LEDs. [open]: a gauge from
+ * 7:30 over the top to 4:30, the bottom quarter left out.
+ */
+internal fun MatrixCanvas.halo(level: Double, track: Int, brightness: Int = 255, open: Boolean = false) {
+    if (surface.compact) {
+        val edge = circlePath()
+        val eighth = edge.size / 8
+        along(if (open) edge.drop(edge.size / 2 + eighth) + edge.take(edge.size / 2 - eighth + 1) else edge, level, brightness, track)
+    } else if (!open) {
+        arc(center - 0.8, level, brightness, track, 2.0)
+    } else {
+        for (y in 0 until size) for (x in 0 until size) {
+            val at = (turnsAt(x, y) + 0.375) % 1 / 0.75 // 0 at 7:30, 1 at 4:30
+            val on = ((level - at) * 30 + 0.5).coerceIn(0.0, 1.0)
+            if (at <= 1) light(x, y, ((track + (brightness - track) * if (level <= 0) 0.0 else on) * ringCoverage(x, y, center - 0.8, 2.0)).roundToInt())
+        }
+    }
+}
+
+/** The [halo] as 16 round dots on the 25×25: the next one brightens as [level] gets to it. */
+internal fun MatrixCanvas.haloDots(level: Double, track: Int, dots: Int = 16) {
+    for (i in 0 until dots) {
+        val (x, y) = pointAt(center - 1.2, i.toDouble() / dots)
+        disc(1.1, (track + (255 - track) * (level * dots - i).coerceIn(0.0, 1.0)).roundToInt(), x, y)
+    }
+}

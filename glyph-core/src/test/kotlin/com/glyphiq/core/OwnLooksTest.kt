@@ -31,7 +31,7 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
 
     @Test
     fun `every event but volume has ten looks of its own, with unique ids`() {
-        for (e in PhoneEvent.entries - PhoneEvent.VOLUME) assertTrue("${e.id} has ${e.own.size}", e.own.size >= 10)
+        for (e in PhoneEvent.entries.filter { it.defaultLook != null }) assertTrue("${e.id} has ${e.own.size}", e.own.size >= 10)
         val ids = own.map { it.second.id } + MomentLooks.all.map { it.id }
         assertEquals("ids are unique", ids.size, ids.toSet().size)
         for ((_, look) in own) assertEquals(look, MomentLooks.byId(look.id))

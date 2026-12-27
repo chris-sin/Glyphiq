@@ -64,6 +64,12 @@ internal fun MatrixCanvas.cut(x: Int, y: Int, w: Int = 1, h: Int = 1) {
 /** A drawing's rows from a raw string, LED by LED ('#' = lit). */
 internal fun art(rows: String): List<String> = rows.trimIndent().lines()
 
+/** A drawing's left half, its middle column last, made whole: the same on both sides. Short rows end in dark LEDs. */
+internal fun mirrored(half: List<String>): List<String> {
+    val wide = half.maxOf { it.length }
+    return half.map { row -> row.padEnd(wide, '.').let { it + it.dropLast(1).reversed() } }
+}
+
 private val paths = ConcurrentHashMap<Pair<Int, Int>, List<Pair<Int, Int>>>()
 
 /** The LEDs of a [circle] [d] LEDs across (the matrix's own size: its edge), clockwise from 12 o'clock. */

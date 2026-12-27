@@ -1,5 +1,8 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.events.EndLight
+import com.glyphiq.core.events.Ended
+import com.glyphiq.core.events.Ending
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.arc
@@ -31,6 +34,7 @@ class FocusTimerScene : ToyScene() {
         ToyOption("break", "Break", BREAK_MIN.map { "$it min" }),
         ToyOption("display", "Look", listOf("Ring", "Dots", "Fill")),
         ToyOption.toggle("label", "Work and rest label"),
+        ToyOption("end", "When time's up", listOf("What's next") + ENDINGS.map { it.label }, summary = "Words say TIME'S UP!, What's next says WORK or REST"),
         ToyOption.toggle("auto", "Start breaks by themselves"),
     )
 
@@ -132,9 +136,18 @@ class FocusTimerScene : ToyScene() {
         return if (secs >= 60) ((secs + 59) / 60).toString() else secs.toString()
     }
 
+    /** The picked end of a round, [since] ms in; false = none now, or What's next. */
+    private fun ended(canvas: MatrixCanvas, since: Long): Boolean {
+        val end = option("end")
+        if (end == 0 || since !in 0 until END_MS) return false
+        EndLight.draw(canvas, ENDINGS[end - 1], Ended.TIME, since, END_MS)
+        return true
+    }
+
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         val left = advance(timeMs)
         val since = if (doneAt == NEVER) -1 else timeMs - doneAt
+        if (ended(canvas, since)) return
         if (since in 0 until 3000) {
             for (k in 0 until 3) {
                 val p = ((since - k * 400) % 1200) / 1200.0
@@ -184,6 +197,7 @@ class FocusTimerScene : ToyScene() {
         val left = advance(timeMs)
         val since = if (doneAt == NEVER) -1 else timeMs - doneAt
         val word = if (onBreak) "REST" else "WORK"
+        if (ended(canvas, since)) return true
         if (since in 0 until 3000) {
             // A ring opens, then the word for what comes next slides by.
             if (since < 700) canvas.circle(3 + 2 * (since / 120).toInt().coerceAtMost(5)) else SmallToys.word(canvas, word, since - 700)
@@ -217,5 +231,7 @@ class FocusTimerScene : ToyScene() {
     companion object {
         val FOCUS_MIN = listOf(15, 25, 45, 50)
         val BREAK_MIN = listOf(5, 10, 15)
+        private val ENDINGS = Ending.entries - Ending.NONE
+        private const val END_MS = 4000L
     }
 }

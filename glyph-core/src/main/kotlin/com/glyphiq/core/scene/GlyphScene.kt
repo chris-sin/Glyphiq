@@ -1,5 +1,7 @@
 package com.glyphiq.core.scene
 
+import com.glyphiq.core.progress.Distance
+import com.glyphiq.core.progress.Reading
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.device.MatrixSurface
@@ -58,11 +60,11 @@ sealed interface GlyphEvent {
         val active: Boolean = true,
     ) : GlyphEvent
 
-    /** A level, 0..1 (the volume while its buttons are pressed). */
-    data class Level(override val timeMs: Long, val level: Float) : GlyphEvent
+    /** A level, 0..1 (the volume while its buttons are pressed, progress), with the time [left] and the [distance] to the next turn where those are known. */
+    data class Level(override val timeMs: Long, val level: Float, val left: Reading.Left? = null, val distance: Distance? = null) : GlyphEvent
 
-    /** What the scene shows is over (a call stopped ringing): it fades out and ends. */
-    data class End(override val timeMs: Long) : GlyphEvent
+    /** What the scene shows is over (a call stopped ringing): it fades out and ends. [done]: it got to its end (progress), which is celebrated first. */
+    data class End(override val timeMs: Long, val done: Boolean = false) : GlyphEvent
 }
 
 /** A scene that plays once (a trigger's light), [durationMs] long and dark at the end. */

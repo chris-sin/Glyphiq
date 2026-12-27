@@ -1,5 +1,7 @@
 package com.glyphiq.core
 
+import com.glyphiq.core.events.ProgressDemo
+import com.glyphiq.core.events.ProgressLooks
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
@@ -68,6 +70,9 @@ class SettingsAuditTest(phone: String) : OnEveryPhone(phone) {
 
     @Test fun batteryLooksSettingsAllAct() =
         audit(BatteryLight.entries.flatMap { it.own }) { l, v -> scene(BatteryLooks.scene(l, v, 50, surface)) }
+
+    @Test fun progressLooksSettingsAllAct() =
+        audit(ProgressLooks.all) { l, v -> ProgressDemo.Sample.entries.asSequence().flatMap { scene(ProgressDemo.sample(it, l as VolumeLook, v, icon)) } }
 
     @Test fun volumeLooksSettingsAllAct() =
         audit(VolumeLooks.all) { l, v -> scene(VolumeScene(0.5f, l as VolumeLook, v), 3500) }

@@ -1,5 +1,6 @@
 package com.glyphiq.core.scenes
 
+import com.glyphiq.core.events.ProgressDemo
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLooks
@@ -48,6 +49,9 @@ object Scenes {
         "battery-alert" to { BatteryAlertScene() },
         "notify" to { MomentLooks.default(MomentKind.NOTIFICATION).let { MomentScene(it, it.defaults(), Moment(MomentKind.NOTIFICATION, "Alex", "Messages")) } },
         "call" to { MomentLooks.default(MomentKind.CALL).let { MomentScene(it, it.defaults(), Moment(MomentKind.CALL, "John", "Doe")) } },
+        "progress-timer" to ProgressDemo::timer,
+        "progress-download" to ProgressDemo::download,
+        "progress-turn" to ProgressDemo::turn,
     )
 
     /** Scenes that are also Glyph Toys (each has a toy service in the app and an exported icon). */

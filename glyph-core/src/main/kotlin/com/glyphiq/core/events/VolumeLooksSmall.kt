@@ -1,5 +1,6 @@
 package com.glyphiq.core.events
 
+import com.glyphiq.core.events.VolumeLook.Companion.has
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.SlimDigits
 import com.glyphiq.core.render.SmallSprites
@@ -8,6 +9,7 @@ import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.icon
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.scenes.SmallToys
 import com.glyphiq.core.scenes.crestAt
 import com.glyphiq.core.scenes.fillByArea
 import com.glyphiq.core.scenes.levelNumber
@@ -19,19 +21,15 @@ internal object VolumeLooksSmall {
     private fun percent(level: Double) = (level * 100).roundToInt()
 
     private fun MatrixCanvas.speaker(v: EffectValues) {
-        if (v.flag("speaker")) icon(SmallSprites.MID_SPEAKER)
+        if (v.has(VolumeLook.SPEAKER)) icon(SmallSprites.MID_SPEAKER)
     }
 
     fun ring(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
-        c.along(c.circlePath(), level, track = dim)
-        c.speaker(v)
+        c.speaker(v) // the edge is the halo
     }
 
     /** The edge from 7:30 over the top to 4:30, the number inside. */
     fun dial(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
-        val edge = c.circlePath()
-        val open = edge.size / 8
-        c.along(edge.drop(edge.size / 2 + open) + edge.take(edge.size / 2 - open + 1), level, track = dim)
         if (v.flag("number")) c.levelNumber(percent(level))
     }
 
@@ -45,6 +43,7 @@ internal object VolumeLooksSmall {
     fun fill(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
         c.fillByArea(level, crestAt(t), 200, 255)
         if (dim > 0) c.fill(dim)
+        if (v.flag("number")) SmallToys.onTop(c, SmallToys.digits(c, percent(level).toString(), 3, tall = true), 255)
     }
 
     /** Every other LED of the edge: 18 dots. */
