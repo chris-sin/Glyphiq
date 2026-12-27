@@ -1,5 +1,6 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.device.GlyphSurface
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.ParamGroup.SHAPE
@@ -64,14 +65,17 @@ abstract class RingtoneEffect(
     protected abstract fun draw(grid: Grid, v: EffectValues): EffectDraw
 }
 
-/** An effect drawn by [make], with its own settings [own]. */
+/** An effect drawn by [make], with its own settings [own]. [bigOnly]: not offered on a small matrix. */
 internal fun effect(
     id: String, title: String, description: String,
     sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
     category: EffectCategory = EffectCategory.CLASSIC,
     small: FieldDraw? = null,
+    bigOnly: Boolean = false,
     make: (Grid, EffectValues) -> EffectDraw,
 ) = object : RingtoneEffect(id, title, description, own.toList(), category, sync = sync, look = look) {
+    override fun fits(surface: GlyphSurface) = !(bigOnly && surface is MatrixSurface && surface.compact)
+
     override fun draw(grid: Grid, v: EffectValues) = if (small != null && grid.compact) small.on(grid, v) else make(grid, v)
 }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icon for the live visualizer: level bars in a dot-matrix circle. -->
+<!-- Notification icon for the live visualizer: level bars in a circle, on the matrix's own grid (17 LEDs), so it is sharp as a sample app icon too. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,8 +7,8 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2a10,10 0,1 1,0 20a10,10 0,1 1,0 -20zM12,3.6a8.4,8.4 0,1 0,0 16.8a8.4,8.4 0,1 0,0 -16.8z" />
+        android:pathData="M12,1.41a10.59,10.59 0,1 1,0 21.18a10.59,10.59 0,1 1,0 -21.18zM12,2.82a9.18,9.18 0,1 0,0 18.36a9.18,9.18 0,1 0,0 -18.36z" />
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M7,11h2v4h-2zM11,7h2v10h-2zM15,9.5h2v5h-2z" />
+        android:pathData="M7.06,11.29h1.41v4.24h-1.41zM11.29,7.06h1.42v9.88h-1.42zM15.53,9.88h1.41v4.24h-1.41z" />
 </vector>

@@ -1,78 +1,78 @@
-// Glyphiq site: all content lives here once; index.html and privacy.html only hold slots.
-const PLAY_URL = null; // set to the Play listing URL once the app is published
+// Glyphiq site: all content lives here once; the pages only hold slots.
+const PLAY_URL = "https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq";
+
+const NAV = [["#effects", "Effects"], ["#moments", "Moments"], ["#toys", "Toys"], ["#faq", "Questions"], ["privacy.html", "Privacy"]];
+
+const WALL = [
+  "kaleidoscope night-city mirror-bars tomoe turntable fireworks-2 synthwave radar pixel-pet spiral-eye oscilloscope lava-lamp",
+  "sunset-drive iris-eye warp disco-ball halo mixtape sunburst neon-sign pinwheel-eye boombox rain emoji-face",
+].map((row) => row.split(" "));
 
 const FEATURES = [
-  { label: "Music visualizer", title: "Your music, on the back",
-    body: "The matrix moves to whatever your phone plays, from any music or video app. It keeps going with the screen off and rests when nothing plays.",
-    points: ["More than 40 light effects in five sets: Music, Motion, Eyes, Text and Classic", "Tune each one: shape, look and how it follows the beat"],
-    screen: "effects", matrix: ["visualizer"] },
-  { label: "Live animation", title: "Your words, looping",
-    body: "Your name, your words or a light loop, playing on the back until you stop it. No music needed.",
-    points: ["Set the tempo and shuffle through looks", "A sleep timer stops it for you"],
-    screen: "live", matrix: ["marquee"] },
-  { label: "Lights for moments", title: "Know who's calling",
-    body: "Short lights on the back when something happens, so you know without turning the phone over.",
-    points: ["Call lights show the caller's name while it rings", "Notification lights for the apps, people and words you choose, each with its own look", "Battery lights for plugging in, low battery and charged"],
-    matrix: ["call", "notify", "charging"] },
-  { label: "Sounds", title: "A ringtone from any song",
-    body: "Pick a song or a video, trim the part you like and choose a light effect, or frame the video's own picture. The lights play on the matrix when your phone rings.",
-    points: ["Ringtones and notification sounds, set straight from the app", "Opens existing Glyph ringtones too"],
-    screen: "sounds" },
+  { title: "Your music, on the back", light: "spectrum", screen: "visualizer",
+    body: "The matrix moves to whatever your phone plays, from any music or video app. Start it once and it carries on with the screen off.",
+    points: ["Finds the beat, so the lights land on it", "Set the shape, the look and how closely it follows"] },
+  { title: "Know who's calling", light: "call-orbit", screen: "call",
+    body: "The caller's name lights up while it rings. Choose the apps, people and words that may light the back, and give each its own look.",
+    points: ["Works with other calling apps too", "Quiet hours, and gentle reminders"] },
+  { title: "A ringtone from any song", light: "kaleidoscope", screen: "lights",
+    body: "Pick a song or a video, trim the part you like and choose its lights. Set it as your ringtone or notification sound on the spot.",
+    points: ["A video's own picture can become the lights", "Made on your phone, in seconds"] },
+  { title: "Draw your own", light: "heart", screen: "editor",
+    body: "Draw dot by dot and watch it appear on the back as you go. Or bring in a photo or a GIF and let Glyphiq turn it into light.",
+    points: ["Animate frame by frame", "Save, share and open designs"] },
+];
+
+const MOMENTS = [
+  ["call-orbit", "Calls"], ["call-heartbeat", "Notifications"], ["charging", "Charging"], ["unlock-unlock-padlock", "Unlock"],
+  ["lock-goodnight", "Lock"], ["alarm-bell-swing", "Alarms"], ["volume-ring", "Volume"], ["torch-torch-bulb", "Torch"],
+  ["shake-snow-globe", "Shake"], ["in_call-call-voice", "On a call"],
 ];
 
 const TOYS = [
-  ["battery", "Battery", "A ring, segments, liquid or big digits"],
-  ["clock", "Clock", "Digits, analog, orbit or sky"],
-  ["focus", "Focus timer", "Work and break, nod to start"],
-  ["now-playing", "Now playing", "What's playing, and how far in"],
-  ["dash", "Nod Dash", "An endless runner: nod to jump"],
-  ["dodge", "Tilt Dodge", "Tilt to dodge falling blocks"],
-  ["snake", "Tilt Snake", "Steer by tipping the phone"],
-  ["zap", "Bug Zap", "Hold the crosshair on the target"],
-  ["dice", "Dice", "One or two, nod to roll"],
-  ["coin", "Coin flip", "Heads or tails, with streaks"],
+  ["face-bold", "Bold clock"], ["face-dial", "Dial clock"], ["face-flip", "Flip clock"], ["face-sweep", "Sweep clock"], ["face-slim", "Slim clock"],
+  ["face-date", "Day and date"], ["face-battery", "Time and battery"], ["face-calendar", "Calendar"], ["face-alarm", "Time and alarm"], ["face-glance", "Glance"],
+  ["battery", "Battery"], ["clock", "Clock"], ["focus", "Focus timer"], ["now-playing", "Now playing"], ["dash-demo", "Nod Dash"],
+  ["dodge", "Tilt Dodge"], ["snake", "Tilt Snake"], ["zap", "Bug Zap"], ["dice", "Dice"], ["coin", "Coin flip"],
 ];
+
+const SCREENS = [["home", "Home"], ["visualizer", "Music visualizer"], ["effects", "Light effects"], ["faces", "Clock faces"], ["designs", "Designs"],
+  ["editor", "Design editor"], ["trim", "Trimming a song"], ["games", "Games"], ["screen", "Screen lights"], ["home-light", "Home in the light theme"]];
 
 const FAQ = [
-  ["Which phones does it work on?", "Nothing Phone (3) only, with a Nothing OS version that lets apps use the Glyph Matrix. On other phones you see the on-screen preview only."],
-  ["Does anything leave my phone?", "No. Glyphiq has no internet permission, so it can't send anything anywhere. Notification text is checked on the phone and never stored, and sound is only read to drive the lights."],
-  ["How do I add the Glyph Toys?", "Switch the toys on in Glyphiq, then pick them in Nothing's Glyph Toys settings. Press the Glyph Button on the back to move between them."],
-  ["My ringtone plays no lights on a call.", "Check that Nothing's Generative ringtone is off in the phone's sound settings. When it's on, the phone uses its own ringtone and lights."],
-  ["My notification sound's lights don't show.", "The phone plays a notification sound's lights only while the screen is off, and only for about the first 3 seconds. That's why notification sounds are at most 10 seconds long in Glyphiq."],
-  ["My ringtone plays a plain light instead of mine.", "The phone can read only a limited amount of light data from a sound file. Glyphiq keeps every saved sound inside that limit, and tells you if a part is too busy to fit."],
-  ["Why don't my lights show over a toy?", "Glyph Toys, ringtones and Nothing's own lights come first on the matrix. App lights show when none of those are playing."],
+  ["Which phones does it work on?", "Nothing Phone (3), with a Nothing OS version that lets apps use the Glyph Matrix. Phone (4a) Pro support is in beta: every light is redrawn for its smaller matrix, and some may not work yet. On other phones you see the previews on screen, and nothing lights on the back."],
+  ["Does anything leave my phone?", "No. Glyphiq has no internet permission, so it can't send anything anywhere."],
+  ["How do I add the Glyph Toys?", "Switch them on in Glyphiq, then add them in Nothing's Glyph Toys settings. On Phone (3), press the Glyph Button to move between them. Phone (4a) Pro has no Glyph Button, so it gets the always-on ones: the clocks and Battery."],
+  ["My ringtone plays no lights on a call.", "Turn off Nothing's Generative ringtone in the phone's sound settings. While it's on, the phone plays its own ringtone and lights."],
+  ["My notification sound's lights don't show.", "The phone plays them only while the screen is off, and only for about the first 3 seconds."],
+  ["Why don't my lights show over a toy?", "Glyph Toys, ringtones and Nothing's own lights come first on the matrix. Glyphiq's show when none of those are playing."],
 ];
-
-const NAV = [["#features", "Features"], ["#toys", "Toys"], ["#faq", "FAQ"], ["privacy.html", "Privacy", "keep"]];
 
 // Rendering
 const $ = (sel) => document.querySelector(sel);
-const fill = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
-const matrix = (name, extra = "") => `<div class="matrix ${extra}"><img src="img/matrix/${name}.webp" alt="" loading="lazy"></div>`;
-const list = (items) => items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join("")}</ul>` : "";
+const fill = (sel, html) => document.querySelectorAll(sel).forEach((el) => { el.innerHTML = html; });
+const light = (names) => `<canvas data-light="${names}" aria-hidden="true"></canvas>`;
+const screen = (name, alt) => `<img class="screen" src="img/screens/${name}.webp" alt="${alt}" width="630" height="1400" loading="lazy">`;
 const home = $("#feature-list") ? "" : "./"; // other pages link back to the home page
+const wordmark = `<a class="wordmark" href="${home || "#"}"><img src="img/icon.svg" alt="" width="36" height="36">Glyphiq</a>`;
 
-fill("header", `<div class="wrap">
-  <a class="wordmark" href="${home || "#"}"><img src="img/icon.svg" alt="">Glyphiq</a>
-  <nav>${NAV.map(([href, text, cls = ""]) => `<a class="${cls}" href="${href.startsWith("#") ? home + href : href}">${text}</a>`).join("")}</nav>
-</div>`);
-
-fill("#play", PLAY_URL
-  ? `<a class="button" href="${PLAY_URL}">Get it on Google Play</a>`
-  : `<span class="button" aria-disabled="true">Coming to Google Play</span>`);
-
-fill("#feature-list", FEATURES.map((f) => `<article class="panel feature split">
-  <div><p class="label">${f.label}</p><h2>${f.title}</h2><p>${f.body}</p>${list(f.points)}</div>
-  <div class="media">${f.screen ? `<img class="screen" src="img/screens/${f.screen}.webp" alt="${f.label} screen in Glyphiq" loading="lazy">` : ""}${(f.matrix || []).map((m) => matrix(m)).join("")}</div>
+fill("header", `<div class="wrap">${wordmark}<nav>${NAV.map(([href, text]) => `<a href="${href.startsWith("#") ? home + href : href}">${text}</a>`).join("")}</nav></div>`);
+fill(".play", `<a class="button" href="${PLAY_URL}">Get it on Google Play</a>`);
+// Each row twice, so it can drift round without a seam.
+fill("#wall", WALL.map((row) => `<div class="row">${[...row, ...row].map(light).join("")}</div>`).join(""));
+fill("#feature-list", FEATURES.map((f) => `<article class="feature">
+  <div class="copy"><h2>${f.title}</h2><p>${f.body}</p><ul>${f.points.map((p) => `<li>${p}</li>`).join("")}</ul></div>
+  <div class="media">${light(f.light)}${screen(f.screen, `${f.title}: the screen in Glyphiq`)}</div>
 </article>`).join(""));
-
-fill("#toy-list", TOYS.map(([id, name, line]) => `<div class="panel toy">${matrix(id)}<h3>${name}</h3><p>${line}</p></div>`).join(""));
-
+const tile = ([name, title]) => `<figure>${light(name)}<figcaption>${title}</figcaption></figure>`;
+fill("#moment-list", MOMENTS.map(tile).join(""));
+fill("#toy-list", TOYS.map(tile).join(""));
+fill("#screens", SCREENS.map(([name, alt]) => screen(name, alt)).join(""));
 fill("#faq-list", FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join(""));
-
-fill("footer", `<div class="wrap">
-  <a class="wordmark" href="${home || "#"}"><img src="img/icon.svg" alt="">Glyphiq</a>
-  <p>Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited. Nothing, Phone (3) and Glyph are trademarks of their respective owners.</p>
-  <p><a href="privacy.html">Privacy policy</a> · Type: Space Grotesk, Space Mono and Doto, under the <a href="fonts/OFL-spacegrotesk.txt">SIL Open Font License</a>.</p>
-  <p>© ${new Date().getFullYear()} Glyphiq</p>
+fill("footer", `<div class="wrap">${wordmark}
+  <p>Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited. Nothing, Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.</p>
+  <p><a href="privacy.html">Privacy policy</a> · Type: Space Grotesk, Space Mono and Doto, under the <a href="fonts/OFL-spacegrotesk.txt">SIL Open Font License</a></p>
+  <p>App and light designs © ${new Date().getFullYear()} Glyphiq. If you use the light designs, please credit Glyphiq with a link to this site.</p>
 </div>`);
+
+if (typeof Lights !== "undefined") Lights.start();

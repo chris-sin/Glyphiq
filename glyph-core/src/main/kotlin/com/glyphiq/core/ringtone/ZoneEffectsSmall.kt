@@ -233,15 +233,23 @@ internal object ZoneLayoutsSmall {
         else -> Bars(7, 1, if (lanes.slant) 3 else 2)
     }
 
-    /** Thin bars growing up and down from the middle row, bass left. */
+    /** Bars growing up and down from the middle row, bass left: on every column from 13 bars up, as on a big matrix; fewer stand apart. */
     fun mirrorBars(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
         val lanes = Lanes(eighth(turn))
-        val bars = bars(when (v.int("bars")) { in 0..8 -> 0; in 9..13 -> 1; else -> 2 }, lanes)
+        val wanted = v.int("bars")
+        if (wanted >= 13) {
+            val half = if (lanes.slant) 8 else 6
+            val count = (wanted * 13 / 25.0).roundToInt()
+            for ((x, y) in each()) {
+                val column = (lanes.across(x, y) + half).coerceIn(0, half * 2)
+                put(x, y, Heard.band(column * count / (half * 2 + 1), count), reach(abs(lanes.along(x, y)) / 6))
+            }
+            return@with
+        }
+        val bars = bars(if (wanted <= 8) 0 else 1, lanes)
         for ((x, y) in each()) {
             val bar = bars.at(lanes.across(x, y))
-            // Past what fits, thirteen bands of which every other one has a bar.
-            val heard = if (v.int("bars") > 18) Heard.band(bar * 2, 13) else Heard.band(bar, bars.count)
-            if (bar >= 0) put(x, y, heard, reach(abs(lanes.along(x, y)) / 6))
+            if (bar >= 0) put(x, y, Heard.band(bar, bars.count), reach(abs(lanes.along(x, y)) / 6))
         }
     }
 

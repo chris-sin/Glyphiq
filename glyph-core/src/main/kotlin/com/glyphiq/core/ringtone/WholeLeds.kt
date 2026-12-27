@@ -148,10 +148,10 @@ internal object WholeLeds {
         ##.
         .##""")
 
-    /** Dim towers under the moon; the music lights their windows, floor by floor. A train passes below. */
-    val nightCity: FieldDraw = { g, v ->
+    /** Dim towers under the moon; the music lights their windows, floor by floor. A train passes below. [fewest]: where the Buildings setting starts. */
+    fun nightCity(fewest: Int): FieldDraw = { g, v ->
         val compact = g.compact
-        val widths = (if (compact) SMALL_TOWNS else TOWNS)[(v.int("buildings") - 3).coerceIn(0, 3)]
+        val widths = (if (compact) SMALL_TOWNS else TOWNS)[(v.int("buildings") - fewest).coerceIn(0, 3)]
         val floor = g.last - (if (compact) 1 else 3) - if (v.flag("train")) 2 else 0
         val steady = List(widths.size) { Steady() }
         var train = 100.0;

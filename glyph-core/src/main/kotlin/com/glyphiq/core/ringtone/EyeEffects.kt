@@ -52,6 +52,10 @@ object EyeEffects {
     private fun nerves() = pct("nerves", "Nerves", 0f, MUSIC)
     private fun whirl(default: Float) = pct("whirl", "Beat whirl", default, MUSIC)
 
+    /** Contrast (0..1) up to which the outline is a soft ring, and from which it is whole LEDs. */
+    private const val SOFT_RIM = 0.6f
+    private const val CRISP_RIM = 0.85f
+
     /** The shared eye: rim, iris fill, pupil, gaze, blinks and spin. One per running effect. */
     internal class Eye(private val g: Grid, v: EffectValues) {
         val rim = v["rim"]
@@ -120,8 +124,15 @@ object EyeEffects {
             pupilR = g.s(1.3 + pupilSize * 1.8) * (0.8 + 0.6 * dilate * level + 0.12 * dilate * flash)
         }
 
-        /** The outline, whole LEDs: a soft ring at the matrix's edge comes out patchy. */
-        fun rimAt(x: Int, y: Int) = if (rim > 0f && onHoop(x - g.c, y - g.c, g.c)) rim * (0.6 + 0.4 * level) else 0.0
+        /** How far a high Contrast has turned the outline from a soft ring into whole LEDs: none as drawn, all of it from 85 %. */
+        private val crispRim = ((v[BaseSettings.CONTRAST.key] - SOFT_RIM) / (CRISP_RIM - SOFT_RIM)).toDouble().coerceIn(0.0, 1.0)
+
+        fun rimAt(x: Int, y: Int, dc: Double): Double {
+            if (rim <= 0f) return 0.0
+            val soft = ringAt(dc, g.r - 0.4, 1.0)
+            val whole = if (onHoop(x - g.c, y - g.c, g.c)) 1.0 else 0.0
+            return (soft + (whole - soft) * crispRim) * rim * (0.6 + 0.4 * level)
+        }
 
         fun irisAt() = if (iris > 0f) iris * (0.7 + 0.3 * level) else 0.0
 
@@ -156,7 +167,7 @@ object EyeEffects {
                 val along = if (off > 1e-6) (dx * ox + dy * oy) / off else 0.0
                 val de = if (off > 1e-6) hypot(along * narrow, (dx * -oy + dy * ox) / off) else hypot(dx, dy)
                 val p = pupil(x, y, de)
-                out[y * g.n + x] = max(rimAt(x, y), max(max(irisAt(), p), pattern(x, y, de, p)) * inside(dc)).toFloat()
+                out[y * g.n + x] = max(rimAt(x, y, dc), max(max(irisAt(), p), pattern(x, y, de, p)) * inside(dc)).toFloat()
             }
             lids(out)
         }

@@ -56,14 +56,49 @@ internal class Skyline(private val g: Grid, private val width: Double, private v
  * [Skyline]; everything else from the [Field] kit.
  */
 object CityEffects {
-    /** A skyline whose windows light up with the music, a band for each building; a train crosses every few beats. */
-    val nightCity = wholeEffect(
-        "night-city", "Night city", "Dark towers under the moon: each lights its windows, floor by floor, with its part of the music, and a train runs past on the beat",
+    /** A skyline whose buildings and windows follow the music, a band each; a train crosses every few beats. */
+    val nightCity = fieldEffect(
+        "night-city", "Night city", "A skyline where every building is a part of the music: windows flicker with the treble and a train runs past on the beat",
+        CITY, SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
+        count("buildings", "Buildings", 5, 10, 7),
+        toggle("moon", "Moon", true, LOOK),
+        toggle("train", "Train on the beat", true, MUSIC),
+        small = WholeLeds.nightCity(fewest = 5),
+    ) { g, v ->
+        val count = v.int("buildings")
+        val edges = IntArray(count + 1) { (it * g.n / count.toDouble()).toInt() }
+        val height = DoubleArray(count)
+        var train = -100.0;
+        { m ->
+            val ground = g.last - g.s(3.0)
+            if (v.flag("moon")) dot(g.c - g.s(5.0), g.s(5.0), g.s(2.0), 0.35)
+            for (b in 0 until count) {
+                val level = bandAt(m.bands, b / (count - 1.0))
+                height[b] += (g.s(3.0) + g.s(9.0) * level + g.s(3.0) * m.pulse - height[b]) * 0.35
+                val top = ground - height[b]
+                for (x in edges[b] until edges[b + 1] - 1) for (y in top.toInt()..ground.toInt()) {
+                    val roof = y == top.toInt()
+                    val window = (x + y) % 2 == 0 && hash01(x * 7 + y, m.frame / 6) < 0.25 + 0.6 * m.treble
+                    put(x, y, if (roof) 0.4 + 0.6 * m.pulse else if (window) 0.3 + 0.5 * m.pulse else 0.1)
+                }
+            }
+            line(0.0, ground + 1, g.last.toDouble(), ground + 1, 0.3)
+            if (v.flag("train")) {
+                if (m.hit && m.beats % 4 == 0 && train > g.n + 10) train = -g.s(9.0)
+                if (train < g.n + 12) train += 0.9
+                for (k in 0 until 3) line(train + k * g.s(3.2), ground + 2.5, train + k * g.s(3.2) + g.s(2.4), ground + 2.5, 0.8, 1.6)
+            }
+        }
+    }
+
+    /** Dark towers under a crescent whose windows light floor by floor. A small matrix has this drawing as its [nightCity]. */
+    val nightCity2 = fieldEffect(
+        "night-city-2", "Night city 2", "Dark towers under the moon: each lights its windows, floor by floor, with its part of the music, and a train runs past on the beat",
         CITY, SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("buildings", "Buildings", 3, 6, 5),
         toggle("moon", "Moon", true, LOOK),
         toggle("train", "Train on the beat", true, MUSIC),
-        draw = WholeLeds.nightCity,
+        bigOnly = true, make = WholeLeds.nightCity(fewest = 3),
     )
 
     /** A road into town at night: lane lines rush at you, lamps fly past, the car ahead brakes on the kick. */
@@ -314,5 +349,5 @@ object CityEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(nightCity, nightDrive, lateTrain, searchlights, traffic, apartments, radioTower, neonSign)
+    val all: List<RingtoneEffect> = listOf(nightCity, nightCity2, nightDrive, lateTrain, searchlights, traffic, apartments, radioTower, neonSign)
 }

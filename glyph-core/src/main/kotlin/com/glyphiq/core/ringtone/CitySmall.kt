@@ -42,23 +42,18 @@ internal object CitySmall {
     private fun Field.art(rows: List<String>, v: Double, x: Int = 0, y: Int = 0) =
         rows.forEachIndexed { dy, row -> row.forEachIndexed { dx, c -> if (c == '#') put(x + dx, y + dy, v) } }
 
-    /** The road as two lines closing in on a low skyline, a dash running down it, lamps passing along its edges and the car ahead braking. */
+    /** The road as two lines closing in ahead, a dash running down it, lamps passing along its edges and the car ahead braking. */
     fun nightDrive(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val speed = v["speed"].toDouble()
         val lamps = v.flag("lamps")
         val car = v.flag("car")
-        val rise = Rise(4)
         val mid = g.n / 2
         var z = 0.0
         return { m ->
             z += speed * (0.04 + 0.08 * m.energy + 0.22 * m.pulse)
-            for (b in 0 until 4) {
-                val h = rise.of(b, 0.8 + 2.4 * bandAt(m.bands, b / 3.0)).coerceIn(1, 3)
-                block(1 + b * 3, 4 - h, 2, h, DIM + 0.15 * m.pulse)
-            }
             val lamp = floor(z * 0.6).toInt().mod(4)
-            for (k in 0 until 4) for (side in SIDES) put(mid + side * (2 + k), 5 + k, if (lamps && k == lamp) 1.0 else DIM)
-            for (y in 5..if (car) 7 else 12) if ((y - floor(z).toInt()).mod(4) < 2) put(mid, y, 0.9)
+            for (k in 0 until 4) for (side in SIDES) block(mid + side * (2 + k), 1 + 2 * k, 1, 2, if (lamps && k == lamp) 1.0 else DIM)
+            for (y in 1..if (car) 7 else 12) if ((y - floor(z).toInt()).mod(4) < 2) put(mid, y, 0.9)
             if (car) {
                 art(CAR, DIM, mid - 2, 9)
                 for (side in SIDES) block(mid + if (side < 0) -2 else 1, 10, 2, 1, 0.5 + 0.5 * max(m.bass, m.pulse))

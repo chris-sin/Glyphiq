@@ -77,7 +77,7 @@ private fun pages(profile: DeviceProfile) = listOf(
             GlyphiqIcons.Phone to "Turn your phone over: what plays here plays on the back too",
             Icons.AutoMirrored.Filled.ArrowForward to "Swipe to see what's inside",
         ),
-    ) { ShowPresets.byId("watcher")!!.spec() },
+    ) { effect("tomoe") },
     IntroPage(
         "Home · System",
         "Music visualizer",
@@ -87,7 +87,7 @@ private fun pages(profile: DeviceProfile) = listOf(
             Icons.Filled.PlayArrow to "Start it once and it keeps going, even with the screen off",
             Icons.Outlined.Lock to "Audio access only measures the sound. Nothing is recorded.",
         ),
-    ) { effect("kaleidoscope") },
+    ) { effect("spectrum") },
     IntroPage(
         "Home · System",
         "Lights for moments",

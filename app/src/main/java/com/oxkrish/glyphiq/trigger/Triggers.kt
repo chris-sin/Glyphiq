@@ -50,10 +50,12 @@ object Triggers {
     fun iconPixels(context: Context, icon: Icon?, surface: MatrixSurface): IntArray? {
         val n = surface.size
         val drawable = runCatching { icon?.loadDrawable(context) }.getOrNull() ?: return null
-        val inset = (n * 0.16).toInt()
-        val bmp = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-        drawable.setBounds(inset, inset, n - inset, n - inset)
+        // Drawn 8 times as big and halved three times, so every LED gets its true share (drawn small, a round icon comes out lopsided).
+        val inset = (n * 0.16).toInt() * 8
+        var bmp = Bitmap.createBitmap(n * 8, n * 8, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(inset, inset, n * 8 - inset, n * 8 - inset)
         drawable.draw(Canvas(bmp))
+        repeat(3) { bmp = Bitmap.createScaledBitmap(bmp, bmp.width / 2, bmp.height / 2, true).also { bmp.recycle() } }
         val out = IntArray(n * n)
         bmp.getPixels(out, 0, n, 0, 0, n, n)
         bmp.recycle()

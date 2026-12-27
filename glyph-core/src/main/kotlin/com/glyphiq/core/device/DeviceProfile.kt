@@ -49,7 +49,7 @@ object DeviceProfiles {
 
     /**
      * Phone (4a) Pro: a 13 x 13 matrix, 137 LEDs inside a circle of radius 6.5 (rows 5, 9, 11, 11,
-     * 13 x 5, 11, 11, 9, 5), the same row-major index as the Phone (3), checked against SebiAi's map
+     * 13 x 5, 11, 11, 9, 5), the same row-major index as the Phone (3), checked against the community map
      * in `LedMapReferenceTest`. No Glyph Button, and Glyph Toys are always-on only. `Build.DEVICE`
      * is "FroggerPro" (some tools show it in lower case: matched case-insensitively).
      */

@@ -111,7 +111,7 @@ class SmallMatrixTest {
     @Test
     fun `the effects offered on a small matrix all light it, within the flash limit`() {
         val offered = RingtoneEffects.on(surface)
-        assertEquals("none is left out", RingtoneEffects.all, offered)
+        assertEquals("only a second Night city is left out", listOf("night-city-2"), (RingtoneEffects.all - offered.toSet()).map { it.id })
         for (effect in offered) {
             val player = ShowPlayer(surface, ShowSpec.Effect(effect, effect.defaults()))
             val frames = List(240) { com.glyphiq.core.ringtone.GlyphTrack.preview(surface, player.next()) }

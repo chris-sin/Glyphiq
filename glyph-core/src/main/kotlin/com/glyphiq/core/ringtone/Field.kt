@@ -129,9 +129,9 @@ internal class Field(val g: Grid) {
 internal fun fieldEffect(
     id: String, title: String, description: String, category: EffectCategory,
     sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
-    small: FieldDraw? = null,
+    small: FieldDraw? = null, bigOnly: Boolean = false,
     make: FieldDraw,
-) = effect(id, title, description, sync, look, *own, category = category, small = small) { g, v -> make.on(g, v) }
+) = effect(id, title, description, sync, look, *own, category = category, small = small, bigOnly = bigOnly) { g, v -> make.on(g, v) }
 
 /** An effect's drawing on a [Field]: sets it up and returns the per-frame drawing. As `small`, its own version for a small matrix (13×13). */
 internal typealias FieldDraw = (Grid, EffectValues) -> Field.(MusicPulse) -> Unit

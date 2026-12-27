@@ -6,16 +6,17 @@
 
 <p align="center">
   <b>The back of your phone, made yours.</b><br>
-  Glyph Matrix lights for the Nothing Phone (3): your music, your callers, your games and your ringtones.<br>
+  Glyph Matrix lights for the Nothing Phone (3), and the Phone (4a) Pro in beta: music, calls, clocks, games and ringtones.<br>
   See every light on screen first.
 </p>
 
 <p align="center">
-  <img src="web/img/matrix/pulse.webp" width="240" alt="The Glyph Matrix, 489 lights in a circle, pulsing">
+  <img src="web/img/matrix/night-city.webp" width="240" alt="A city at night on the Glyph Matrix">
 </p>
 
 <p align="center">
-  <i>No internet access. Nothing leaves your phone.</i> · Coming to Google Play
+  <a href="https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq"><b>Get it on Google Play</b></a><br>
+  <i>No ads, no account, no internet permission.</i>
 </p>
 
 ---
@@ -27,11 +28,11 @@
 The matrix moves to whatever your phone plays, from any music or video app. It keeps going with the screen off
 and rests when nothing plays.
 
-- More than 40 light effects in five sets: Music, Motion, Eyes, Text and Classic
+- More than 80 light effects, from a night city to a disco ball and your album art
 - Tune each one: shape, look and how it follows the beat
 
 <p>
-  <img src="web/img/screens/effects.webp" height="420" alt="Light effects in Glyphiq">
+  <img src="web/img/screens/visualizer.webp" height="420" alt="The Music visualizer">
   &nbsp;
   <img src="web/img/matrix/visualizer.webp" width="300" alt="The music visualizer on the matrix">
 </p>
@@ -43,10 +44,16 @@ Your name, your words or a light loop, playing on the back until you stop it. No
 - Set the tempo and shuffle through looks
 - A sleep timer stops it for you
 
+<img src="web/img/matrix/marquee.webp" width="300" alt="Scrolling words on the matrix">
+
+### Draw your own
+
+Draw dot by dot and watch it appear on the back as you go. Animate it frame by frame, or bring in a photo or a GIF.
+
 <p>
-  <img src="web/img/screens/live.webp" height="420" alt="Live animation in Glyphiq">
+  <img src="web/img/screens/designs.webp" height="420" alt="Designs">
   &nbsp;
-  <img src="web/img/matrix/marquee.webp" width="300" alt="Scrolling words on the matrix">
+  <img src="web/img/screens/editor.webp" height="420" alt="The design editor">
 </p>
 
 ### Know who's calling
@@ -56,6 +63,7 @@ Short lights on the back when something happens, so you know without turning the
 - **Call lights** show the caller's name while it rings
 - **Notification lights** for the apps, people and words you choose, each with its own look
 - **Battery lights** for plugging in, low battery and charged
+- **Unlock, lock, alarms, volume, torch and shake** each have a light too
 
 <table>
   <tr>
@@ -73,12 +81,12 @@ lights play on the matrix when your phone rings.
 - Ringtones and notification sounds, set straight from the app
 - Opens existing Glyph ringtones too
 
-<img src="web/img/screens/sounds.webp" height="420" alt="The Sounds tab in Glyphiq">
+<img src="web/img/screens/lights.webp" height="420" alt="Choosing the lights for a ringtone">
 
 ## Glyph Toys
 
-Little apps for the Glyph Button. Play the games by nodding or tilting your phone. Each toy has its own looks, and
-the games keep your best score.
+Ten always-on clock faces, with the date, battery or next alarm, and ten little apps for the Glyph Button. Play the
+games by nodding or tilting your phone. Each toy has its own looks, and the games keep your best score.
 
 <table>
   <tr>
@@ -97,7 +105,11 @@ the games keep your best score.
   </tr>
 </table>
 
-<img src="web/img/screens/toys.webp" height="420" alt="The Glyph Toys page in Glyphiq">
+<p>
+  <img src="web/img/screens/faces.webp" height="420" alt="Clock faces">
+  &nbsp;
+  <img src="web/img/screens/games.webp" height="420" alt="Games">
+</p>
 
 ## Private by design
 
@@ -109,9 +121,8 @@ phone and never stored. Sound is only read to drive the lights; it is never reco
 
 **Which phones does it work on?**
 Nothing Phone (3), with a Nothing OS version that lets apps use the Glyph Matrix (system version 20250801 or
-later), and Nothing Phone (4a) Pro. The Phone (4a) Pro's matrix is smaller (13×13), so every light has its own
-version drawn for it: names take turns in the middle, clock faces stack the hours over the minutes, and shapes are
-simpler and sharper. On other phones you see the on-screen preview only.
+later). Phone (4a) Pro support is in beta: every light has its own version drawn for the smaller matrix (13×13), and
+some may not work yet. On other phones you see the on-screen preview only.
 
 **How do I add the Glyph Toys?**
 Switch the toys on in Glyphiq, then pick them in Nothing's Glyph Toys settings. Press the Glyph Button on the back
@@ -202,27 +213,27 @@ scripts/device.sh logs      # Glyph Matrix and toy logs
 scripts/device.sh screen    # mirror the phone's screen (brew install scrcpy)
 ```
 
-### Adding things
-
-- **New scene:** add a `MatrixScene` in `glyph-core/.../scenes`, register it in `Scenes`, then run
-  `./gradlew exportToyIcons`.
-- **New toy:** `class FooToyService : SceneToyService("foo")` plus a `<service>` entry in `AndroidManifest.xml`.
-- **New matrix phone:** add a `DeviceProfile` in `DeviceProfiles` and its SDK target in `matrixSdkTarget()`. Check
-  every light at its size with `GLYPH_EXPORT_PROFILE=<id> ./gradlew exportGlyphPreviews` (labelled `review-N.png`
-  pages), or in the app with Developer options › Simulate a phone.
-- **Light strip phone (Phone (3a)):** add a `ZoneSurface` (each LED's position), a profile, and a `GlyphBackend`
-  that uses the strip SDK. Previews draw any surface from its LED positions, so they need no change.
-
 ### Website
 
 `web/` is a static site: open `web/index.html` in a browser, or serve the folder with any static host. All its
-text lives in `web/main.js`; set `PLAY_URL` there once the app is on Google Play.
+text lives in `web/main.js`. Its lights are real frames, packed by `scripts/make-web-lights.py` (after
+`./gradlew exportGlyphPreviews`) and drawn by `web/lights.js`.
 
-## Licence note
+## Contributing
 
-Glyphiq uses Nothing's [Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit).
-Its licence forbids redistributing the SDK (it is not in this repository) and **prohibits commercial use without
-Nothing's prior written permission**.
+Bug reports, ideas and code are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the ground rules, tests and how to
+add a light, a toy or a phone.
 
-Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited.
-Nothing, Phone (3) and Glyph are trademarks of their respective owners.
+## Licence and credits
+
+Glyphiq is an independent app. It is not made by, endorsed by or affiliated with
+Nothing Technology Limited. Nothing, Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.
+
+It runs on Nothing's
+[Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit), which has
+[its own licence](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/blob/main/LICENSE.md). The SDK
+can't be shared from here, so the setup script downloads it from Nothing. If you plan to use it commercially, you need
+Nothing's written permission first: GDKsupport@nothing.tech.
+
+Glyphiq's own code and light designs are © Glyphiq. Want to use something? Open an issue and ask. If you share the
+light designs, please credit Glyphiq with a link.
