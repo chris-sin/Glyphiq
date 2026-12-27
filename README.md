@@ -226,14 +226,18 @@ add a light, a toy or a phone.
 
 ## Licence and credits
 
-Glyphiq is an independent app. It is not made by, endorsed by or affiliated with
-Nothing Technology Limited. Nothing, Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.
+The code and light designs are free to use, change and share for anything noncommercial, as long as you credit Glyphiq.
+Selling them, or using them in a paid or otherwise commercial product, isn't allowed. The terms are the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md).
 
-It runs on Nothing's
-[Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit), which has
-[its own licence](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/blob/main/LICENSE.md). The SDK
-can't be shared from here, so the setup script downloads it from Nothing. If you plan to use it commercially, you need
-Nothing's written permission first: GDKsupport@nothing.tech.
+To give credit, keep the `Required Notice` line from [NOTICE](NOTICE) and a link to the licence with whatever you share.
+If you publish an app, a mention with a link on its About screen or store page is appreciated too. Have something
+commercial in mind? Open an issue and ask.
 
-Glyphiq's own code and light designs are © Glyphiq. Want to use something? Open an issue and ask. If you share the
-light designs, please credit Glyphiq with a link.
+Glyphiq runs on Nothing's
+[Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit), which isn't included here
+and has [its own licence](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/blob/main/LICENSE.md).
+It also needs Nothing's written permission for commercial use.
+
+Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited. Nothing,
+Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.

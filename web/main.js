@@ -72,7 +72,7 @@ fill("#faq-list", FAQ.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</
 fill("footer", `<div class="wrap">${wordmark}
   <p>Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited. Nothing, Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.</p>
   <p><a href="privacy.html">Privacy policy</a> · Type: Space Grotesk, Space Mono and Doto, under the <a href="fonts/OFL-spacegrotesk.txt">SIL Open Font License</a></p>
-  <p>App and light designs © ${new Date().getFullYear()} Glyphiq. If you use the light designs, please credit Glyphiq with a link to this site.</p>
+  <p>App and light designs © ${new Date().getFullYear()} Glyphiq. The light designs are free for noncommercial use with credit and a link to this site.</p>
 </div>`);
 
 if (typeof Lights !== "undefined") Lights.start();

@@ -27,11 +27,11 @@ the phone would.
 
 ## Making a change
 
-1. Branch from `main`, with one topic per branch.
+1. Branch from `dev`, with one topic per branch. `dev` is where work happens; `main` holds what's released.
 2. Keep the change small, and match the code around it.
 3. Add or update tests for anything in `glyph-core`.
 4. Run the checks above.
-5. Open a pull request that says what changed and why. Add before and after images if a light or screen looks different.
+5. Open a pull request into `dev` that says what changed and why. Add before and after images if a light or screen looks different.
 
 ### Ground rules
 
@@ -84,4 +84,4 @@ matrix; add `--phone 4a-pro` to run it as a simulated Phone (4a) Pro. If you hav
 ## Your contribution
 
 Only send work you made yourself or have the right to share. By opening a pull request, you agree that it can be used
-and published as part of Glyphiq.
+and published as part of Glyphiq, including in app stores, and shared under the project's [licence](LICENSE.md).
