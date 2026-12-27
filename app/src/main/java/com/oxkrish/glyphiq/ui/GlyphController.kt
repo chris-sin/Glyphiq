@@ -150,9 +150,13 @@ class GlyphController(context: Context) {
         restart()
     }
 
-    /** Raw SDK values (0..4095 = ringtone scale), no scaling. Ignored when no matrix is connected. */
+    /**
+     * Raw SDK values (0..4095 = ringtone scale), no scaling. Ignored when no matrix is connected, and
+     * once we left the screen: a page's loop or a job that ends later would take the matrix again and
+     * keep it from the phone's own lights.
+     */
     fun showRaw(values: IntArray) {
-        if (canMirror) backend?.showRaw(values)
+        if (active && canMirror) backend?.showRaw(values)
     }
 
     fun clearGlyphs() {

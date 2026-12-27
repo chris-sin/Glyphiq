@@ -2,7 +2,6 @@ package com.oxkrish.glyphiq.glyph
 
 import android.content.Context
 import android.os.Handler
-import android.util.Log
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.MatrixSurface
 import com.nothing.ketchum.GlyphMatrixManager
@@ -65,9 +64,6 @@ class MatrixFeed(
     val surface: MatrixSurface? get() = profile?.let { ThisPhone.drawsFor(it).surface as? MatrixSurface }
     private var drawnFor = ThisPhone.generation
 
-    /** Something is on the matrix (sent since the last [release]). */
-    private var shown = false
-
     fun connect() {
         open = true
         connection?.close(turnOff = false)
@@ -83,6 +79,7 @@ class MatrixFeed(
         val gm = matrix ?: return false
         // A phone simulated or no longer: draw at its size from the next frame.
         if (drawnFor != ThisPhone.generation) profile?.let { ready(gm, it) }
+        appClaims.hold(this) // also while covered: this feed goes on after the light on top
         if (!overlay) {
             if (MatrixOverlay.active) return false
             // A trigger light was on top: send the next frame even if it equals the last one.
@@ -95,7 +92,6 @@ class MatrixFeed(
         return try {
             gm.showApp(profile, row)
             lastSent = row
-            shown = true
             true
         } catch (e: Exception) {
             drops.dropped(e)
@@ -103,12 +99,10 @@ class MatrixFeed(
         }
     }
 
-    /** Hands the matrix back to the system. Safe to call repeatedly. */
+    /** Hands the matrix back to the system, unless others still show lights. Safe to call repeatedly. */
     fun release() {
         lastSent = null
-        if (!shown) return
-        shown = false
-        runCatching { matrix?.closeApp(profile) }.onFailure { Log.w(TAG, "$owner: closeAppMatrix failed", it) }
+        matrix.letGoApp(this, profile)
     }
 
     /** [release], then disconnects for good. */
@@ -132,14 +126,9 @@ class MatrixFeed(
     private fun lost(message: String) {
         if (!open) return
         matrix = null
-        shown = false
-        lastSent = null
+        release()
         onProblem("Glyph service: $message. Reconnecting…")
         handler.postDelayed({ if (open) connect() }, retry.next())
-    }
-
-    private companion object {
-        const val TAG = "MatrixFeed"
     }
 }
 

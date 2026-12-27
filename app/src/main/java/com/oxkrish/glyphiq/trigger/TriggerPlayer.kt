@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.util.Log
 import com.oxkrish.glyphiq.glyph.MatrixFeed
 import com.oxkrish.glyphiq.glyph.MatrixOverlay
-import com.oxkrish.glyphiq.glyph.MatrixOwners
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.scene.GlyphEvent
 import com.glyphiq.core.scene.OneShotScene
@@ -59,7 +58,10 @@ object TriggerPlayer {
         }
     }
 
-    fun cancelWaiting() = handler.removeCallbacksAndMessages(WAITING)
+    fun cancelWaiting() {
+        handler.removeCallbacksAndMessages(WAITING)
+        handler.post(::next) // nothing else to play: lets the connection made for it go
+    }
 
     /**
      * Shows a light at once, cutting short any other (they wait behind it), for as long as
@@ -131,6 +133,7 @@ object TriggerPlayer {
         if (scene != null) return
         val surface = feed?.surface ?: return
         val make = queue.removeFirstOrNull() ?: run {
+            feed?.release()
             handler.removeCallbacks(close)
             handler.postDelayed(close, KEEP_MS)
             return
@@ -140,7 +143,10 @@ object TriggerPlayer {
         } catch (e: Exception) {
             Log.e(TAG, "Could not build a light", e)
             null
-        } ?: return next()
+        } ?: run {
+            if (make === heldMake) unhold() // or it would hold back every notification light
+            return next()
+        }
         sceneSurface = surface
         if (make === heldMake) held = scene
         startedAt = SystemClock.uptimeMillis()
@@ -166,8 +172,6 @@ object TriggerPlayer {
     private fun finish() {
         if (scene === held) unhold()
         scene = null
-        // Under it, the live visualizer or an animation sends its next frame; else hand the matrix back.
-        if (!MatrixOwners.background) feed?.release()
         MatrixOverlay.end()
         next()
     }

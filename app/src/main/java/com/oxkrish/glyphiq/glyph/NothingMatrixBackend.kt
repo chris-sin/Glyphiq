@@ -13,7 +13,6 @@ import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.GlyphFrame
 import com.nothing.ketchum.GlyphMatrixFrame
-import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 
 /**
@@ -77,6 +76,7 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     private fun sendNow(values: IntArray) {
         if (MatrixOwners.appBlocked) return
         val gm = connection?.manager ?: return
+        appClaims.hold(this)
         try {
             gm.showApp(profile, values)
         } catch (e: Exception) {
@@ -85,21 +85,11 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     }
 
     override fun clear() {
-        // A background mode shares our app's matrix: closing it here would blank it.
-        if (MatrixOwners.appBlocked) return
-        val gm = connection?.manager ?: return
         pending.set(null)
+        val gm = connection?.manager
+        val p = profile
         // On the sender thread, so it lands after any frame still on its way.
-        Sender.handler.post { closeNow(gm) }
-    }
-
-    private fun closeNow(gm: GlyphMatrixManager) {
-        if (MatrixOwners.appBlocked) return
-        try {
-            gm.closeApp(profile)
-        } catch (e: Exception) {
-            Log.w(GLYPH_TAG, "closeAppMatrix failed", e)
-        }
+        Sender.handler.post { gm.letGoApp(this, p) }
     }
 
     override fun release() {

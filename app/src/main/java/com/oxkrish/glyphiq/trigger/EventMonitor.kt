@@ -182,6 +182,9 @@ object EventMonitor {
         main.post { held(PhoneEvent.ALARM, ringing) }
     }
 
+    /** Notification access is gone, and with it the word that an alarm ended. */
+    fun alarmsUnknown() = main.post { held(PhoneEvent.ALARM, false) }
+
     fun attach(context: Context) = main.post {
         if (app != null) return@post
         val c = context.applicationContext
@@ -207,7 +210,8 @@ object EventMonitor {
         if (shaking) c.getSystemService(SensorManager::class.java).unregisterListener(shakeListener)
         shaking = false
         torches.clear()
-        ongoing.clear()
+        // Nobody will say when these end: let go now (attached again, those still on come back).
+        ongoing.toList().forEach { held(it, false) }
         app = null
         settings = null
     }

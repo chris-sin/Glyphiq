@@ -9,6 +9,7 @@ import android.os.Looper
 import android.util.Log
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.DeviceProfiles
+import com.glyphiq.core.device.MatrixClaims
 import com.glyphiq.core.device.MatrixSurface
 import com.nothing.ketchum.Common
 import com.nothing.ketchum.Glyph
@@ -96,9 +97,19 @@ internal fun DeviceProfile.holds(other: DeviceProfile): Boolean {
 /** [values] ready for this phone's matrix: as they are, or a smaller phone's centred ([MatrixSurface.fit]); null if they can't be. */
 internal fun DeviceProfile.matrixFit(values: IntArray): IntArray? = (surface as? MatrixSurface)?.fit(values)
 
-/** Lets app content go, the way [profile] takes it. */
-internal fun GlyphMatrixManager.closeApp(profile: DeviceProfile?) =
-    if (profile?.usesAppMatrix == false) turnOff() else closeAppMatrix()
+/** The app content on the matrix now: hold a claim before [showApp], end it with [letGoApp]. */
+internal val appClaims = MatrixClaims()
+
+/** [who]'s app content is over: the matrix goes back to the phone, the way [profile] takes it, unless others still show lights. */
+internal fun GlyphMatrixManager?.letGoApp(who: Any, profile: DeviceProfile?) {
+    if (!appClaims.letGo(who) || this == null) return
+    try {
+        if (profile?.usesAppMatrix == false) turnOff() else closeAppMatrix()
+        Log.i(GLYPH_TAG, "App matrix handed back")
+    } catch (e: Exception) {
+        Log.w(GLYPH_TAG, "Could not hand the app matrix back", e)
+    }
+}
 
 /**
  * Which of our profiles this phone is: by codename (Build.DEVICE, e.g. "Metroid" for Phone (3)),

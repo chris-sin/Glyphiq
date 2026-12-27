@@ -33,6 +33,9 @@ class GlyphNotificationListener : NotificationListenerService() {
     /** When each app (and person) last lit, so a burst lights once. */
     private val lastLit = LinkedHashMap<String, Long>()
 
+    /** The ringing call's notification, while its light is held. */
+    private var ringing: String? = null
+
     private val reminders = NotificationReminders(this)
 
     override fun onListenerConnected() {
@@ -43,6 +46,8 @@ class GlyphNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         connected = false
+        endCall()
+        EventMonitor.alarmsUnknown()
         TriggerMonitor.detach(HOST)
         Triggers.sync(this)
     }
@@ -56,6 +61,7 @@ class GlyphNotificationListener : NotificationListenerService() {
             call(sbn, rankingMap, s)
             return
         }
+        if (sbn.key == ringing) endCall() // the same notification, no longer a call
         if (!sbn.isOngoing) {
             // For the settings page's suggestions, also while the lights are off (memory only, see Recent).
             Recent.noteApp(sbn.packageName)
@@ -106,7 +112,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.notification.isCall()) TriggerPlayer.release(sbn.key)
+        if (sbn.key == ringing) endCall()
         EventMonitor.onNotification(sbn, posted = false)
         reminders.remove(sbn.key)
     }
@@ -139,13 +145,13 @@ class GlyphNotificationListener : NotificationListenerService() {
         val type = e?.getInt(Notification.EXTRA_CALL_TYPE, 0) ?: 0
         // Call style says it outright; older ones ring with a full-screen intent, or a sound that repeats.
         val insistent = n.insistent
-        val ringing = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null || insistent
+        val incoming = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null || insistent
         // Its shape only (never who), so a calling app that doesn't light up can be told apart.
         Log.d(TAG, "Call notification: category ${n.category}, type $type, full screen ${n.fullScreenIntent != null}, " +
-            "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!ringing) "not ringing" else if (!s.calls) "call lights off" else "ringing")
-        if (ringing) Recent.noteCallApp(this, sbn.packageName)
-        if (!ringing || !s.calls) {
-            TriggerPlayer.release(sbn.key)
+            "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!incoming) "not ringing" else if (!s.calls) "call lights off" else "ringing")
+        if (incoming) Recent.noteCallApp(this, sbn.packageName)
+        if (!incoming || !s.calls) {
+            if (sbn.key == ringing) endCall()
             return
         }
         if (!passesDnd(sbn, rankingMap)) {
@@ -156,8 +162,14 @@ class GlyphNotificationListener : NotificationListenerService() {
         val full = (person ?: e?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
         val (first, second) = s.callLines(full)
         val look = s.callLook
+        ringing = sbn.key
         TriggerPlayer.hold(this, sbn.key, momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
         Log.d(TAG, "Call light")
+    }
+
+    private fun endCall() {
+        ringing?.let(TriggerPlayer::release)
+        ringing = null
     }
 
     override fun onDestroy() {
