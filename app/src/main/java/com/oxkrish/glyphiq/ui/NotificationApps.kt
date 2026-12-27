@@ -49,7 +49,7 @@ import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentLooks
-import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
+import com.glyphiq.core.ringtone.Tunable
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.ui.components.ChipRow
 import com.oxkrish.glyphiq.ui.components.EffectBrowserSheet
@@ -61,7 +61,7 @@ import com.oxkrish.glyphiq.ui.components.rememberDebounced
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// The app picker of Notification lights: all apps or chosen ones, each with its own look.
+// The app picker of Notification lights and Progress indicators: all apps or chosen ones.
 
 /** An app that can be picked: package, name and icon. */
 internal class PickableApp(val pkg: String, val label: String, val icon: ImageBitmap)
@@ -98,7 +98,12 @@ internal fun AppsPanel(
     onAll: (Boolean) -> Unit,
     onApps: (Set<String>) -> Unit,
     onExcept: (Set<String>) -> Unit,
-    s: TriggerSettings,
+    allNote: String,
+    /** Apps the sheet lists first, under [recentTitle]. */
+    recentTitle: String,
+    recent: () -> List<String>,
+    /** What a lit app's row adds below its name (its own light effect). */
+    extra: (@Composable (pkg: String) -> Unit)? = null,
 ) {
     var sheet by remember { mutableStateOf(false) }
     GroupPanel {
@@ -129,7 +134,7 @@ internal fun AppsPanel(
                         }
                     }
                 } else if (allApps) {
-                    NoteText("Silent and ongoing notifications never light up.")
+                    NoteText(allNote)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -145,7 +150,7 @@ internal fun AppsPanel(
         }
     }
     if (sheet && installed != null) {
-        AppSheet(installed, allApps, apps, except, onApps, onExcept, s) { sheet = false }
+        AppSheet(installed, allApps, apps, except, onApps, onExcept, recentTitle, recent, extra) { sheet = false }
     }
 }
 
@@ -162,13 +167,14 @@ private fun AppSheet(
     except: Set<String>,
     onApps: (Set<String>) -> Unit,
     onExcept: (Set<String>) -> Unit,
-    s: TriggerSettings,
+    recentTitle: String,
+    recentApps: () -> List<String>,
+    extra: (@Composable (pkg: String) -> Unit)?,
     onClose: () -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
-    var looks by remember { mutableStateOf(installed.associate { it.pkg to s.appLook(it.pkg) }) }
-    val recent = remember { GlyphNotificationListener.Recent.apps() }
+    val recent = remember { recentApps() }
     fun lit(pkg: String) = if (allApps) pkg !in except else pkg in apps
     fun set(pkgs: Collection<String>, light: Boolean) {
         if (allApps) onExcept(if (light) except - pkgs.toSet() else except + pkgs) else onApps(if (light) apps + pkgs else apps - pkgs.toSet())
@@ -178,10 +184,7 @@ private fun AppSheet(
     val byPkg = shown.associateBy { it.pkg }
     val recentShown = recent.mapNotNull { byPkg[it] }.take(8)
     val row: @Composable (PickableApp) -> Unit = { app ->
-        AppRow(app, lit(app.pkg), looks[app.pkg], { set(listOf(app.pkg), it) }) { look ->
-            s.setAppLook(app.pkg, look)
-            looks = looks + (app.pkg to look)
-        }
+        AppRow(app, lit(app.pkg), extra) { set(listOf(app.pkg), it) }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -203,7 +206,7 @@ private fun AppSheet(
         }
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
             if (recentShown.isNotEmpty()) {
-                item { SheetHeading("Recently notified") }
+                item { SheetHeading(recentTitle) }
                 items(recentShown, key = { "r" + it.pkg }) { row(it) }
                 item { SheetHeading("All apps") }
             }
@@ -227,12 +230,12 @@ private fun SheetHeading(text: String) {
 }
 
 @Composable
-private fun AppRow(app: PickableApp, lit: Boolean, look: MomentLook?, onLit: (Boolean) -> Unit, onLook: (MomentLook?) -> Unit) {
+private fun AppRow(app: PickableApp, lit: Boolean, extra: (@Composable (pkg: String) -> Unit)?, onLit: (Boolean) -> Unit) {
     ListItem(
         leadingContent = { Image(app.icon, contentDescription = null, modifier = Modifier.size(36.dp)) },
         headlineContent = { Text(app.label, style = MaterialTheme.typography.titleMedium) },
-        supportingContent = if (lit) {
-            { LookMenu(look, onLook) }
+        supportingContent = if (lit && extra != null) {
+            { extra(app.pkg) }
         } else {
             null
         },
@@ -244,12 +247,10 @@ private fun AppRow(app: PickableApp, lit: Boolean, look: MomentLook?, onLit: (Bo
 
 /**
  * "Effect: Default ▾": an app's or person's own light effect (with that effect's settings), or the
- * default (null). "Choose…" opens the same picker as the page's, library included.
+ * default (null). "Choose…" opens the same picker as the page's, given as [picker].
  */
 @Composable
-internal fun LookMenu(look: MomentLook?, onLook: (MomentLook?) -> Unit) {
-    val context = LocalContext.current
-    val s = remember { TriggerSettings(context) }
+internal fun <T : Tunable> LookMenu(look: T?, onLook: (T?) -> Unit, picker: @Composable (onDismiss: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var browsing by remember { mutableStateOf(false) }
     Box {
@@ -261,14 +262,20 @@ internal fun LookMenu(look: MomentLook?, onLook: (MomentLook?) -> Unit) {
             DropdownMenuItem(text = { Text("Choose an effect…") }, onClick = { browsing = true; open = false })
         }
     }
-    if (browsing) {
-        val shown = look ?: s.notifyLook
-        val sample = remember { Moment(MomentKind.NOTIFICATION, "Alex", "Glyphiq") }
-        EffectBrowserSheet(
-            shown, s.momentValues(MomentKind.NOTIFICATION, shown), LocalMatrix.current, null,
-            MomentLooks.all, remember { MomentTiles(MomentKind.NOTIFICATION, sample) }, "Light effects",
-            onSelect = onLook, onDismiss = { browsing = false },
-            saved = { s.momentValues(MomentKind.NOTIFICATION, it) }, library = EffectLooks.all,
-        )
-    }
+    if (browsing) picker { browsing = false }
+}
+
+/** [LookMenu] with the notification looks, library included. */
+@Composable
+internal fun NotificationLookMenu(look: MomentLook?, onLook: (MomentLook?) -> Unit) = LookMenu(look, onLook) { onDismiss ->
+    val context = LocalContext.current
+    val s = remember { TriggerSettings(context) }
+    val shown = look ?: s.notifyLook
+    val sample = remember { Moment(MomentKind.NOTIFICATION, "Alex", "Glyphiq") }
+    EffectBrowserSheet(
+        shown, s.momentValues(MomentKind.NOTIFICATION, shown), LocalMatrix.current, null,
+        MomentLooks.all, remember { MomentTiles(MomentKind.NOTIFICATION, sample) }, "Light effects",
+        onSelect = onLook, onDismiss = onDismiss,
+        saved = { s.momentValues(MomentKind.NOTIFICATION, it) }, library = EffectLooks.all,
+    )
 }

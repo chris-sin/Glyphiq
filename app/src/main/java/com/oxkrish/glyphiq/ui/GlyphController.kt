@@ -15,6 +15,7 @@ import com.glyphiq.core.scene.GlyphOutput
 import com.glyphiq.core.scenes.Scenes
 import com.oxkrish.glyphiq.glyph.GlyphBackend
 import com.oxkrish.glyphiq.glyph.GlyphBackends
+import com.oxkrish.glyphiq.glyph.MatrixOwners
 import com.oxkrish.glyphiq.glyph.SceneRunner
 import com.oxkrish.glyphiq.glyph.ThisPhone
 
@@ -71,6 +72,11 @@ class GlyphController(context: Context) {
     var mirror by mutableStateOf(false)
         private set
 
+    /** Whether an app screen now draws on the back, for the lights that make room for it. */
+    private fun claim() {
+        MatrixOwners.screen = active && (handedOver || mirror)
+    }
+
     /** Raw value sent to the SDK for full brightness; see [applyFullScale]. */
     var fullScale by mutableStateOf(DeviceProfiles.default.hardwareMaxBrightness)
         private set
@@ -121,11 +127,12 @@ class GlyphController(context: Context) {
 
     fun onLiveVisualizer(running: Boolean) {
         liveOwnsMatrix = running
-        if (running) mirror = false
+        if (running) setMirroring(false) else claim()
     }
 
     fun setMirroring(on: Boolean) {
         mirror = on && canMirror
+        claim()
         if (mirror) backend?.show(frame) else backend?.clear()
     }
 
@@ -139,6 +146,7 @@ class GlyphController(context: Context) {
     /** Stops scenes so another screen can drive the Glyphs with [showRaw]. */
     fun handOver() {
         handedOver = true
+        claim()
         runner?.stop()
         backend?.clear()
     }
@@ -146,6 +154,7 @@ class GlyphController(context: Context) {
     /** Ends [handOver] and resumes the selected scene. */
     fun takeBack() {
         handedOver = false
+        claim()
         backend?.clear()
         restart()
     }
@@ -165,12 +174,14 @@ class GlyphController(context: Context) {
 
     fun onStart() {
         active = true
+        claim()
         restart()
     }
 
     /** Nothing only allows foreground apps to drive the Glyphs: stop when we leave the screen. */
     fun onStop() {
         active = false
+        claim()
         runner?.stop()
         backend?.clear()
     }

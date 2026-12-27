@@ -76,6 +76,7 @@ import com.oxkrish.glyphiq.ui.designs.CanvasScreen
 import com.oxkrish.glyphiq.ui.designs.DesignsScreen
 import com.oxkrish.glyphiq.ui.events.EventGroup
 import com.oxkrish.glyphiq.ui.events.EventGroupScreen
+import com.oxkrish.glyphiq.ui.events.ProgressScreen
 import com.oxkrish.glyphiq.ui.theme.GlyphiqTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -285,6 +286,7 @@ class MainActivity : ComponentActivity() {
                         Destination.SCREEN_LIGHTS -> EventGroupScreen(glyph, EventGroup.SCREEN, onBack = home)
                         Destination.HAND_LIGHTS -> EventGroupScreen(glyph, EventGroup.HANDS, onBack = home)
                         Destination.NOTIFICATION_LIGHTS -> NotificationLightsScreen(glyph, onBack = home)
+                        Destination.PROGRESS -> ProgressScreen(glyph, onBack = home)
                         Destination.CALL_LIGHTS -> CallLightsScreen(glyph, onBack = home)
                     }
                 }

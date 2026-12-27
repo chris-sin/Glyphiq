@@ -42,6 +42,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.glyphiq.core.events.PhoneEvent
 import com.glyphiq.core.render.GlyphFrame
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.oxkrish.glyphiq.design.Designs
@@ -64,9 +65,11 @@ import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.rememberCompactOnScroll
 import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.events.EventGroup
+import com.oxkrish.glyphiq.ui.events.PROGRESS_SUMMARY
+import com.oxkrish.glyphiq.ui.events.onLine
 
 /** Where the app is. Home holds the two tabs; each card opens one of the others. */
-enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS, SCREEN_LIGHTS, HAND_LIGHTS }
+enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS, SCREEN_LIGHTS, HAND_LIGHTS, PROGRESS }
 
 /** Home's two tabs, as in Nothing's Glyph app: the matrix's features, and sounds (ringtones and notification sounds). */
 enum class HomeTab { GLYPH, SOUNDS }
@@ -230,7 +233,28 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
             },
             { EventGroupCard(EventGroup.SCREEN, Destination.SCREEN_LIGHTS, GlyphiqIcons.Phone, triggers, onNavigate, it) },
         )
-        CardPair({ EventGroupCard(EventGroup.HANDS, Destination.HAND_LIGHTS, GlyphiqIcons.Volume, triggers, onNavigate, it) }, null)
+        var progressOn by remember { mutableStateOf(triggers.lights(PhoneEvent.PROGRESS)) }
+        CardPair(
+            { EventGroupCard(EventGroup.HANDS, Destination.HAND_LIGHTS, GlyphiqIcons.Volume, triggers, onNavigate, it) },
+            {
+                FeatureCard(
+                    title = PhoneEvent.PROGRESS.title,
+                    summary = if (progressOn) onLine(PROGRESS_SUMMARY) else PROGRESS_SUMMARY,
+                    onClick = { onNavigate(Destination.PROGRESS) },
+                    modifier = it,
+                    checked = progressOn,
+                    onCheckedChange = { on ->
+                        // First time: the page explains and asks for notification access.
+                        if (on && !Triggers.hasNotificationAccess(context)) {
+                            onNavigate(Destination.PROGRESS)
+                        } else {
+                            triggers.setLights(PhoneEvent.PROGRESS, on)
+                            progressOn = on
+                        }
+                    },
+                ) { Icon(GlyphiqIcons.Progress, null, cardIcon) }
+            },
+        )
 
         Spacer(Modifier.size(12.dp))
         SectionLabel("Tools")
@@ -341,6 +365,8 @@ private val HomeHelp = Help(
     "Lights for moments" to "Short lights when something happens, with Glyphiq closed: who's calling and " +
         "being on a call, a notification from an app, person or group you picked, plugging in, a low battery " +
         "or a full charge, unlocking and locking, an alarm, the volume, the torch and a shake.",
+    "Progress indicators" to "A timer, directions, a download or a delivery fills a gauge on the back for as long " +
+        "as it takes, read from the app's notification.",
     "Sounds" to "The second tab (bottom right) makes ringtones and notification sounds whose lights " +
         "play on the matrix: pick Notifications or Ringtones at the top. Start from a song (pick a light effect) or a video (its picture becomes the lights).",
     "Quick switches" to "The switches on the Music visualizer and Live animation cards turn them on and off " +

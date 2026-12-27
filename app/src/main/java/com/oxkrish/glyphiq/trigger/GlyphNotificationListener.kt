@@ -17,7 +17,8 @@ import com.glyphiq.core.ringtone.EffectValues
 /**
  * Notification access: lights the matrix for notifications from the apps the user picked, from
  * the people or group chats they named, or with a keyword they typed; shows who is calling (call
- * lights, from the ringing call's notification, any calling app); and lets Now playing read media
+ * lights, from the ringing call's notification, any calling app); keeps an ongoing one's progress on
+ * the matrix ([ProgressMonitor]); and lets Now playing read media
  * sessions. While connected it also hosts the battery triggers ([TriggerMonitor]), so no
  * foreground service is needed.
  *
@@ -41,6 +42,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         connected = true
         TriggerMonitor.attach(this, HOST)
+        ProgressMonitor.attach(this)
         Triggers.sync(this)
     }
 
@@ -49,6 +51,7 @@ class GlyphNotificationListener : NotificationListenerService() {
         endCall()
         EventMonitor.alarmsUnknown()
         TriggerMonitor.detach(HOST)
+        ProgressMonitor.detach()
         Triggers.sync(this)
     }
 
@@ -57,6 +60,7 @@ class GlyphNotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         EventMonitor.onNotification(sbn, posted = true)
         val n = sbn.notification
+        if (!n.isCall()) ProgressMonitor.onPosted(sbn)
         if (n.isCall()) {
             call(sbn, rankingMap, s)
             return
@@ -114,6 +118,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.key == ringing) endCall()
         EventMonitor.onNotification(sbn, posted = false)
+        ProgressMonitor.onRemoved(sbn.key)
         reminders.remove(sbn.key)
     }
 

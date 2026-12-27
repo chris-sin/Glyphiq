@@ -7,11 +7,14 @@ import android.content.Context
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AnimationDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.oxkrish.glyphiq.glyph.MatrixOverlay
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.scene.OneShotScene
 
 /*
@@ -46,10 +49,28 @@ object Triggers {
         if (needService) TriggerService.start(context) else TriggerService.stop(context)
     }
 
+    /** Icons are read at this size on every phone where their shape matters. */
+    val FULL_SIZE = MatrixSurface(MatrixCanvas.DESIGN_SIZE)
+
+    /** Whether two small icons look the same (apps make a new one for every update). */
+    fun sameIcon(context: Context, a: Icon?, b: Icon?): Boolean = when {
+        a == null || b == null -> a == b
+        a.type == Icon.TYPE_RESOURCE && b.type == Icon.TYPE_RESOURCE -> a.resId == b.resId && a.resPackage == b.resPackage
+        else -> iconPixels(context, a, FULL_SIZE).contentEquals(iconPixels(context, b, FULL_SIZE))
+    }
+
     /** The notification's small icon as brightness 0..255 on the matrix (its shape, from the alpha). */
     fun iconPixels(context: Context, icon: Icon?, surface: MatrixSurface): IntArray? {
+        val loaded = runCatching { icon?.loadDrawable(context) }.getOrNull() ?: return null
+        // A moving icon (a download's arrow sliding in) may start with only a piece: take its fullest picture.
+        if (loaded is AnimationDrawable && loaded.numberOfFrames > 1) {
+            return (0 until loaded.numberOfFrames).mapNotNull { pixels(loaded.getFrame(it), surface) }.maxByOrNull { it.sum() }
+        }
+        return pixels(loaded, surface)
+    }
+
+    private fun pixels(drawable: Drawable, surface: MatrixSurface): IntArray? {
         val n = surface.size
-        val drawable = runCatching { icon?.loadDrawable(context) }.getOrNull() ?: return null
         // Drawn 8 times as big and halved three times, so every LED gets its true share (drawn small, a round icon comes out lopsided).
         val inset = (n * 0.16).toInt() * 8
         var bmp = Bitmap.createBitmap(n * 8, n * 8, Bitmap.Config.ARGB_8888)

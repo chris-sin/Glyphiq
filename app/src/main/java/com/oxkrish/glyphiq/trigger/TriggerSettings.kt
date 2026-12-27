@@ -11,6 +11,7 @@ import com.oxkrish.glyphiq.prefs.saveLightValues
 import com.oxkrish.glyphiq.prefs.pref
 import com.oxkrish.glyphiq.prefs.stringSet
 import com.glyphiq.core.events.PhoneEvent
+import com.glyphiq.core.events.ProgressLooks
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.input.ShakeDetector
@@ -233,6 +234,18 @@ class TriggerSettings(context: Context) {
     private fun eventFx(e: PhoneEvent, look: Tunable) = eventKey(e) + "_fx_" + look.id
     private fun eventKey(e: PhoneEvent) = "event_${e.id}"
 
+    // Progress indicators: switch, look and settings as an event's, plus which apps.
+    fun progressLook(): VolumeLook = ProgressLooks.byId(eventLookId(PhoneEvent.PROGRESS)) ?: ProgressLooks.digital
+    /** An app's own progress look (null = the page's). */
+    fun progressAppLook(pkg: String): VolumeLook? = ProgressLooks.byId(prefs.getString("progress_look_$pkg", null))
+    fun setProgressAppLook(pkg: String, look: VolumeLook?) = prefs.edit { if (look == null) remove("progress_look_$pkg") else putString("progress_look_$pkg", look.id) }
+    var progressApps by prefs.stringSet("progress_apps")
+    /** Every app, except [progressExcept] (the default: only a few apps ever show progress). */
+    var progressAllApps by prefs.boolean("progress_all_apps", true)
+    var progressExcept by prefs.stringSet("progress_apps_except")
+    var progressScreenOff by prefs.boolean("progress_screen_off")
+    fun progressFrom(pkg: String): Boolean = if (progressAllApps) pkg !in progressExcept else pkg in progressApps
+
     /** The Volume page's one-time note on when its light starts has been read. */
     var volumeNoteSeen by prefs.boolean("volume_note_seen")
 
@@ -298,12 +311,15 @@ class TriggerSettings(context: Context) {
     }
 
     val anyBattery: Boolean get() = charging || low || charged
-    val anyEvent: Boolean get() = PhoneEvent.entries.any(::lights)
+    val anyEvent: Boolean get() = (PhoneEvent.entries - PhoneEvent.PROGRESS).any(::lights) // progress needs the listener itself
 
     /** Whether something must listen for broadcasts (see [Triggers.sync]). */
     val needsHost: Boolean get() = anyBattery || anyEvent
 
     companion object {
+        /** What the prefs of Progress indicators start with. */
+        val PROGRESS_KEYS = Regex("(event_)?progress")
+
         const val SHOW_WHO_APP = 0
         const val SHOW_WHO = 1
         const val SHOW_APP = 2

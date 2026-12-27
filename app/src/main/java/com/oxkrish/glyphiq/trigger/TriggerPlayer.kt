@@ -33,6 +33,10 @@ object TriggerPlayer {
     private var heldMake: LightMaker? = null
     private var held: OneShotScene? = null
 
+    /** The light under all others ([rest]): it plays whenever nothing else does. */
+    private var resting: LightMaker? = null
+    private var restingScene: OneShotScene? = null
+
     /** True while a held light (a ringing call, the torch on...) is queued or playing. */
     @Volatile
     var holding = false
@@ -79,14 +83,43 @@ object TriggerPlayer {
             holding = true
             queue.addFirst(make)
             val f = connect(app)
-            if (scene != null) {
-                // Cut the current light short; it isn't replayed.
-                handler.removeCallbacks(tick)
-                scene = null
-                MatrixOverlay.end()
-            }
+            cut()
             if (f.surface != null) next()
         }
+    }
+
+    /**
+     * Keeps a light on the matrix under all others (progress): any other light cuts in, and it comes
+     * back after. Replaces the one before.
+     */
+    fun rest(context: Context, make: LightMaker) {
+        val app = context.applicationContext
+        handler.post {
+            resting = make
+            if (restingScene != null) cut()
+            if (connect(app).surface != null) next()
+        }
+    }
+
+    /** The resting light is over: it shows that it is [done], fades out, or goes at [once] when an app screen needs the matrix. */
+    fun endRest(once: Boolean, done: Boolean = false) = handler.post {
+        resting = null
+        if (once && restingScene != null) cut()
+        restingScene?.onEvent(GlyphEvent.End(SystemClock.uptimeMillis() - startedAt, done))
+        if (done) restingScene = null // it plays to its end, also when the next one is waiting
+        if (scene == null) next() // nothing left: lets the matrix go
+    }
+
+    /** The resting light's new [level], its time set to now. */
+    fun sendResting(level: GlyphEvent.Level) = handler.post { restingScene?.onEvent(level.copy(timeMs = SystemClock.uptimeMillis() - startedAt)) }
+
+    /** Cuts the current light short; it isn't replayed (a resting one comes back by itself). */
+    private fun cut() {
+        if (scene == null) return
+        handler.removeCallbacks(tick)
+        scene = null
+        restingScene = null
+        MatrixOverlay.end()
     }
 
     /** Sends the held light with [key] an event made for its scene time (the volume's new level). */
@@ -126,13 +159,14 @@ object TriggerPlayer {
         if (queue.size >= MAX_QUEUED) return
         queue += make
         val f = connect(app)
+        if (restingScene != null) cut()
         if (f.surface != null) next()
     }
 
     private fun next() {
         if (scene != null) return
         val surface = feed?.surface ?: return
-        val make = queue.removeFirstOrNull() ?: run {
+        val make = queue.removeFirstOrNull() ?: resting ?: run {
             feed?.release()
             handler.removeCallbacks(close)
             handler.postDelayed(close, KEEP_MS)
@@ -142,6 +176,7 @@ object TriggerPlayer {
             make(surface)
         } catch (e: Exception) {
             Log.e(TAG, "Could not build a light", e)
+            if (make === resting) resting = null // or it would be tried for ever
             null
         } ?: run {
             if (make === heldMake) unhold() // or it would hold back every notification light
@@ -149,6 +184,7 @@ object TriggerPlayer {
         }
         sceneSurface = surface
         if (make === heldMake) held = scene
+        restingScene = scene.takeIf { make === resting }
         startedAt = SystemClock.uptimeMillis()
         MatrixOverlay.begin()
         handler.post(tick)
@@ -172,6 +208,7 @@ object TriggerPlayer {
     private fun finish() {
         if (scene === held) unhold()
         scene = null
+        restingScene = null
         MatrixOverlay.end()
         next()
     }
