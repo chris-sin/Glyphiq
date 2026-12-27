@@ -38,7 +38,7 @@ class BatteryLooksTest(phone: String) : OnEveryPhone(phone) {
     fun `every setting changes the light`() {
         for ((light, look) in own) {
             val base = frames(look, look.defaults())
-            for (p in look.params) {
+            for (p in look.params) if (p.key != "during_s") { // needs a During: SettingsAuditTest tries it with one
                 assertNotEquals("${light.id} ${look.id}: ${p.key} does nothing", base, frames(look, look.defaults().with(p.key, other(p))))
             }
         }

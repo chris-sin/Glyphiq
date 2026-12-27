@@ -15,7 +15,7 @@ enum class ParamGroup(val label: String) {
     TIMING("Timing"),
 
     /** How the light comes on and goes off ([com.glyphiq.core.render.Transitions]). */
-    TRANSITION("In and out"),
+    TRANSITION("In, during and out"),
 }
 
 /**

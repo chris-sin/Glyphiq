@@ -66,6 +66,6 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
-    /** Plays only lengthens a notification: events play once (a held one rings until let go). */
-    private val Ignored = setOf("plays")
+    /** How often During repeats needs a During ([SettingsAuditTest] tries it with one). Plays only lengthens a notification: events play once (a held one rings until let go). */
+    private val Ignored = setOf("plays", "during_s")
 }

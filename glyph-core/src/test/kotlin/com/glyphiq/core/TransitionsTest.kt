@@ -7,6 +7,7 @@ import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLooks
 import com.glyphiq.core.moments.MomentScene
+import com.glyphiq.core.render.During
 import com.glyphiq.core.render.Transition
 import com.glyphiq.core.render.Transitions
 import com.glyphiq.core.ringtone.EffectValues
@@ -100,6 +101,50 @@ class TransitionsTest(phone: String) : OnEveryPhone(phone) {
             val spec = Transitions.Spec(set(MomentLooks.iris, t))
             assertEquals(Transitions.minMs(t), spec.inMs)
             assertEquals(Transitions.minMs(t), spec.outMs)
+        }
+    }
+
+    private fun during(look: Tunable, d: During) = look.defaults().with(Transitions.DURING, d.ordinal.toFloat()).with(Transitions.DURING_TIME, 0f)
+
+    @Test
+    fun `everything a light can do during its run shows, comes back to the picture and never flashes`() {
+        val full = IntArray(surface.channelCount) { if (surface.isLed(it)) 220 else 0 }
+        for (d in During.entries - During.NONE) {
+            val frames = (0..180).map { f -> full.copyOf().also { Transitions.during(it, surface, 255, d, f / 48.0) } } // the quickest: 0.8 s a turn
+            assertArrayEquals("$d starts with the picture as it is", full, frames.first())
+            assertTrue("$d shows", frames.any { !it.contentEquals(full) })
+            val means = frames.map { it.sum() / (surface.leds.size * 255.0) }
+            for (i in 3 until means.size) assertTrue("$d flashes at frame $i", means[i] - means[i - 3] <= 0.2)
+            assertTrue(frames.all { f -> f.all { it in 0..255 } })
+        }
+    }
+
+    @Test
+    fun `moment, battery and volume lights take a during and still end dark`() {
+        for (d in During.entries) {
+            val m = MomentScene(MomentLooks.iris, during(MomentLooks.iris, d), Moment(MomentKind.CALL, "Alexandra", "Messages", icon), surface)
+            assertCalm("iris $d", ScenePlayer.record(m, surface, 4000, 16, listOf(GlyphEvent.End(3000))))
+            assertEquals("iris $d ends dark", 0, m.render(surface, m.durationMs).litCount)
+            val look = BatteryLooks.charging.first()
+            val b = BatteryLooks.scene(look, during(look, d), 60, surface)
+            assertCalm("battery $d", ScenePlayer.record(b, surface, b.durationMs, 16))
+            assertEquals("battery $d ends dark", 0, b.render(surface, b.durationMs).litCount)
+            val v = VolumeLooks.ring
+            val s = VolumeScene(0.6f, v, during(v, d))
+            assertCalm("volume $d", ScenePlayer.record(s, surface, s.durationMs, 16))
+            assertEquals("volume $d ends dark", 0, s.render(surface, s.durationMs).litCount)
+        }
+    }
+
+    @Test
+    fun `a ringtone's lights keep up their during from start to end`() {
+        val effect = RingtoneEffects.all.first()
+        val rows = List(300) { IntArray(surface.channelCount) { i -> if (surface.isLed(i)) 3000 else 0 } }
+        val copy = rows.map { it.copyOf() }
+        with(Transitions) { Transitions.Spec(during(effect, During.BLINK)).track(copy, surface) }
+        for (turn in 0 until 6) {
+            assertEquals("dark in the middle of blink $turn", 0, copy[24 + turn * 48].sum())
+            assertArrayEquals("back after blink $turn", rows[0], copy[(turn + 1) * 48])
         }
     }
 }

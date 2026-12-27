@@ -25,7 +25,7 @@ object BaseSettings {
     val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
 
     /** The keys kept per light rather than per effect. */
-    val PER_LIGHT: Set<String> = setOf(BRIGHTNESS.key, SPEED.key, "intro", "intro_s", "outro", "outro_s") +
+    val PER_LIGHT: Set<String> = setOf(BRIGHTNESS.key, SPEED.key, "intro", "intro_s", "during", "during_s", "outro", "outro_s") +
         EndLight.PARAMS.map { it.key }
 
     /** Contrast as each effect draws it. */
@@ -117,7 +117,7 @@ object BaseSettings {
         LOOK("Look"),
         MUSIC("Music sync"),
         TIMING("Timing"),
-        IN_OUT("In and out"),
+        IN_OUT("In, during and out"),
     }
 
     /** Which card [p] is shown in. */
