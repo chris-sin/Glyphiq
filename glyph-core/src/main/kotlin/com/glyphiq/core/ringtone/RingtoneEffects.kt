@@ -583,7 +583,7 @@ object RingtoneEffects {
     )
 
     /** Every effect, grouped by [EffectCategory] in its order. */
-    val all: List<RingtoneEffect> = (listOf(SoundCircle.circle) + ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
+    val all: List<RingtoneEffect> = (listOf(SoundCircle.circle) + ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + EyeEffects.all + FlagEffects.all + WheelEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
 

@@ -13,8 +13,10 @@ enum class EffectCategory(val label: String) {
     MOTION("Motion"),
     RETRO("Retro"),
     CITY("City"),
+    WHEELS("Car wheels"),
     PLAYFUL("Playful"),
     EYES("Eyes"),
+    FLAGS("Flags"),
     TEXT("Text"),
     CLASSIC("Classic"),
 }
