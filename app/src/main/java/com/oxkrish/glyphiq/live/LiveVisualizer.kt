@@ -97,7 +97,7 @@ class LiveSettings(context: Context) {
     /** The user wants it on: restarts after reboot, app update or process death resume it. */
     var enabled by prefs.boolean("enabled")
 
-    private val choice = EffectPrefs(prefs, "effect", "values", "spiral")
+    private val choice = EffectPrefs(prefs, "effect", "values", "sound-circle")
 
     /** Keys whose change means a different effect or settings. */
     val effectKeys: Set<String> get() = choice.keys
