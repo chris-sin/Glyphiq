@@ -60,7 +60,7 @@ internal object BigLetters : DigitFont(
  * Text for a small matrix, drawn by hand rather than shrunk from a typeface (which blurs into
  * blobs at this size): every LED on or off. Each [TextFont] is a style of the two pixel fonts
  * ([BigLetters], and the 3x5 [PixelFont]) that keeps the typeface's character: Condensed is narrow,
- * Serif has feet, Handwritten leans, Casual is rounded and hops, NType is wide, Ndot is dots.
+ * Serif has feet, Handwritten leans, Casual is rounded and hops, NType is wide, Ndot is dots; Space saga has letters of its own ([SpaceLetters]).
  * Text the pixel fonts can't write (another script, a sign) comes from the platform's typeface,
  * cut to whole LEDs.
  */
@@ -108,7 +108,7 @@ internal object SmallText {
         val big = size == Size.BIG
         if (quarter) return when (font) {
             // Four up there is room for little style: wider, leaning, rounded (or huddled: TextScene).
-            TextFont.SERIF, TextFont.NTYPE -> stretch(small, 1)
+            TextFont.SERIF, TextFont.NTYPE, TextFont.SPACE -> stretch(small, 1)
             TextFont.HANDWRITTEN -> lean(small)
             TextFont.CASUAL -> rounded(small)
             else -> small
@@ -123,6 +123,7 @@ internal object SmallText {
             TextFont.CASUAL -> rounded(if (big) bold(base) else base)
             TextFont.NTYPE -> stretch(base, 1, 3)
             TextFont.NDOT -> dots(small)
+            TextFont.SPACE -> SpaceLetters.solid(c, if (big) intArrayOf(2, 2, 1, 2, 2) else intArrayOf(1, 2, 1, 2, 1), if (big) 2 else 1) ?: base
         }
     }
 

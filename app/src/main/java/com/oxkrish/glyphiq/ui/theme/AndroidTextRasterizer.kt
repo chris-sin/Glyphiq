@@ -29,6 +29,7 @@ object AndroidTextRasterizer : SupersampledRasterizer() {
             TextFont.CASUAL -> Typeface.create("casual", Typeface.NORMAL)
             TextFont.NTYPE -> NothingFonts.ntypeHeadline ?: Typeface.create("sans-serif", Typeface.BOLD)
             TextFont.NDOT -> NothingFonts.ndot ?: Typeface.MONOSPACE
+            TextFont.SPACE -> Typeface.create("sans-serif-black", Typeface.BOLD) // for the name in the picker: core draws its letters
         }
     }
 
