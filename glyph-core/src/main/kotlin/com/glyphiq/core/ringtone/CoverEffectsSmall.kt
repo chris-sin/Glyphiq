@@ -20,11 +20,20 @@ internal typealias SmallCoverDraw = (EffectValues, SmallCover) -> (MusicPulse) -
  */
 internal class SmallCover(private val g: Grid, cover: Cover, private val style: Int) {
     private val mid = g.n / 2
-    private val poster = poster(cover)
+    private val poster = if (cover.drawn) asDrawn(cover) else poster(cover)
+    /** What the picture does on a beat; null = stands still. */
+    var move: PictureMove? = null
+    var size = 1.0
     private val levels = IntArray(g.n * g.n)
 
     /** The poster's level for the LED [dx], [dy] LEDs from the middle (anywhere in between too): what most of the LED covers. */
     fun at(dx: Double, dy: Double): Int {
+        val by = move?.takeIf { !it.still || size != 1.0 } ?: return read(dx, dy)
+        val u = dx / mid / size; val w = dy / mid / size
+        return read(by.u(u, w) * mid, by.w(u, w) * mid)
+    }
+
+    private fun read(dx: Double, dy: Double): Int {
         val votes = IntArray(3)
         for (sy in -1..1) for (sx in -1..1) {
             val x = ((dx + mid) * PER_LED + 1 + sx).roundToInt()
@@ -42,7 +51,7 @@ internal class SmallCover(private val g: Grid, cover: Cover, private val style: 
         for (y in 0 until g.n) for (x in 0 until g.n) levels[y * g.n + x] = level(x - mid, y - mid)
     }
 
-    private fun show(field: Field, brightness: Double) {
+    fun show(field: Field, brightness: Double) {
         fun lit(x: Int, y: Int) = !g.isLed(x, y) || levels[y * g.n + x] > 0
         for (y in 0 until g.n) for (x in 0 until g.n) {
             val l = levels[y * g.n + x]
@@ -52,6 +61,12 @@ internal class SmallCover(private val g: Grid, cover: Cover, private val style: 
     }
 
     private val side get() = g.n * PER_LED
+
+    /** A picture made for this grid: every LED as it was drawn. */
+    private fun asDrawn(cover: Cover) = ByteArray(side * side) { i ->
+        val b = cover.at((i % side / PER_LED).toDouble() / mid - 1, (i / side / PER_LED).toDouble() / mid - 1, 0)
+        (if (b > 0.75) FULL else if (b > 0.25 && style == 0) HALF else 0).toByte()
+    }
 
     private fun poster(cover: Cover): ByteArray {
         val shades = FloatArray(side * side) { i ->
@@ -123,13 +138,15 @@ internal class SmallCover(private val g: Grid, cover: Cover, private val style: 
         /** [draw] as an effect's small version, in the cover style of setting [style]. */
         fun field(style: String, draw: SmallCoverDraw): FieldDraw = { g, v ->
             val cover = SmallCover(g, v.cover ?: PLACEHOLDER, v.int(style))
-            val frame = draw(v, cover);
-            { m -> frame(m); cover.show(this, 0.6 + 0.4 * m.pulse) }
+            val frame = draw(v, cover)
+            val move = PictureMove(v, true)
+            cover.move = move;
+            { m -> move.step(m); frame(m); cover.show(this, 0.45 + 0.55 * m.pulse) }
         }
     }
 }
 
-/** The four album-art effects on a small matrix. */
+/** The album-art and picture effects on a small matrix. */
 internal object SmallCovers {
     /** Which whole ring round a middle an LED [dx], [dy] away is on: 0 is the middle, 6 the edge of 13×13. */
     private fun ringOf(dx: Int, dy: Int) = ceil(hypot(dx.toDouble(), dy.toDouble()) - 0.5).toInt()
@@ -194,7 +211,7 @@ internal object SmallCovers {
                 val level = cover.at(dx - tx * gap, dy - ty * gap)
                 when {
                     m.pulse > 0.3f && hash01(id, m.beats) < 0.35 * v["pop"] -> SmallCover.FULL
-                    bandAt(m.bands, hash01(id, 5)) > 0.35 -> level
+                    bandAt(m.bands, CoverEffects.tilePlace(v.int("order"), id, tx * pitch / 6.0, ty * pitch / 6.0)) > 0.35 -> level
                     else -> level.coerceAtMost(SmallCover.HALF)
                 }
             }
@@ -221,6 +238,91 @@ internal object SmallCovers {
                     else -> cover.at(dx, dy)
                 }
             }
+        }
+    }
+
+    /**
+     * The user's own picture in Shades. A photo cut into two or three flat shades fell apart at 13 LEDs; in real shades the eye
+     * puts it together. Each LED is the average of what it covers, detail lifted against its surroundings first, the range
+     * stretched to the picture's own, and what is nearly dark is off. A picture drawn for this grid is shown LED for LED.
+     */
+    private class Photo(g: Grid, private val cover: Cover) {
+        private val step = if (cover.drawn) 0.0 else 1.0 / (g.n / 2) / 3 // a third of an LED
+        private val side = if (cover.drawn) 0 else CELLS
+        private val lifted = FloatArray(side * side)
+        private var low = 0f
+        private var range = 1f
+
+        init {
+            if (side > 0) {
+                val cell = DoubleArray(side) { it * 2.0 / (side - 1) - 1 }
+                val raw = FloatArray(side * side) { cover.at(cell[it % side], cell[it / side], 0).toFloat() }
+                for (i in raw.indices) {
+                    var sum = 0f; var n = 0
+                    for (y in maxOf(0, i / side - NEAR)..minOf(side - 1, i / side + NEAR)) for (x in maxOf(0, i % side - NEAR)..minOf(side - 1, i % side + NEAR)) { sum += raw[y * side + x]; n++ }
+                    lifted[i] = (raw[i] + 0.6f * (raw[i] - sum / n)).coerceAtLeast(0f) // black stays the darkest, so no haze round a cut-out picture
+                }
+                val inside = lifted.indices.filter { hypot(cell[it % side], cell[it / side]) <= 1 }.map { lifted[it] }.sorted()
+                low = inside[inside.size / 12]
+                range = (inside[inside.size * 19 / 20] - low).coerceAtLeast(0.12f)
+            }
+        }
+
+        private fun read(u: Double, w: Double): Float {
+            if (cover.drawn) return cover.at(u, w, 0).toFloat()
+            if (u < -1 || u > 1 || w < -1 || w > 1) return low
+            return lifted[((w + 1) / 2 * (side - 1)).roundToInt() * side + ((u + 1) / 2 * (side - 1)).roundToInt()]
+        }
+
+        /** The shade at ([u], [w]), -1..1 across, as [move] and [size] place the picture. */
+        fun at(u: Double, w: Double, move: PictureMove, size: Double): Double {
+            var sum = 0f; var n = 0
+            for (sy in -1..1) for (sx in -1..1) {
+                if (step == 0.0 && (sx != 0 || sy != 0)) continue
+                val pu = (u + sx * step) / size; val pw = (w + sy * step) / size
+                sum += read(move.u(pu, pw), move.w(pu, pw)); n++
+            }
+            val t = ((sum / n - low) / range).coerceIn(0f, 1f).toDouble()
+            return if (t < 0.1) 0.0 else 0.18 + 0.82 * t
+        }
+
+        private companion object {
+            const val CELLS = 39
+            const val NEAR = 7
+        }
+    }
+
+    /** The user's own picture ([CoverEffects.mine]): in real shades ([Photo]), or in the other styles as a poster in whole LEDs, a dark ring between it and its frame. */
+    fun mine(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
+        val picture = (v.cover ?: CoverEffects.SMALL_SAMPLE).let { if (v.flag("negative")) it.negative else it }
+        val style = v.int("coverStyle")
+        val photo = if (style == 0) Photo(g, picture) else null
+        val cover = SmallCover(g, picture, style)
+        val move = PictureMove(v, photo == null, if (photo == null) 0.6 else 0.35) // shades move smoothly, whole LEDs in steps
+        val turn = CoverEffects.PictureTurn(v)
+        cover.move = move
+        cover.size = v["size"].toDouble()
+        val frame = v.int("frame")
+        return { m ->
+            move.turned = turn.step(m)
+            move.step(m)
+            val bright = 1 - 0.55 * v["flash"] * (1 - m.pulse)
+            if (photo != null) for (y in 0 until g.n) for (x in 0 until g.n) {
+                val dx = x - g.n / 2; val dy = y - g.n / 2
+                if (frame == 0 || ringOf(dx, dy) < 5) put(x, y, photo.at(dx / 6.0, dy / 6.0, move, v["size"].toDouble()) * bright)
+            }
+            cover.draw { dx, dy ->
+                val ring = ringOf(dx, dy)
+                when {
+                    photo != null && (frame == 0 || ring < 5) -> 0
+                    frame == 0 || ring < 5 -> cover.at(dx, dy)
+                    ring == 5 -> 0
+                    frame == 1 -> SmallCover.FULL
+                    // The edge as a scale, the same on both sides, bass at the foot.
+                    else -> if (bandAt(m.bands, kotlin.math.abs(kotlin.math.atan2(dx.toDouble(), dy.toDouble())) / PI) > 0.4) SmallCover.FULL else 0
+                }
+            }
+            cover.show(this, bright)
         }
     }
 

@@ -11,6 +11,9 @@ import kotlin.math.sin
  * centre circle; never saved or logged). [at] reads it anywhere, in one of the [STYLES].
  */
 class Cover private constructor(val size: Int, private val shades: FloatArray, private val lines: FloatArray) {
+    /** Drawn LED by LED for a small matrix: shown just as it is, not made into a poster. */
+    internal var drawn = false
+
 
     /** Brightness at ([u], [v]), -1..1 across the cover (0 outside), in style [style] (index into [STYLES]). */
     fun at(u: Double, v: Double, style: Int): Double {
@@ -24,6 +27,9 @@ class Cover private constructor(val size: Int, private val shades: FloatArray, p
         val b = (g(x0, y0) * (1 - fx) + g(x0 + 1, y0) * fx) * (1 - fy) + (g(x0, y0 + 1) * (1 - fx) + g(x0 + 1, y0 + 1) * fx) * fy
         return if (style == TWO_TONE) (if (b >= 0.5) 1.0 else 0.0) else b
     }
+
+    /** Light and dark swapped: for a dark drawing on white paper. */
+    val negative: Cover by lazy { of(FloatArray(shades.size) { 1 - shades[it] }, size) }
 
     companion object {
         /** Cells across a cover: enough to zoom and turn it smoothly on 25 dots. */

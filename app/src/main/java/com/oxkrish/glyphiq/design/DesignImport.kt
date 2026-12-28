@@ -42,8 +42,7 @@ object DesignImport {
 
     suspend fun read(context: Context, uri: Uri, n: Int): Imported = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val size = resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1
-        if (size > MAX_BYTES) throw DesignFormatException("The file is too large")
+        checkSize(context, uri)
         val type = resolver.getType(uri).orEmpty()
         val title = nameOf(context, uri)
         try {
@@ -57,6 +56,23 @@ object DesignImport {
         } catch (e: Exception) {
             throw DesignFormatException("This file can't be opened")
         }
+    }
+
+    /** The picture at [uri] alone (a GIF's first frame) as n × n cells, for [MyPicture]. */
+    suspend fun picture(context: Context, uri: Uri, n: Int): FloatArray = withContext(Dispatchers.IO) {
+        try {
+            checkSize(context, uri)
+            still(context, uri, n)
+        } catch (e: DesignFormatException) {
+            throw e
+        } catch (e: Exception) {
+            throw DesignFormatException("This picture can't be opened")
+        }
+    }
+
+    private fun checkSize(context: Context, uri: Uri) {
+        val size = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1
+        if (size > MAX_BYTES) throw DesignFormatException("The file is too large")
     }
 
     private fun design(context: Context, uri: Uri, title: String): Imported.Design {

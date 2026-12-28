@@ -60,7 +60,7 @@ class EffectLooksTest(phone: String) : OnEveryPhone(phone) {
         assertTrue(halo is EffectLook)
         assertNull(MomentLooks.byId("halo"))
         assertTrue(EffectLooks.all.none { look -> look.params.any { it.group == ParamGroup.MUSIC } })
-        assertTrue(EffectLooks.all.size == RingtoneEffects.all.count { it.section != "Album art" })
+        assertTrue(EffectLooks.all.size == RingtoneEffects.all.count { it.section != "Album art and pictures" })
         assertTrue(EffectLooks.all.any { it.matches("night drive") })
     }
 

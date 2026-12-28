@@ -6,6 +6,7 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import android.util.Log
 import com.oxkrish.glyphiq.MainActivity
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
 import com.oxkrish.glyphiq.glyph.MatrixModeService
@@ -56,12 +57,17 @@ class GlyphShowService : MatrixModeService("glyph-show", "show", NOTIFICATION_ID
         GlyphShow.setRunning(running)
     }
 
+    /** A newly picked picture shows at once. */
+    private val onPicture: () -> Unit = { handler.post { if (started && settings.effect.ownPicture) rebuild() } }
+
     override fun onBegin() {
+        MyPicture.listeners += onPicture
         handler.post(tick)
         Log.i(TAG, "Started")
     }
 
     override fun onEnd() {
+        MyPicture.listeners -= onPicture
         playOut()
         GlyphShow.frames.value = null
     }

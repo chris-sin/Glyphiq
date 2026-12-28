@@ -27,6 +27,7 @@ import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.ringtone.LiveLights
+import com.oxkrish.glyphiq.design.MyPicture
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.Tunable
 import kotlinx.coroutines.CoroutineScope
@@ -190,9 +191,10 @@ interface TilePreviews<T : Tunable> {
 /** The music effects: on the demo beat, or live on the music playing. */
 object EffectTiles : TilePreviews<RingtoneEffect> {
     override val music = true
-    override fun key(item: RingtoneEffect, values: EffectValues) = "effect|${item.id}|${values.toMap()}|${values.text}"
+    override fun key(item: RingtoneEffect, values: EffectValues) = "effect|${item.id}|${values.toMap()}|${values.text}" +
+        if (item.ownPicture) "|${System.identityHashCode(MyPicture.cover.value)}" else ""
     override fun player(item: RingtoneEffect, values: EffectValues, surface: MatrixSurface): (AudioFeatures) -> IntArray =
-        LiveLights(surface, item, values)::next
+        LiveLights(surface, item, MyPicture.on(item, values))::next
 }
 
 /**

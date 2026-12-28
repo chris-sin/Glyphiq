@@ -30,6 +30,7 @@ import com.glyphiq.core.ringtone.RingtoneWriter
 import com.glyphiq.core.ringtone.TrackGenerator
 import com.glyphiq.core.ringtone.TrimRange
 import com.glyphiq.core.ringtone.VideoLights
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.live.Covers
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.components.settingsHint
@@ -387,6 +388,11 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         generate(debounceMs = 300)
     }
 
+    /** The user picked another picture: the lights that show it are made again. */
+    fun pictureChanged() {
+        if (effect.ownPicture) generate()
+    }
+
     /** Re-renders the light track for the current effect; a newer request cancels an older one. */
     private fun generate(debounceMs: Long = 0) {
         val analysis = (source as? Source.Decoded)?.analysis ?: return
@@ -401,7 +407,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
             try {
                 track = withContext(Dispatchers.Default) {
                     if (frames != null) VideoLights.track(frames.cells, frames.timesMs, analysis.frameCount, s, vv)
-                    else TrackGenerator.generate(analysis, s, e, v.withCover(cover))
+                    else TrackGenerator.generate(analysis, s, e, MyPicture.on(e, v.withCover(cover)))
                 }
                 showAt(playback.positionMs, force = true)
             } catch (c: CancellationException) {

@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.glyphiq.core.device.MatrixSurface
 import com.oxkrish.glyphiq.MainActivity
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
 import com.oxkrish.glyphiq.glyph.Backoff
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
@@ -104,12 +105,17 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
         return false
     }
 
+    /** A newly picked picture shows at once. */
+    private val onPicture: () -> Unit = { handler.post { if (started && settings.effect.ownPicture) rebuildLights() } }
+
     override fun onBegin() {
+        MyPicture.listeners += onPicture
         audio.registerAudioPlaybackCallback(playbackCallback, handler)
         checkPlayback()
     }
 
     override fun onEnd() {
+        MyPicture.listeners -= onPicture
         runCatching { audio.unregisterAudioPlaybackCallback(playbackCallback) }
         tap.close()
         followCovers(false)
@@ -256,8 +262,9 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
     private fun rebuildLights() {
         val s = feed.surface ?: return
         lights = try {
-            followCovers(settings.effect.category == EffectCategory.COVER)
-            LiveLights(s, settings.effect, settings.values.withCover(cover)).also {
+            val effect = settings.effect
+            followCovers(effect.category == EffectCategory.COVER && !effect.ownPicture)
+            LiveLights(s, effect, MyPicture.on(effect, settings.values.withCover(cover))).also {
                 // A change while playing doesn't replay the In.
                 ends = Transitions.Run(Transitions.Spec(settings.values), s).apply { if (playing) enter(SystemClock.uptimeMillis() - IN_PLAYED_MS) }
             }
