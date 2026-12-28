@@ -13,6 +13,7 @@ import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.icon
 import com.glyphiq.core.render.mid
+import com.glyphiq.core.ringtone.Festive.t
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -54,12 +55,12 @@ internal object PlayfulSmall {
         val sx = Steady(); val sy = Steady()
         var quiet = 0
         return { m ->
-            val move = v.int("moves").let { if (it == 0) 1 + (m.clock / 4 + 1) % 4 else it }
+            val move = petMove(v, m)
             val hit = since.step(m)
             gaze.step(m)
             quiet = if (m.energy < 0.04f) quiet + 1 else 0
             val asleep = quiet > 2 * FPS
-            val beat = m.clock + m.phase.toDouble()
+            val beat = m.t
             val awake = m.energy >= 0.04f
             val jump = if (move == 3 && hit in SQUASH until SQUASH + HOP) sin(PI * (hit - SQUASH) / HOP) else 0.0
             val x = sx.of(if (move == 2 && awake) cos(beat * PI) * (g.n - wide) / 2 else 0.0)
@@ -127,7 +128,7 @@ internal object PlayfulSmall {
     /** The matrix's edge is the head; two bold eyes and a mouth ride up on beats. */
     fun face(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val mood = v.int("mood")
-        val gaze = Poser(1.4, if (mood == 2) 8 else 45, if (mood == 2) 50 else 240, seed = 5)
+        val gaze = facePoser(1.4, mood)
         val blink = Blinker(8)
         val since = SinceHit()
         var starry = 0
@@ -136,10 +137,7 @@ internal object PlayfulSmall {
             gaze.step(m)
             if (m.hit && m.beats % 8 == 0 && m.energy > 0.7f) starry = FPS
             if (starry > 0) starry--
-            val shape = when (v.int("eyes")) {
-                1 -> EyeShape.DOT; 2 -> EyeShape.HEART; 3 -> EyeShape.STAR
-                else -> if (starry > 0) EyeShape.STAR else EyeShape.DOT
-            }
+            val shape = faceEyes(v, starry > 0)
             val closed = blink.step(m, true) > 0.5
             val wink = v.flag("wink") && m.clock % 4 == 3 && m.phase < 0.4f
             // Looks ahead on the beat, glances between.
@@ -202,7 +200,7 @@ internal object PlayfulSmall {
             }
             // No lone LED sticking out on top.
             for (x in 1 until g.last) heights[x] = min(heights[x], max(heights[x - 1], heights[x + 1]))
-            val skin = m.glow(0.7)
+            val skin = m.glow(0.45)
             canvas {
                 fun inside(x: Int, y: Int) = x in heights.indices && y > bed - heights[x]
                 for (x in heights.indices) for (y in bed - heights[x] + 1..bed) {

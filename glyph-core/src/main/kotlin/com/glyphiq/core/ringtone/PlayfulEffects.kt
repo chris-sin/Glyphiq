@@ -10,13 +10,13 @@ import com.glyphiq.core.ringtone.EffectParam.Companion.count
 import com.glyphiq.core.ringtone.EffectParam.Companion.toggle
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
+import com.glyphiq.core.ringtone.Festive.t
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -69,6 +69,18 @@ internal class Blinker(private val every: Int = 8) {
 /** Eyes of the playful characters: a dot, a heart or a star, closing to a line by [closed]. */
 internal enum class EyeShape(val label: String) { DOT("Dot"), HEART("Heart"), STAR("Star") }
 
+/** What the pixel pet does now: the picked move, or each in turn, four beats long. */
+internal fun petMove(v: EffectValues, m: MusicPulse): Int = v.int("moves").let { if (it == 0) 1 + (m.clock / 4 + 1) % 4 else it }
+
+/** The emoji face's eyes: the picked ones, or dots that turn to stars while it is [starry]. */
+internal fun faceEyes(v: EffectValues, starry: Boolean): EyeShape = when (v.int("eyes")) {
+    1 -> EyeShape.DOT; 2 -> EyeShape.HEART; 3 -> EyeShape.STAR
+    else -> if (starry) EyeShape.STAR else EyeShape.DOT
+}
+
+/** Where the emoji face looks, up to [far] LEDs off: a paranoid one ([mood] 2) keeps glancing round. */
+internal fun facePoser(far: Double, mood: Int) = Poser(far, if (mood == 2) 8 else 45, if (mood == 2) 50 else 240, seed = 5)
+
 internal fun Field.eye(cx: Double, cy: Double, r: Double, shape: EyeShape, closed: Double, v: Double) {
     if (closed > 0.6) {
         line(cx - r, cy, cx + r, cy, v, 0.9)
@@ -114,7 +126,7 @@ object PlayfulEffects {
         var quiet = 0
         val size = g.s(7.0) * v["size"];
         { m ->
-            val move = v.int("moves").let { if (it == 0) 1 + (m.clock / 4 + 1) % 4 else it }
+            val move = petMove(v, m)
             if (m.hit) {
                 squash.kick(-0.1)
                 if (move == 3) hop.kick(-1.6)
@@ -123,7 +135,7 @@ object PlayfulEffects {
             gaze.step(m)
             quiet = if (m.energy < 0.04f) quiet + 1 else 0
             val asleep = quiet > 2 * FPS
-            val beat = (m.clock + m.phase.toDouble())
+            val beat = m.t
             val groove = max(m.pulse, m.energy * 0.5f).toDouble() // dances harder when the beat is in
             val bx = g.c + when (move) { 2 -> sin(beat * PI) * g.s(3.0) * groove; else -> 0.0 }
             val by = g.c + g.s(2.0) + hop.value + when (move) { 1 -> -abs(sin(beat * PI)) * g.s(2.5) * groove; else -> 0.0 }
@@ -167,7 +179,7 @@ object PlayfulEffects {
     ) { g, v ->
         val mood = v.int("mood")
         val bop = Spring(0.0, 0.15, 0.75)
-        val gaze = Poser(g.s(1.3), if (mood == 2) 8 else 45, if (mood == 2) 50 else 240, seed = 5)
+        val gaze = facePoser(g.s(1.3), mood)
         val blink = Blinker(8)
         var starry = 0;
         { m ->
@@ -179,10 +191,7 @@ object PlayfulEffects {
             val cy = g.c + bop.value
             val tremble = if (mood == 2) (hash01(m.frame, 9) - 0.5) * m.treble else 0.0
             ring(g.c + tremble, cy, g.r - 0.6, 0.45 + 0.55 * m.pulse, 1.2)
-            val shape = when (v.int("eyes")) {
-                1 -> EyeShape.DOT; 2 -> EyeShape.HEART; 3 -> EyeShape.STAR
-                else -> if (starry > 0) EyeShape.STAR else EyeShape.DOT
-            }
+            val shape = faceEyes(v, starry > 0)
             val closed = blink.step(m, true)
             val wink = v.flag("wink") && m.clock % 4 == 3 && m.phase < 0.3f
             for (side in listOf(-1, 1)) {
@@ -220,7 +229,7 @@ object PlayfulEffects {
         val wobble = v["wobble"].toDouble();
         { m ->
             if (m.hit) {
-                squash.kick(-0.15 - 0.15 * m.bass)
+                squash.kick(-0.06 - 0.05 * m.bass)
                 modes.forEachIndexed { i, s -> s.kick(0.08 * wobble * (if ((m.beats + i) % 2 == 0) 1 else -1)) }
                 val n = (6 * v["splash"]).toInt()
                 for (k in 0 until n) {
@@ -237,7 +246,7 @@ object PlayfulEffects {
             val by = g.last - g.s(3.0) // resting on the floor: the centre of its base
             val cx = g.c + sin(m.frame * 0.02) * g.s(0.8) * m.energy
             area(cx, by - r0, r0 * 1.6) { x, y ->
-                val dx = (x - cx) / sy
+                val dx = (x - cx) * sy // flatter is wider
                 val dy = (y - by) / (r0 * sy) // 0 at the floor, -1 at the top
                 if (dy > 0.05) return@area 0.0
                 val a = atan2(dy, dx / r0)
@@ -246,7 +255,7 @@ object PlayfulEffects {
                 val d = hypot(dx / r0, dy + 0.0) / r
                 val dome = soft(1.0, d * 1.0 + 0.0, 0.12)
                 val shine = PathShape.sphere(dx, (dy + 0.5) * r0, r0, -0.5, -0.6)
-                dome * (0.3 + 0.5 * shine + 0.2 * m.pulse)
+                dome * (0.15 + 0.3 * shine + 0.55 * m.pulse)
             }
             drops.forEach { i ->
                 if (drops.vy[i] > 0 && drops.y[i] > by - r0 * sy * 0.8) drops.kill(i) else dot(drops.x[i], drops.y[i], 0.5, 0.9)
@@ -279,9 +288,9 @@ object PlayfulEffects {
         val fizz = Particles(20)
         var made = 0;
         { m ->
-            if (m.frame == 0 || hash01(m.frame, 21) < v["amount"] * (0.08 + 0.16 * m.energy)) {
+            if (m.frame == 0 || hash01(m.frame, 21) < v["amount"] * (0.04 + 0.05 * m.energy)) {
                 val r = g.s(1.6 + 2.0 * m.bass) * v["size"]
-                bubbles.spawn(g.c + (hash01(made, 2) - 0.5) * g.s(16.0), g.last + r - if (m.frame == 0) g.s(8.0) else 0.0, 0.0, -g.s(0.08 + 0.05 * hash01(made, 4)), r)
+                bubbles.spawn(g.c + (hash01(made, 2) - 0.5) * g.s(16.0), g.last + r - if (m.frame == 0) g.s(8.0) else 0.0, 0.0, -g.s(0.17 + 0.1 * hash01(made, 4)), r)
                 made++
             }
             if (hash01(m.frame, 23) < 0.15 * m.treble) fizz.spawn(g.c + (hash01(m.frame, 24) - 0.5) * g.s(18.0), g.last.toDouble(), 0.0, -g.s(0.3), 0.4)
@@ -291,7 +300,8 @@ object PlayfulEffects {
                 val pop = if (v["pop"] > 0f) max(1, (bubbles.count() * v["pop"]).roundToInt()) else 0
                 while (popped < pop) {
                     var top = -1
-                    bubbles.forEach { i -> if (top < 0 || bubbles.y[i] < bubbles.y[top]) top = i }
+                    // Only ones that have risen into view: the low ones get their turn.
+                    bubbles.forEach { i -> if (bubbles.y[i] < g.s(15.0) && (top < 0 || bubbles.y[i] < bubbles.y[top])) top = i }
                     if (top < 0) break
                     pops.spawn(bubbles.x[top], bubbles.y[top], size = bubbles.size[top])
                     bubbles.kill(top)
@@ -374,7 +384,7 @@ object PlayfulEffects {
                     val n = v.int("sparks")
                     for (k in 0 until n) {
                         val a = TAU * k / n + hash01(rockets.tag[i], k) * 0.3
-                        val sp = g.s(if (burst == 1) 0.32 else 0.12 + 0.22 * hash01(k, rockets.tag[i]))
+                        val sp = g.s(if (burst == 1) 0.62 else 0.28 + 0.42 * hash01(k, rockets.tag[i]))
                         sparks.spawn(rockets.x[i], rockets.y[i], cos(a) * sp, sin(a) * sp, tag = k)
                     }
                     rockets.kill(i)
@@ -384,10 +394,10 @@ object PlayfulEffects {
             sparks.step(if (willow) 0.012 else 0.022, g.s(if (willow) 0.012 else 0.006), if (willow) 0.95 else 0.93)
             val keep = 0.6f + 0.35f * v["trail"]
             for (i in trail.indices) out[i] = trail[i] * keep
-            rockets.forEach { i -> dot(rockets.x[i], rockets.y[i], 0.5, 0.8) }
+            rockets.forEach { i -> dot(rockets.x[i], rockets.y[i], 0.8, 1.0) }
             sparks.forEach { i ->
                 val crackle = if (hash01(i, m.frame) < 0.3 * m.treble) 0.4 else 1.0
-                dot(sparks.x[i], sparks.y[i], 0.6, sparks.life[i].pow(0.7) * crackle * (0.6 + 0.4 * m.pulse))
+                dot(sparks.x[i], sparks.y[i], 0.9, sparks.life[i].pow(0.6) * crackle * (0.5 + 0.5 * m.pulse))
             }
             out.copyInto(trail)
         }
@@ -406,9 +416,9 @@ object PlayfulEffects {
         "fireworks-3", "Fireworks 3", "The finale: small bursts all over the sky, a few after every beat",
         PLAYFUL, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
         count("bursts", "Bursts a beat", 1, 4, 3),
-        pct("trail", "Trail", 0.4f, LOOK),
+        pct("trail", "Trail", 0.7f, LOOK),
         draw = WholeLeds.finale,
     )
 
-    val all: List<RingtoneEffect> = listOf(pixelPet, emojiFace, slime, bubbles, heartbreak, fireworks, chrysanthemum, finale)
+    val all: List<RingtoneEffect> = listOf(pixelPet, emojiFace, NoveltyEffects.coolFace, slime, bubbles, heartbreak, fireworks, chrysanthemum, finale)
 }

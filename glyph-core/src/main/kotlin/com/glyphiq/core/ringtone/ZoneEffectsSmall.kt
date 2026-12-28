@@ -46,6 +46,8 @@ internal class ZonePlan(private val g: Grid) {
     val at = FloatArray(g.n * g.n)
     /** How much of the level a louder sound gains a frame: lower for shapes of many LEDs, which would flash. */
     var rise = 0.1f
+    /** How bright it stays between hits: LEDs that are only on or off hid the beat wherever a shape stays lit. */
+    var rest = 0.65f
 
     fun isLed(dx: Int, dy: Int) = g.isLed(mid + dx, mid + dy)
 
@@ -87,6 +89,7 @@ internal class SmallZones(g: Grid, v: EffectValues, layout: SmallLayout) : Effec
     /** Bass ↔ treble: up to ±12 dB across the spectrum, never so little that a part stays dark. */
     private val gain = FloatArray(ranges.size) { 10f.pow(v["tilt"] * (((bins[it].first + bins[it].last) / 2f / FineSpectrum.BINS) - 0.55f) * 1.2f).coerceAtLeast(0.5f) }
     private val rise = plans[0].rise
+    private val rest = plans[0].rest
     private val keep = fadeKeep(v[MusicSync.FADE.key]).toFloat()
     private val punch = v["punch"]
     private val level = FloatArray(ranges.size)
@@ -113,9 +116,10 @@ internal class SmallZones(g: Grid, v: EffectValues, layout: SmallLayout) : Effec
         val pose = if (spin == 0f) 0 else Math.floorMod(floor(m.frame * spin * POSES / TURN_FRAMES).toInt(), POSES)
         val at = plans[pose].at
         val range = range[pose]
+        val bright = rest + (1 - rest) * m.pulse
         for (i in range.indices) {
             val r = range[i]
-            out[i] = if (r < 0) 0f else if (drawn[r] >= at[i]) 1f else if (edge[r] >= at[i]) DIM else 0f
+            out[i] = if (r < 0) 0f else if (drawn[r] >= at[i]) bright else if (edge[r] >= at[i]) DIM * bright else 0f
         }
     }
 
@@ -142,26 +146,29 @@ internal object ZoneLayoutsSmall {
     /** [r], [a] in polar coordinates as the nearest LED. */
     private fun led(r: Double, a: Double) = (r * cos(a)).roundToInt() to (r * sin(a)).roundToInt()
 
-    /** Arms one LED wide winding out of a kick core: bass runs along their inner half, treble to the tips. */
+    /**
+     * Arms winding out of a big round kick core, dark sky between, thinner to the tips, where Hypno eye
+     * has lines round a dot and Pinwheel eye loose blades. Bass runs along their inner half, treble to the tips, and only a hit
+     * reaches the tips.
+     */
     fun dotGalaxy(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
-        val arms = v.int("arms")
-        val twist = (v["twist"] * 0.6).coerceAtMost(2.2 / arms) // the arms stay apart
-        for ((x, y) in shape { ball(3) }) put(x, y, Heard.KICK, if (x == 0 || y == 0) 0.1 else 0.55)
-        repeat(arms) { arm ->
-            val path = ArrayList<Pair<Int, Int>>()
-            var r = 2.0
-            while (r <= 6.4) {
-                val next = led(r, turn + 2 * PI * (arm.toDouble() / arms - r / 6.5 * twist))
-                if (next != path.lastOrNull()) {
-                    // Cuts corners, so the line is one LED wide.
-                    if (path.size > 1 && path[path.size - 2].let { max(abs(it.first - next.first), abs(it.second - next.second)) } <= 1) path.removeLast()
-                    path += next
+        // One fewer than set: two arms fall evenly on the grid, three crowd it; set to two they are short and broad. Never four: bent
+        // they read as another sign.
+        val broad = v.int("arms") == 2
+        val arms = when (v.int("arms")) { 2, 3 -> 2; 4 -> 3; else -> 5 }
+        val climb = (if (broad) 1.7 else 1.2) * (arms / 2.0).pow(0.9) * (0.85 / v["twist"]).pow(0.5) // LEDs outwards per radian
+        rest = 0.5f
+        rise = 0.18f // out to the tips within four frames of a hit
+        for ((x, y) in each()) {
+            val r = hypot(x.toDouble(), y.toDouble())
+            if (r <= 2.3) { put(x, y, Heard.KICK, 0.03 + 0.05 * r); continue }
+            val lean = r / hypot(r, climb) // from a distance along the radius to one across the arm
+            for (arm in 0 until 2 * arms) { // each arm may pass an angle twice
+                val spine = 2 + climb * (wrap(0.3 + turn + 2 * PI * arm / arms - atan2(y.toDouble(), x.toDouble()), 2 * PI) + if (arm < arms) 0.0 else 2 * PI)
+                if (spine < 6.9 && abs(r - spine) * lean <= (if (broad) 1.2 else 0.85) - 0.055 * (spine - 2)) {
+                    val t = (spine - 2) / 4.9
+                    put(x, y, if (t < 0.55) Heard(0.0, 0.45) else Heard(0.45, 1.0), 0.05 + 0.7 * t)
                 }
-                r += 0.05
-            }
-            path.forEachIndexed { i, (x, y) ->
-                val t = i / (path.size - 1.0)
-                put(x, y, if (t < 0.5) Heard(0.0, 0.45) else Heard(0.45, 1.0), reach(t.pow(0.7)))
             }
         }
     }
@@ -182,25 +189,38 @@ internal object ZoneLayoutsSmall {
         }
     }
 
-    /** Whole circles, the edge lit first, with petals opening in the dark rings between them. */
+    /**
+     * One whole circle at the edge and eight narrow petals opening in it, dark all round: rings inside rings with petals between them
+     * left hardly an LED dark. Rings adds the middle, then a pearl between the petals; the lowest symmetry has four broad petals, from
+     * six on they reach in to the middle.
+     */
     fun roseWindow(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
-        val folds = v.int("symmetry")
+        val broad = v.int("symmetry") == 3
         val rings = v.int("rings")
-        for ((x, y) in shape { ball(1) }) put(x, y, Heard.KICK, 0.1)
-        // Rings 3 and 7 or 5 and 9 LEDs wide inside the edge.
-        val inner = when (rings) { 2 -> listOf(7); 3 -> listOf(5, 9); else -> listOf(3, 7, 11).take(2) }
+        rest = 0.5f
         for ((x, y) in shape { circle(13) }) put(x, y, Heard.KICK, 0.02)
-        inner.forEachIndexed { i, d -> for ((x, y) in shape { circle(d) }) put(x, y, Heard.band(i, 4), 0.08 + 0.12 * i) }
-        val gaps = listOf(5, 7, 9, 11).filter { it !in inner }
-        gaps.forEachIndexed { i, d ->
-            val step = 2 * PI / folds
-            for ((x, y) in shape { circle(d) }) {
-                val a = wrap(atan2(y.toDouble(), x.toDouble()) - turn + PI / 2 + i % 2 * step / 2 + step / 2, step) / step - 0.5
-                val t = abs(a) * 2 / 0.45
-                if (t <= 1) put(x, y, Heard.band(i, gaps.size), 0.35 + 0.5 * t)
+        if (rings > 2) put(0, 0, Heard.KICK, 0.1)
+        val step = if (broad) PI / 2 else PI / 4
+        repeat(if (broad) 4 else 8) { k ->
+            // Broad ones stand on the diagonals: upright they are a cross.
+            val a = turn - PI / 2 + step * (if (broad) k + 0.5 else k.toDouble())
+            if (broad) {
+                for ((x, y) in each()) {
+                    val r = hypot(x.toDouble(), y.toDouble())
+                    if (r in 1.0..4.0 && hypot(x - 2.83 * cos(a), y - 2.83 * sin(a)) < 1.45) put(x, y, PETAL, 0.1 + 0.25 * (r - 1.4))
+                }
+            } else {
+                // Two LEDs each: with the upright ones longer it was a cross.
+                led(3.0, a).let { (x, y) -> put(x, y, PETAL, 0.1) }
+                led(4.0, a).let { (x, y) -> put(x, y, PETAL, 0.62) }
+                if (v.int("symmetry") > 5) led(2.0, a).let { (x, y) -> put(x, y, PETAL, 0.1) }
             }
+            if (rings > 3) led(if (broad) 4.0 else 4.5, a + step / 2).let { (x, y) -> put(x, y, Heard(0.6, 1.0), 0.3) }
         }
     }
+
+    /** What the petals open with: all but the lowest bass and the air. */
+    private val PETAL = Heard(0.1, 0.7)
 
     /** Where bars or stripes run at any angle: which line an LED is on and how far along it. Lines are whole at every angle. */
     private class Lanes(angle: Double) {
@@ -291,6 +311,9 @@ internal object ZoneLayoutsSmall {
         }
     }
 
+    /** Where the spot [x], [y] LEDs from the middle lands, turned by [turn]. */
+    private fun ZonePlan.turned(x: Int, y: Int, turn: Double) = led(hypot(x.toDouble(), y.toDouble()), atan2(y.toDouble(), x.toDouble()) + turn)
+
     /** A screen of round dots, each swelling with its own band, bass in the middle. */
     fun halftone(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
         val (spots, size) = when (v.int("cell")) {
@@ -301,7 +324,7 @@ internal object ZoneLayoutsSmall {
         val dots = spots.flatMap { y -> spots.map { x -> x to y } }.sortedBy { (x, y) -> x * x + y * y }
             .filter { (x, y) -> hypot(x.toDouble(), y.toDouble()) <= 6.3 }
         dots.forEachIndexed { i, (x, y) ->
-            val (cx, cy) = led(hypot(x.toDouble(), y.toDouble()), atan2(y.toDouble(), x.toDouble()) + turn)
+            val (cx, cy) = turned(x, y, turn)
             for ((dx, dy) in shape { ball(size) }) {
                 val d = hypot(dx.toDouble(), dy.toDouble())
                 put(cx + dx, cy + dy, Heard.band(i, dots.size), if (size == 1) 0.35 else reach(d / (size / 2 * 1.5)))
@@ -328,7 +351,7 @@ internal object ZoneLayoutsSmall {
     /** Single stars, never touching; the three biggest flare into crosses. */
     fun nightSky(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
         scatter((v["stars"] * 40).roundToInt() + 2, 3, { if (it < 3) 5.0 else 6.5 }) { if (it < 3) 4.0 else 2.2 }.forEachIndexed { i, (sx, sy) ->
-            val (x, y) = led(hypot(sx.toDouble(), sy.toDouble()), atan2(sy.toDouble(), sx.toDouble()) + turn)
+            val (x, y) = turned(sx, sy, turn)
             val from = hash(i, 17) * 0.9
             val heard = Heard(from, from + 0.1)
             val at = 0.12 + hash(i, 5) * 0.4
@@ -370,7 +393,7 @@ internal object ZoneLayoutsSmall {
     fun fizz(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
         val seed = v.int("pattern") * 101
         scatter(24, seed, { if (it < 3) 4.8 else if (it < 7) 5.1 else 6.5 }) { if (it < 3) 4.6 else if (it < 7) 3.6 else 2.0 }.forEachIndexed { i, (sx, sy) ->
-            val (x, y) = led(hypot(sx.toDouble(), sy.toDouble()), atan2(sy.toDouble(), sx.toDouble()) + turn)
+            val (x, y) = turned(sx, sy, turn)
             val from = hash(i + seed, 23) * 0.92
             val at = (if (i < 7) 0.3 else 0.12) + hash(i, 11 + seed) * 0.45 // the big ones pop on louder sounds
             val leds = when { i < 3 -> shape { circle(3) }; i < 7 -> listOf(0 to 0, 1 to 0, 0 to 1, 1 to 1); else -> listOf(0 to 0) }

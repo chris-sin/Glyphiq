@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 /** The sections of the effect picker, in order. */
 enum class EffectCategory(val label: String) {
     MUSIC("Music"),
-    COVER("Album art"),
+    COVER("Album art and pictures"),
     MOTION("Motion"),
     RETRO("Retro"),
     CITY("City"),
@@ -25,7 +25,7 @@ enum class EffectCategory(val label: String) {
  * whose starting values are tuned per effect ([sync], [look]). Then its own music settings.
  *
  * Every effect runs the same pipeline: [MusicSync] turns the audio into a [MusicPulse], the
- * effect draws from it, and the shared [Look] stage finishes the frame.
+ * effect draws from it, the shared [Spin] turns it and the shared [Look] stage finishes the frame.
  */
 abstract class RingtoneEffect(
     override val id: String,
@@ -37,11 +37,22 @@ abstract class RingtoneEffect(
     override val defaultText: String? = null,
     sync: SyncDefaults = SyncDefaults(),
     look: LookDefaults = LookDefaults(),
+    /** Which way it turns by itself, for the Spin setting. */
+    val turn: Turn = if (defaultText == null) Turn.STILL else Turn.NEVER,
 ) : Tunable {
 
     override val section: String get() = category.label
 
-    override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } +
+    /** Shows a picture the user picked ([EffectValues.cover]) rather than the playing song's cover. */
+    open val ownPicture: Boolean get() = false
+
+    /** A flash stays at full for its first frames ([FlashGuard]). */
+    internal open val wholeFlash: Boolean get() = false
+
+    /** Its Spin is the shared one ([Spin]), not a setting of its own. */
+    internal val sharedSpin: Boolean = turn != Turn.NEVER && own.none { it.key == Spin.KEY }
+
+    override val params: List<EffectParam> = own.filter { it.group == ParamGroup.SHAPE } + (if (sharedSpin) listOf(Spin.PARAM) else emptyList()) +
         own.filter { it.group == ParamGroup.LOOK } + MusicSync.lookParams(look) +
         MusicSync.syncParams(sync) + own.filter { it.group == ParamGroup.MUSIC }.map { it.needing(MusicSync.REACT.key, 0.5f) } + Transitions.params()
 
@@ -51,13 +62,16 @@ abstract class RingtoneEffect(
 
     override fun migrate(stored: Map<String, Float>) = BaseSettings.migrate(stored, BaseSettings.Sharpen.CURVE)
 
-    /** The full pipeline for one run of the effect: music sync, drawing, look. */
+    /** The full pipeline for one run of the effect: music sync, drawing, spin, look. */
     fun renderer(grid: Grid, v: EffectValues): FrameRenderer {
         val sync = MusicSync(v)
-        val look = Look(v, grid)
+        val look = Look(v, grid, wholeFlash)
         val draw = draw(grid, v)
+        val spin = Spin.of(this, grid, v)
         return FrameRenderer { frame, a, out ->
-            draw.draw(sync.update(frame, a), out)
+            val pulse = sync.update(frame, a)
+            draw.draw(pulse, out)
+            spin?.apply(pulse, out)
             look.apply(out)
         }
     }
@@ -72,8 +86,14 @@ internal fun effect(
     category: EffectCategory = EffectCategory.CLASSIC,
     small: FieldDraw? = null,
     bigOnly: Boolean = false,
+    turn: Turn = Turn.STILL,
+    ownPicture: Boolean = false,
+    wholeFlash: Boolean = false,
     make: (Grid, EffectValues) -> EffectDraw,
-) = object : RingtoneEffect(id, title, description, own.toList(), category, sync = sync, look = look) {
+) = object : RingtoneEffect(id, title, description, own.toList(), category, sync = sync, look = look, turn = turn) {
+    override val ownPicture = ownPicture
+    override val wholeFlash = wholeFlash
+
     override fun fits(surface: GlyphSurface) = !(bigOnly && surface is MatrixSurface && surface.compact)
 
     override fun draw(grid: Grid, v: EffectValues) = if (small != null && grid.compact) small.on(grid, v) else make(grid, v)

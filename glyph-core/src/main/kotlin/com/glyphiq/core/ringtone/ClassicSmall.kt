@@ -28,8 +28,6 @@ import kotlin.math.sin
 internal object ClassicSmall {
     /** A sixteenth of a turn: the poses turning shapes step through. */
     private const val POSE = PI / 8
-    /** Frames the strobe takes to fill in. */
-    private const val FILLING = 5.0
 
     /** 0..1 as a canvas brightness. */
     private fun lit(v: Number): Int = (v.toDouble().coerceIn(0.0, 1.0) * 255).roundToInt()
@@ -123,7 +121,7 @@ internal object ClassicSmall {
                     val r = radius[i].toInt()
                     if (r > mid || r < free) continue
                     free = r + 2
-                    val b = lit(strength[i] * (0.65 + 0.35 * m.pulse) * (1 - v["fadeIntensity"] * (r - 3) / (mid - 3)))
+                    val b = lit(strength[i] * (0.45 + 0.55 * m.pulse) * (1 - v["fadeIntensity"] * (r - 3) / (mid - 3)))
                     circle(2 * r + 1, b)
                     if (width > 0.75f) circle(2 * r - 1, b)
                     if (width < 0.35f) each { x, y ->
@@ -165,7 +163,7 @@ internal object ClassicSmall {
         return { m ->
             if (m.hit) kick += 0.25 * v["kick"]
             kick *= 0.9
-            angle += (0.015 + 0.06 * m.drive) * v["rotationSpeed"] + kick
+            angle -= ((0.015 + 0.06 * m.drive) * v["rotationSpeed"] + kick) * v.spinRate
             val turned = floor(angle / step) * step
             canvas {
                 val b = lit(0.6 + 0.4 * m.drive)
@@ -214,7 +212,7 @@ internal object ClassicSmall {
         return { m ->
             if (m.hit) kick += 0.12 * v["kick"]
             kick *= 0.88
-            rot += 0.01 * v["rotationSpeed"] + kick
+            rot -= (0.01 * v["rotationSpeed"] + kick) * v.spinRate
             val turned = floor(rot / step) * step
             canvas {
                 light(mid, mid)
@@ -231,7 +229,7 @@ internal object ClassicSmall {
         val ys = List(count) { Steady() }
         val orbit = 4.7 - 1.8 * v["mergeIntensity"]
         return { m ->
-            t += 0.015 * v["blobSpeed"] * (0.5 + m.drive)
+            t += 0.015 * v["blobSpeed"] * (0.5 + m.drive) * v.spinRate
             val s = size.to(0.35 + 0.65 * v["blobSize"] + 1.0 * m.drive + 0.3 * m.pulse - max(0, count - 3) * 0.4)
             canvas {
                 for (i in 0 until count) {
@@ -303,15 +301,13 @@ internal object ClassicSmall {
 
     /** A ball lobbed between two paddles. */
     fun stereoPingPong(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
-        var pos = 0.0
+        val rally = Rally(v)
         val sx = Steady(); val sy = Steady()
         val d = 1 + 2 * (v["dotSize"] * 2).roundToInt()
-        val reach = (g.r - 2 - d / 2) * min(1f, v["movementSpeed"])
+        val reach = g.r - 2 - d / 2
         val path = ArrayDeque<Pair<Int, Int>>()
-        val keep = v["smoothing"] * 0.96
         return { m ->
-            val side = if (abs(m.pan) > 0.04f) (m.pan * 6.0).coerceIn(-1.0, 1.0) else if (m.beats % 2 == 0) -1.0 else 1.0
-            pos = pos * keep + side * (1 - keep)
+            val pos = rally.at(m)
             val at = sx.of(g.c + pos * reach) to sy.of(g.c - 3.0 * v["movementSpeed"] * (1 - pos * pos))
             path.addFirst(at)
             if (path.size > 10) path.removeLast()
@@ -329,14 +325,12 @@ internal object ClassicSmall {
 
     fun checkerboard(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         var rot = 0.0
-        var parity = 0
-        var sinceSwap = 999
+        val swap = SquareSwap(v)
         val square = (2 + v["squareSize"] * 2.0).roundToInt()
         return { m ->
-            sinceSwap++
-            if (m.hit && sinceSwap >= FlashGuard.FLASH_GAP && hash01(m.beats, 41) < v["colorShift"]) { parity = 1 - parity; sinceSwap = 0 }
+            val parity = swap.step(m)
             // The board circles without tilting, so its squares stay whole.
-            rot += 0.015 * v["rotationSpeed"] * (0.5 + m.energy)
+            rot -= 0.015 * v["rotationSpeed"] * (0.5 + m.energy) * v.spinRate
             val dx = (cos(rot) * square).roundToInt() - g.n / 2 + square / 2
             val dy = (sin(rot) * square).roundToInt() - g.n / 2 + square / 2
             canvas {
@@ -348,19 +342,20 @@ internal object ClassicSmall {
         }
     }
 
-    /** Light and shade: a lit half turning round the circle, the shaded half a screen of dots. */
+    /** A sweep round the circle like the big one's, in eight slices, each a clear step darker than the one ahead of it. */
     fun hueCycle(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         var turn = 0.0
-        val bright = Rise(0.03)
-        val shade = if (v["saturation"] < 1f) 0.3 + 0.7 * (1 - v["saturation"]) else 0.0
+        val depth = v["saturation"]
         return { m ->
-            turn = (turn + v["cycleSpeed"] * (0.015 * (0.3 + 2 * m.drive) + 0.05 * m.pulse)) % TAU
-            val a = floor(turn / POSE) * POSE
-            val b = bright.to(0.5 + 0.5 * m.drive)
+            turn = (turn + v.spinRate * v["cycleSpeed"] * (0.015 * (0.3 + 2 * m.drive) + 0.05 * m.pulse)) % TAU
+            val front = floor(turn / POSE) * POSE
+            val b = 0.35 + 0.65 * m.drive
             canvas {
                 each { x, y ->
-                    val across = (x - mid) * cos(a) + (y - mid) * sin(a)
-                    if (across > 0.5) light(x, y, lit(b)) else if (across < -0.9 && x % 2 == 0 && y % 2 == 0) light(x, y, lit(b * shade))
+                    if (x == mid && y == mid) light(x, y, lit(b)) else {
+                        val slice = floor(wrap(atan2((y - mid).toDouble(), (x - mid).toDouble()) + front + 0.01) / TAU * 8)
+                        light(x, y, lit(b * (1 - depth * min(1.0, slice / 6))))
+                    }
                 }
             }
         }
@@ -384,30 +379,6 @@ internal object ClassicSmall {
                 }
                 each { x, y -> if (ring(x, y) && edge(x, y, ring)) light(x, y, lit(0.65 + 0.35 * m.pulse)) }
                 light(mid, mid, lit(m.pulse))
-            }
-        }
-    }
-
-    /**
-     * The whole circle flashes as a checkerboard of LEDs, then thins to a screen of dots: half the
-     * LEDs can be bright right on the beat, where all of them at once would be held back as a flash.
-     */
-    fun strobe(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
-        var flash = 0.0
-        var count = 0
-        var since = 999
-        val keep = fadeKeep(v[MusicSync.FADE.key])
-        val every = intArrayOf(1, 2, 4)[v["every"].toInt()]
-        return { m ->
-            since++
-            if (m.hit && count++ % every == 0 && since >= FlashGuard.FLASH_GAP) { flash = 1.0; since = 0 } else if (since > FILLING) flash *= keep
-            val full = min(1.0, since / FILLING)
-            val b = 0.5 + 0.5 * flash
-            canvas {
-                if (flash > 0.15) each { x, y ->
-                    if (x % 2 == 0 && y % 2 == 0) light(x, y, lit(b * (0.8 + 0.2 * full)))
-                    else if (x % 2 == 1 && y % 2 == 1 && flash > 0.45) light(x, y, lit(b * full))
-                }
             }
         }
     }
