@@ -7,7 +7,6 @@ import com.glyphiq.core.render.PathShape
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.bell
-import com.glyphiq.core.render.breathe
 import com.glyphiq.core.render.dot
 import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.eye
@@ -134,7 +133,7 @@ internal object ScreenLooks {
         val (kx, ky) = pointOn(12.0, 9.0, 2.0, turn)
         c.area(m.shade(60)) { u, v -> hole(u, v) }
         c.area(FULL) { u, v -> hole(u, v) && PathShape.toSegment(u, v, 24 - kx, 18 - ky, kx, ky) > 0.56 }
-        if (flood > 5) c.arcStroke(12.0, 12.0, flood, 0.0, 1.0, FULL)
+        if (flood > 9) c.arcStroke(12.0, 12.0, flood, 0.0, 1.0, FULL)
     }
 
     val sunrise = own(
@@ -233,13 +232,16 @@ internal object ScreenLooks {
     }
 
     val powerOn = own(
-        "power-on", "Power on", "The power symbol draws itself and a ring lights round it", MomentSection.UNLOCK, 2000,
+        "power-on", "Power on", "A ring closes in from the edge and becomes the power symbol", MomentSection.UNLOCK, 2000,
         LookParams.RING,
         small = ScreenLooksSmall::powerOn,
     ) { c, t, m ->
-        c.power(12.0, 13.0, 5.5, easeOut(window(t, 100, 800)), easeOut(window(t, 600, 1000)), FULL)
-        if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, 0.0, easeOut(window(t, 900, 1500)), FULL)
-        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 13) <= 4.2 }
+        // The one ring there is becomes the symbol's own; without it the symbol draws itself.
+        val ring = m.flag("ring")
+        val r = if (ring) 12 - (12 - POWER_R) * smooth(window(t, 150, 950)) else POWER_R
+        if (r > POWER_R) c.arcStroke(12.0, 12.0, r, 0.0, 1.0, FULL)
+        else c.power(12.0, 12.0, POWER_R, if (ring) 1.0 else easeOut(window(t, 100, 800)), easeOut(if (ring) window(t, 950, 1350) else window(t, 600, 1000)), FULL)
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 4.2 }
     }
 
     // ------------------------------------------------------------------ lock
@@ -354,14 +356,17 @@ internal object ScreenLooks {
     }
 
     val powerDown = own(
-        "power-down", "Power down", "The power symbol unwinds and its line sinks away", MomentSection.LOCK, 1800,
+        "power-down", "Power down", "The power symbol's line sinks away, its ring opens out to the edge and is gone", MomentSection.LOCK, 1800,
         LookParams.RING,
         small = ScreenLooksSmall::powerDown,
     ) { c, t, m ->
-        c.power(12.0, 13.0, 5.5, 1 - smooth(window(t, 300, 1100)), 1 - smooth(window(t, 900, 1300)), FULL)
-        if (t >= 1150) c.dot(12.0, 13.0, 1.0, FULL)
-        if (m.flag("ring")) c.arcStroke(12.0, 12.0, 11.0, smooth(window(t, 0, 800)), 1.0, FULL)
-        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 13) <= 4.2 }
+        // The ring that leaves is the symbol's own; without it the symbol unwinds.
+        val ring = m.flag("ring")
+        val out = if (ring) smooth(window(t, 650, 1350)) else 0.0
+        if (out > 0) c.arcStroke(12.0, 12.0, POWER_R + (12 - POWER_R) * out, 0.0, 1.0, (FULL * (1 - window(t, 1200, 1400))).roundToInt())
+        else c.power(12.0, 12.0, POWER_R, if (ring) 1.0 else 1 - smooth(window(t, 300, 1100)), 1 - smooth(if (ring) window(t, 250, 650) else window(t, 900, 1300)), FULL)
+        if (t >= if (ring) 650 else 1150) c.dot(12.0, 12.0, 1.5, FULL)
+        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 4.2 }
     }
 
     // ------------------------------------------------------------------ alarm and timer (held: loops)
@@ -374,7 +379,7 @@ internal object ScreenLooks {
         val phase = sin(2 * PI * t / 1200.0)
         c.bell(12.0, 4.0, 0.4 * phase, FULL, -0.25 * phase)
         if (m.flag("waves")) {
-            if (abs(phase) > 0.6) for (k in 0 until 2) c.soundWave(12.0, 10.0, 9.0 + k * 2, FULL, right = phase > 0, left = phase <= 0)
+            if (abs(phase) > 0.6) c.soundWave(12.0, 10.0, 11.0, FULL, right = phase > 0, left = phase <= 0)
         }
         c.rim(m.shade(60))
     }
@@ -452,26 +457,26 @@ internal object ScreenLooks {
         val n = m.num("steps", 8f).toInt()
         val step = (t % 2400) * n / 2400
         val at = step.toDouble() / n
-        c.arcStroke(12.0, 12.0, 8.5, 0.0, 1.0, FULL)
         for (k in 0 until n) {
-            val (x, y) = pointOn(12.0, 12.0, 10.8, k.toDouble() / n)
-            c.dot(x, y, 0.5, if (k <= step) FULL else m.shade(80))
+            val (x, y) = pointOn(12.0, 12.0, 11.0, k.toDouble() / n)
+            c.dot(x.roundToInt().toDouble(), y.roundToInt().toDouble(), 0.5, if (k <= step) FULL else m.shade(80))
         }
+        // The knob, solid, a dark notch where it points: a ring in the ring of dots would be a double halo.
         val (px, py) = pointOn(12.0, 12.0, 6.5, at)
-        c.stroke(12.0, 12.0, px, py, FULL, 1.2)
-        c.dot(12.0, 12.0, 1.2, FULL)
+        c.area(FULL) { u, v -> hypot(u - 12, v - 12) <= 7.5 && PathShape.toSegment(u, v, 12.0, 12.0, px, py) > 0.8 }
     }
 
+    /** Edge pulse, each second: how far inward its one ring has run (0..1), and how bright it is. */
+    internal fun inward(t: Long) = smooth(window(t % 1000, 250, 850))
+    internal fun edgeGlow(t: Long) = minOf(window(t % 1000, 0, 200), 1 - window(t % 1000, 800, 1000))
+
     val edgePulse = own(
-        "edge-pulse", "Edge pulse", "The edge pulses twice a second, rings echoing inward", MomentSection.ALARM, 1000,
-        EffectParam("rings", "Rings", 1f, 3f, 2f, 1f),
+        "edge-pulse", "Edge pulse", "The edge lights up and one ring runs inward from it, every second", MomentSection.ALARM, 1000,
+        EffectParam("rings", "Rings", 1f, 3f, 3f, 1f),
         small = AlarmLooksSmall::edgePulse,
     ) { c, t, m ->
-        val n = m.num("rings", 2f).toInt()
-        for (k in 0 until n) {
-            val b = breathe(t - k * 120L, 500)
-            c.hoop(12.0 - k * 3, (FULL * (0.25 + 0.75 * b)).roundToInt())
-        }
+        val n = m.num("rings", 3f).toInt()
+        c.hoop(12 - 4 * (n - 1) * inward(t), (FULL * edgeGlow(t)).roundToInt())
         c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) <= 12 - n * 3 }
     }
 
@@ -489,16 +494,13 @@ internal object ScreenLooks {
     }
 
     val soundWaves = own(
-        "sound-waves", "Sound waves", "A bell in the middle sends waves out to both sides", MomentSection.ALARM, 1200,
+        "sound-waves", "Sound waves", "A bell in the middle sends waves out to both sides, one after another", MomentSection.ALARM, 1200,
         EffectParam("waves", "Waves", 2f, 4f, 3f, 1f),
         small = AlarmLooksSmall::soundWaves,
     ) { c, t, m ->
         c.bell(12.0, 6.0, 0.0, FULL, size = 0.8)
         val n = m.num("waves", 3f).toInt()
-        for (k in 0 until n) {
-            val r = 6.5 + waveAt(t, 1200, k, n) * 6
-            c.soundWave(12.0, 12.0, r, FULL)
-        }
+        c.soundWave(12.0, 12.0, 7.5 + 5 * waveAt(t, WAVES_MS / n, 0, 1), FULL)
         c.rim(m.shade(60))
     }
 
@@ -518,6 +520,12 @@ internal object ScreenLooks {
         }
         c.rim(m.shade(60))
     }
+
+    /** The power symbol's radius. */
+    private const val POWER_R = 7.0
+
+    /** Sound waves: a wave takes this long over the number of Waves. */
+    internal const val WAVES_MS = 2400L
 
     val unlock = listOf(shutterOpen, padlockOpen, keyhole, sunrise, lotus, curtainOpen, boot, waveHello, wakeEye, powerOn)
     val lock = listOf(shutterClose, padlockSnap, sunset, tvOff, goodnight, sleepyEye, spiralIn, fold, shield, powerDown)

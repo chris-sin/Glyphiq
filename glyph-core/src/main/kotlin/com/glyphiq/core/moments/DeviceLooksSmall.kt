@@ -187,13 +187,15 @@ internal object DeviceLooksSmall {
     }
 
     fun floodlight(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        // Rings of whole widths, a fixed number of LEDs apart, each step one LED further out.
-        val apart = 6 - m.num("rings", 3f).toInt().coerceAtMost(4)
-        val s = step(t, 200) % apart
-        c.light(6, 6)
-        for (r in 1..6) if (r % apart == s) if (r == 1) c.ball(3) else c.circle(2 * r + 1)
+        val reach = POOL_REACH[m.num("rings", 4f).toInt() - 2]
+        val r2 = POOL[(reach * breathe(t, 3000)).roundToInt()]
+        c.where(MAX_BRIGHTNESS) { x, y -> (x - 6) * (x - 6) + (y - 6) * (y - 6) <= r2 }
         c.where(m.shade(40)) { _, _ -> true }
     }
+
+    /** The pool's discs (radius squared), the round ones, each only a little bigger so none flashes on. */
+    private val POOL = intArrayOf(2, 5, 10, 13, 20, 26, 29, 34, 37, 42)
+    private val POOL_REACH = intArrayOf(2, 4, 6, 9)
 
     fun campfire(c: MatrixCanvas, t: Long, m: MomentFrame) {
         // Two logs, one on the other, and the fire over them: its two poses, then the same mirrored.

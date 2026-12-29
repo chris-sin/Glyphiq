@@ -147,7 +147,7 @@ internal object ScreenLooksSmall {
         c.ball(9, m.shade(SHADE))
         if (!m.flag("flood") || t < 1000) return
         // Ramped, so the ring doesn't flash on.
-        if (t < 1250) c.circle(11, (FULL * window(t, 1000, 1300).pow(2)).roundToInt()) else c.rim()
+        c.rim((FULL * window(t, 1000, 1300).pow(2)).roundToInt())
     }
 
     private val KEYHOLE = art("""
@@ -307,14 +307,15 @@ internal object ScreenLooksSmall {
     }
 
     fun powerOn(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        c.power(easeOut(window(t, 100, 800)), step(window(t, 600, 900), 4), m)
-        if (m.flag("ring")) c.rimArc(0.0, easeOut(window(t, 900, 1500)))
+        if (!m.flag("ring")) return c.power(easeOut(window(t, 100, 800)), step(window(t, 600, 900), 4), m)
+        // The ring closes in from the edge and becomes the symbol's own.
+        val d = 13 - 2 * step(smooth(window(t, 250, 950)), 2)
+        if (d > 9 || t < 950) c.circle(d) else c.power(1.0, step(window(t, 950, 1250), 4), m)
     }
 
     /** The power symbol: its arc drawn up both sides from the bottom as far as [arc] (0..1), its line [line] LEDs long (0..4). */
     private fun MatrixCanvas.power(arc: Double, line: Int, m: MomentFrame) {
-        // Smaller inside a ring, so the two stay apart.
-        val s = if (m.flag("ring")) MINI_POWER else SmallSprites.POWER
+        val s = SmallSprites.POWER
         val half = s.size / 2
         s.forEachIndexed { y, row ->
             row.forEachIndexed { x, ch ->
@@ -326,15 +327,6 @@ internal object ScreenLooksSmall {
         }
         ball(5, m.shade(SHADE), cy = mid + 1)
     }
-
-    private val MINI_POWER = art("""
-        ...#...
-        .#.#.#.
-        #..#..#
-        #..#..#
-        #.....#
-        .#...#.
-        ..###..""")
 
     // ------------------------------------------------------------------ lock
 
@@ -436,8 +428,10 @@ internal object ScreenLooksSmall {
     private val CHECK = listOf(4 to 5, 5 to 6, 6 to 5, 7 to 4, 8 to 3)
 
     fun powerDown(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        c.power(1 - smooth(window(t, 300, 1100)), 4 - step(window(t, 950, 1250), 4), m)
-        if (t >= 1150) c.spark()
-        if (m.flag("ring")) c.rimArc(smooth(window(t, 0, 800)), 1.0)
+        val ring = m.flag("ring")
+        // The symbol's own ring opens out to the edge; without it the symbol unwinds.
+        if (ring && t >= 650) c.circle(9 + 2 * step(smooth(window(t, 650, 1250)), 2), (FULL * (1 - window(t, 1200, 1400))).roundToInt())
+        else c.power(if (ring) 1.0 else 1 - smooth(window(t, 300, 1100)), 4 - step(if (ring) window(t, 250, 600) else window(t, 950, 1250), 4), m)
+        if (t >= if (ring) 650 else 1150) c.light(c.mid, c.mid)
     }
 }

@@ -67,23 +67,20 @@ internal object MomentLooksSmall {
         val up = beat in 0.02..0.16 || beat in 0.27..0.41
         m.emblem(c, if (up) STEADY else MID)
         if (!m.flag("echo") || beat < 0.44) return
-        // One echo, stepping out to the edge as it fades.
-        val v = min((p - 0.44 * period) / 220, (period - p) / 260.0)
-        c.circle(if (beat < 0.62) 11 else 13, (FULL * v.coerceIn(0.0, 1.0)).roundToInt())
+        // One echo at the edge, clear of the heart.
+        val v = min((p - 0.44 * period) / 450, (period - p) / 260.0)
+        c.circle(13, (FULL * v.coerceIn(0.0, 1.0)).roundToInt())
     }
 
     fun orbiters(c: MatrixCanvas, t: Long, m: MomentFrame) {
         m.emblem(c, STILL)
         val moons = m.num("moons").toInt()
         val turns = t / 1000.0 * m.num("turn")
+        val orbit = c.path(13)
         for (i in 0 until moons) {
-            // Every other moon on the inner orbit, the other way round.
-            val outer = i % 2 == 0
-            val orbit = c.path(if (outer) 13 else 9)
-            val dir = if (outer) 1 else -1
-            val head = orbit.indexAt(dir * turns * (if (outer) 1.0 else 1.3) + i.toDouble() / moons)
-            val trail = if (!m.flag("trails")) 0 else if (outer) 3 else 2
-            for (k in 0..trail) c.at(orbit, head - dir * k)
+            // All on the edge, evenly apart.
+            val head = orbit.indexAt(turns + i.toDouble() / moons)
+            for (k in 0..if (m.flag("trails")) 3 else 0) c.at(orbit, head - k)
         }
     }
 
@@ -108,21 +105,20 @@ internal object MomentLooksSmall {
 
     fun ripple(c: MatrixCanvas, t: Long, m: MomentFrame) {
         val rings = m.num("rings").toInt()
-        val period = 900L + 420L * rings + 500
+        val period = MomentLooks.ripplePass(rings)
         val p = t % period
         val shown = m.emblem(c, STILL)
         // A ping in the middle, gathering again as the rings fade.
         if (!shown && (p < 350 || p > period - 450)) c.ball(if (p in 90..260) 3 else 1)
         val from = if (shown) 4.0 else 1.0
-        for (k in 0 until rings) {
-            val q = window(p, 150L + k * 420, 1350L + k * 420)
-            if (q <= 0 || q >= 1) continue
-            // Whole rings, slowing, thinning and fading as they spread.
-            val r = (from + (6.4 - from) * easeOut(q)).roundToInt()
-            // Round a centrepiece they start out wide, so they come up slower and stay thinner.
-            val v = (FULL * min(1.0, q / (if (shown) 0.5 else 0.25)) * (1 - q).pow(1.4)).roundToInt()
-            c.band(2 * r + 1, min((m.num("width") * (if (shown) 0.5 else 0.8 - 0.4 * q)).roundToInt(), r - from.toInt() + 1), v)
-        }
+        val k = ((p - MomentLooks.RIPPLE_AT) / MomentLooks.RIPPLE_MS).toInt()
+        if (p < MomentLooks.RIPPLE_AT || k >= rings) return
+        // Whole rings, one at a time, slowing and fading as they spread.
+        val q = (p - MomentLooks.RIPPLE_AT - k * MomentLooks.RIPPLE_MS).toDouble() / MomentLooks.RIPPLE_MS
+        val r = (from + (6.4 - from) * easeOut(q)).roundToInt()
+        // Round a centrepiece they start out wide, so they come up slower and stay thinner.
+        val v = (FULL * min(1.0, q / (if (shown) 0.5 else 0.25)) * (1 - q).pow(1.2)).roundToInt()
+        c.band(2 * r + 1, min((m.num("width") * (if (shown) 0.5 else 0.7)).roundToInt(), r - from.toInt() + 1), v)
     }
 
     fun glow(c: MatrixCanvas, t: Long, m: MomentFrame) {
@@ -144,8 +140,7 @@ internal object MomentLooksSmall {
         }
         val shown = m.emblem(c, STILL, max(level, 100))
         if (!shown && m.flag("core")) {
-            c.ball(if (v < 0.7) 1 else if (v < 0.96 || inner.size > 1) 3 else 5, level)
-            if (v >= 0.45) for ((dx, dy) in ARMS) c.light(c.mid + dx, c.mid + dy, level)
+            c.ball(if (v < 0.6) 1 else 3, level) // small: a wide dark ring stays between it and the edge
         }
     }
 
