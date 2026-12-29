@@ -16,6 +16,7 @@ enum class EffectCategory(val label: String) {
     WHEELS("Car wheels"),
     PLAYFUL("Playful"),
     DANCE("Dancers"),
+    TREND("Popular"),
     EYES("Eyes"),
     FLAGS("Flags"),
     TEXT("Text"),
