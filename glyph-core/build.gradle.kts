@@ -17,6 +17,8 @@ dependencies {
 }
 
 tasks.test {
+    // ./gradlew :glyph-core:test -Pforks=3 runs the test classes in three processes at once.
+    maxParallelForks = (findProperty("forks") as String?)?.toInt() ?: 1
     // ./gradlew :glyph-core:test -Psnapshot.record rewrites the golden snapshots.
     systemProperty("snapshot.record", project.hasProperty("snapshot.record"))
     systemProperty("snapshot.dir", layout.projectDirectory.dir("src/test/snapshots").asFile.absolutePath)

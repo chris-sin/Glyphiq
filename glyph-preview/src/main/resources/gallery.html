@@ -5,31 +5,48 @@
 <title>Glyphiq: every light on every phone</title>
 <!-- Template: Gallery.kt fills in the {{...}} parts. -->
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;background:#181c1e;color:#f2f2f2;font:14px/1.4 system-ui,sans-serif}
-header{position:sticky;top:0;z-index:2;background:#181c1ef2;padding:12px 20px;border-bottom:1px solid #2d3132;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-h1{font-size:18px;margin:0 auto 0 0}
-h2{font-size:16px;margin:32px 0 10px;scroll-margin-top:120px}
-main{padding:0 20px 60px}
-i{font-style:normal;color:#929292;font-size:12px}
-nav{width:100%;display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
-nav a{white-space:nowrap;color:inherit;text-decoration:none;background:#2d3132;border-radius:14px;padding:4px 10px;font-size:12px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:8px}
-figure{margin:0;background:#2d3132;border-radius:14px;padding:12px;display:flex;flex-wrap:wrap;gap:8px}
-figcaption{width:100%}
-figure div{flex:1;min-width:0;max-width:320px;margin:0 auto;text-align:center;font-size:12px;color:#929292}
-canvas{width:100%;aspect-ratio:1;background:#000;border-radius:50%;display:block;margin-bottom:6px}
+:root{color-scheme:dark;--tile:230px}*{box-sizing:border-box}
+body{margin:0;background:#181c1e;color:#f2f2f2;font:14px/1.4 system-ui,sans-serif;display:grid;grid-template:auto 1fr/230px 1fr}
+header{grid-column:1/-1;position:sticky;top:0;z-index:2;height:56px;background:#181c1e;padding:0 20px;border-bottom:1px solid #2d3132;display:flex;gap:10px;align-items:center}
+h1{font-size:17px;margin:0 auto 0 0;white-space:nowrap}
+h2{font-size:22px;margin:36px 0 0}
+h3{font-size:14px;margin:0;padding:12px 0 8px;position:sticky;top:56px;z-index:1;background:#181c1e}
+main{padding:0 20px 60px;min-width:0}
+.chapter:first-child h2{margin-top:20px}
+.chapter section{scroll-margin-top:56px;margin-bottom:12px}
+i{font-style:normal;color:#929292;font-size:12px;font-weight:400}
+nav{position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto;padding:12px;border-right:1px solid #2d3132;font-size:13px}
+nav b{display:block;margin:14px 8px 4px}
+nav b:first-child{margin-top:4px}
+nav a{display:flex;justify-content:space-between;gap:8px;color:#c8c8c8;text-decoration:none;border-radius:8px;padding:3px 8px}
+nav a:hover,nav a.here{background:#2d3132;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tile)),1fr));gap:8px}
+figure{margin:0;background:#2d3132;border-radius:12px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+figure[data-variant]{background:#23272a}
+figcaption{width:100%;min-height:38px;line-height:1.35}
+figcaption button{display:block;background:none;padding:0;border-radius:4px;text-align:left;font-weight:600;cursor:zoom-in}
+figure div{flex:1;min-width:0;max-width:420px;margin:0 auto;text-align:center;font-size:12px;color:#929292}
+figure.big{grid-column:1/-1}
+figure.big button{cursor:zoom-out}
+canvas{width:100%;aspect-ratio:1;background:#000;border-radius:50%;display:block}
 input,button,select{font:inherit;color:inherit;background:#2d3132;border:0;border-radius:14px;padding:6px 12px}
+label{white-space:nowrap}
 [hidden]{display:none!important}
+@media(max-width:900px){
+ body{display:block}nav{display:none}h3{position:static}
+ header{height:auto;flex-wrap:wrap;padding:10px 20px;position:static}h1{width:100%}
+}
 </style>
 <header>
-<h1>Every light on every phone</h1>
-<input id="search" type="search" placeholder="Search lights" aria-label="Search lights">
+<h1>Every light on every phone <i id="count"></i></h1>
+<input id="search" type="search" placeholder="Search: bell, ending, download" aria-label="Search lights">
+<label><input id="variants" type="checkbox" checked> Every setting</label>
 <select id="phone" aria-label="Phone"><option value="">All phones</option>{{PHONES}}</select>
+<select id="size" aria-label="Size"><option value="170">Small</option><option value="230" selected>Medium</option><option value="380">Large</option></select>
 <select id="speed" aria-label="Speed"><option value="1">1x</option><option value=".5">0.5x</option><option value=".25">0.25x</option></select>
 <button id="pause">Pause</button>
-<nav>{{NAV}}</nav>
 </header>
+<nav id="nav">{{NAV}}</nav>
 <main>
 {{BODY}}</main>
 <script>
@@ -38,7 +55,7 @@ const STEP={{STEP}}, GREY={{GREY}}.map(g=>`rgb(${g},${g},${g})`);
 const PHONES={{LEDS}};
 // Per light, per phone: [frame count, zlib + Base64 of each LED's brightness steps through time], or null.
 const DATA={{DATA}};
-const $=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
+const $=id=>document.getElementById(id), all=(s,e=document)=>[...e.querySelectorAll(s)];
 
 async function unpack(clip,phone){
   if(!clip)return null;
@@ -48,20 +65,20 @@ async function unpack(clip,phone){
   return{n,v};
 }
 function draw(canvas,clip,phone,frame){
-  const [w,h,leds]=PHONES[phone], size=325, c=size/(Math.max(w,h)+2), g=canvas.getContext("2d");
+  const [w,h,leds]=PHONES[phone], size=canvas.closest(".big")?840:325, c=size/(Math.max(w,h)+2), g=canvas.getContext("2d");
   if(canvas.width!=size)canvas.width=canvas.height=size;
   g.fillStyle="#000";g.fillRect(0,0,size,size);
   const ox=(size-w*c)/2, oy=(size-h*c)/2;
   leds.forEach(([x,y,lw,lh],l)=>{g.fillStyle=GREY[clip.v[l*clip.n+frame]];g.fillRect(ox+(x+.09)*c,oy+(y+.09)*c,(lw-.18)*c,(lh-.18)*c)});
 }
 
-// Only lights in view are unpacked and drawn.
+// Only lights in view are unpacked and drawn, and they give their memory back when they leave it.
 const playing=new Set();
 const view=new IntersectionObserver(es=>es.forEach(async({target:f,isIntersecting})=>{
   f.seen=isIntersecting;
-  if(!isIntersecting)return playing.delete(f);
-  f.clips??=await Promise.all(DATA[f.dataset.id].map(unpack));
-  if(f.seen){f.at=-1;playing.add(f)}
+  if(!isIntersecting){playing.delete(f);f.clips=null;all("canvas",f).forEach(c=>c.width=c.height=1);return}
+  const clips=await Promise.all(DATA[f.dataset.id].map(unpack));
+  if(f.seen){f.clips=clips;f.at=-1;playing.add(f)}
 }),{rootMargin:"150px"});
 all("figure").forEach(f=>view.observe(f));
 
@@ -74,17 +91,38 @@ requestAnimationFrame(function tick(now){
     if(f.at===t)continue;
     f.at=t;
     const n=Math.max(1,...f.clips.map(c=>c?c.n:0));
-    f.querySelectorAll("canvas").forEach((cv,i)=>{const c=f.clips[i];if(c)draw(cv,c,i,Math.min(t%n,c.n-1))});
+    all("canvas",f).forEach((cv,i)=>{const c=f.clips[i];if(c&&!cv.parentNode.hidden)draw(cv,c,i,Math.min(t%n,c.n-1))});
   }
   requestAnimationFrame(tick);
 });
 
-$("pause").onclick=()=>{run=!run;$("pause").textContent=run?"Pause":"Play"};
-$("phone").onchange=()=>{const p=$("phone").value;all("figure div").forEach(d=>d.hidden=p!==""&&d.dataset.p!==p)};
-$("search").oninput=()=>{
+// The section being read is marked in the list.
+const links=new Map(all("nav a").map(a=>[a.hash.slice(1),a]));
+const here=new IntersectionObserver(es=>es.forEach(e=>{
+  const a=links.get(e.target.id);
+  a.classList.toggle("here",e.isIntersecting);
+  if(e.isIntersecting){const n=$("nav");n.scrollTop=Math.min(n.scrollTop,a.offsetTop-90);n.scrollTop=Math.max(n.scrollTop,a.offsetTop-n.clientHeight)}
+}),{rootMargin:"-90px 0px -80% 0px"});
+all(".chapter section").forEach(s=>here.observe(s));
+
+function filter(){
   const words=$("search").value.toLowerCase().split(" ");
-  all("figure").forEach(f=>f.hidden=!words.every(w=>f.dataset.t.includes(w)));
-  all("section").forEach(s=>s.hidden=!s.querySelector("figure:not([hidden])"));
-};
+  let shown=0;
+  all("figure").forEach(f=>{f.hidden="variant" in f.dataset&&!$("variants").checked||!words.every(w=>f.dataset.t.includes(w));shown+=!f.hidden});
+  all(".chapter section").forEach(s=>{
+    const n=all("figure:not([hidden])",s).length, a=links.get(s.id);
+    s.hidden=a.hidden=!n;
+    s.querySelector("h3 i").textContent=a.querySelector("i").textContent=n;
+  });
+  all(".chapter").forEach(c=>c.hidden=!c.querySelector("section:not([hidden])"));
+  all("nav b").forEach(b=>{let a=b,any=false;while((a=a.nextElementSibling)?.matches("a"))any||=!a.hidden;b.hidden=!any});
+  $("count").textContent=shown+(shown===1?" light":" lights");
+}
+$("search").oninput=$("variants").onchange=filter;
+filter();
+$("pause").onclick=()=>{run=!run;$("pause").textContent=run?"Pause":"Play"};
+$("phone").onchange=()=>{const p=$("phone").value;all("figure div").forEach(d=>d.hidden=p!==""&&d.dataset.p!==p);playing.forEach(f=>f.at=-1)};
+$("size").onchange=()=>document.documentElement.style.setProperty("--tile",$("size").value+"px");
+all("figcaption button").forEach(b=>b.onclick=()=>{const f=b.closest("figure");f.classList.toggle("big");f.at=-1;f.scrollIntoView({block:"nearest"})});
 </script>
 </html>
