@@ -200,7 +200,7 @@ object TriggerPlayer {
                 finish()
                 return
             }
-            f.send(s.render(surface, t).toHardware(GlyphBrightness.SDK_MAX))
+            f.send(s.render(surface, t).toHardware(GlyphBrightness.SDK_MAX), lasting = s === restingScene)
             handler.postDelayed(this, s.frameIntervalMs.coerceAtLeast(16))
         }
     }

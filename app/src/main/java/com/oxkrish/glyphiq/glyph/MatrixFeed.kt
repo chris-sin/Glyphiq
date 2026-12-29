@@ -74,11 +74,18 @@ class MatrixFeed(
         ).also { it.open() }
     }
 
-    /** Sends [row] unless it equals the last frame sent; true if it went out. */
-    fun send(row: IntArray): Boolean {
+    /**
+     * Sends [row] unless it equals the last frame sent; true if it went out. A [lasting] light lets
+     * the matrix go while the phone shows one of its own ([PhoneLights]).
+     */
+    fun send(row: IntArray, lasting: Boolean = !overlay): Boolean {
         val gm = matrix ?: return false
         // A phone simulated or no longer: draw at its size from the next frame.
         if (drawnFor != ThisPhone.generation) profile?.let { ready(gm, it) }
+        if (lasting && PhoneLights.showing) {
+            release()
+            return false
+        }
         appClaims.hold(this) // also while covered: this feed goes on after the light on top
         if (!overlay) {
             if (MatrixOverlay.active) return false

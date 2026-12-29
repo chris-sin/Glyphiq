@@ -2,6 +2,7 @@ package com.oxkrish.glyphiq
 
 import android.app.Application
 import com.oxkrish.glyphiq.design.MyPicture
+import com.oxkrish.glyphiq.glyph.PhoneLights
 import com.oxkrish.glyphiq.ui.theme.AndroidTextRasterizer
 import com.glyphiq.core.render.TextRasterizers
 
@@ -12,5 +13,6 @@ class GlyphiqApplication : Application() {
         // Text effects draw their letters in Android's fonts.
         TextRasterizers.platform = AndroidTextRasterizer
         MyPicture.load(this)
+        PhoneLights.watch(this)
     }
 }

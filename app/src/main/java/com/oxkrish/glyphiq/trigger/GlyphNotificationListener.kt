@@ -12,7 +12,9 @@ import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentScene
+import com.glyphiq.core.progress.ProgressBoard
 import com.glyphiq.core.ringtone.EffectValues
+import com.oxkrish.glyphiq.glyph.PhoneLights
 
 /**
  * Notification access: lights the matrix for notifications from the apps the user picked, from
@@ -43,12 +45,14 @@ class GlyphNotificationListener : NotificationListenerService() {
         connected = true
         TriggerMonitor.attach(this, HOST)
         ProgressMonitor.attach(this)
+        runCatching { activeNotifications }.getOrNull()?.forEach { phoneTimer(it, on = true) }
         Triggers.sync(this)
     }
 
     override fun onListenerDisconnected() {
         connected = false
         endCall()
+        PhoneLights.timer = false
         EventMonitor.alarmsUnknown()
         TriggerMonitor.detach(HOST)
         ProgressMonitor.detach()
@@ -59,6 +63,7 @@ class GlyphNotificationListener : NotificationListenerService() {
         val s = TriggerSettings(this)
         if (sbn.packageName == packageName) return
         EventMonitor.onNotification(sbn, posted = true)
+        phoneTimer(sbn, on = true)
         val n = sbn.notification
         if (!n.isCall()) ProgressMonitor.onPosted(sbn)
         if (n.isCall()) {
@@ -118,6 +123,7 @@ class GlyphNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.key == ringing) endCall()
         EventMonitor.onNotification(sbn, posted = false)
+        phoneTimer(sbn, on = false)
         ProgressMonitor.onRemoved(sbn.key)
         reminders.remove(sbn.key)
     }
@@ -170,6 +176,12 @@ class GlyphNotificationListener : NotificationListenerService() {
         ringing = sbn.key
         TriggerPlayer.hold(this, sbn.key, momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
         Log.d(TAG, "Call light")
+    }
+
+    /** Nothing's Glyph Timer started or is over, by its ongoing notification. */
+    private fun phoneTimer(sbn: StatusBarNotification, on: Boolean) {
+        if (!ProgressBoard.hasOwnLight(sbn.packageName) || !sbn.isOngoing || sbn.notification.category != Notification.CATEGORY_ALARM) return
+        PhoneLights.timer = on
     }
 
     private fun endCall() {
