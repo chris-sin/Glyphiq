@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -104,6 +105,14 @@ fun GlyphSurfacePreview(frame: () -> GlyphFrame, surface: GlyphSurface, modifier
 @Composable
 fun ShowMatrix(player: ShowPlayer, surface: GlyphSurface, modifier: Modifier = Modifier, playing: Boolean = true, onRow: ((IntArray) -> Unit)? = null) {
     var frame by remember { mutableStateOf(GlyphFrame.blank(surface)) }
+    PlayShow(player, surface, playing, onRow) { frame = it }
+    GlyphSurfacePreview({ frame }, surface, modifier)
+}
+
+/** Runs [player] as [ShowMatrix] does, without drawing it: each frame goes to [onFrame]. */
+@Composable
+fun PlayShow(player: ShowPlayer, surface: GlyphSurface, playing: Boolean, onRow: ((IntArray) -> Unit)?, onFrame: (GlyphFrame) -> Unit = {}) {
+    val show by rememberUpdatedState(onFrame)
     val lastRow = remember { arrayOfNulls<IntArray>(1) } // not state: only the effects read it
     LaunchedEffect(onRow) { lastRow[0]?.let { onRow?.invoke(it) } }
     LaunchedEffect(player, playing, onRow) {
@@ -115,11 +124,10 @@ fun ShowMatrix(player: ShowPlayer, surface: GlyphSurface, modifier: Modifier = M
             row to GlyphTrack.preview(surface, row)
         }) { (row, f) ->
             lastRow[0] = row
-            frame = f
+            show(f)
             onRow?.invoke(row)
         }
     }
-    GlyphSurfacePreview({ frame }, surface, modifier)
 }
 
 /** The screen colour of each LED level (0..255), through the shared [LedLook] curve. */
