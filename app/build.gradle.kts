@@ -13,8 +13,8 @@ android {
         applicationId = "com.oxkrish.glyphiq"
         minSdk = 33 // Glyph Matrix SDK requires 33; Glyph features themselves need Nothing OS on Android 14+
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

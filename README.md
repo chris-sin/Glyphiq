@@ -28,7 +28,7 @@
 The matrix moves to whatever your phone plays, from any music or video app. It keeps going with the screen off
 and rests when nothing plays.
 
-- More than 80 light effects, from a night city to a disco ball and your album art
+- More than 200 light effects, from a night city to a disco ball and your album art
 - Tune each one: shape, look and how it follows the beat
 
 <p>
@@ -64,6 +64,7 @@ Short lights on the back when something happens, so you know without turning the
 - **Notification lights** for the apps, people and words you choose, each with its own look
 - **Battery lights** for plugging in, low battery and charged
 - **Unlock, lock, alarms, volume, torch and shake** each have a light too
+- **Progress indicators** from any app: a timer's time, your next turn and how far it is, or a download's percentage, in a halo that fills and ends with a tick
 
 <table>
   <tr>
