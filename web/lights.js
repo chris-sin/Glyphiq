@@ -27,6 +27,20 @@ const Lights = (() => {
     g.clearRect(0, 0, w, w);
     if (!bare) { g.fillStyle = "#000"; g.beginPath(); g.arc(w / 2, w / 2, w / 2, 0, 7); g.fill(); }
     paths.forEach((p, i) => { if (p) { g.fillStyle = GREYS[i]; g.fill(p); } });
+    if (canvas.dataset.glow !== undefined) glow(g, w);
+  }
+
+  /** The light's own bloom: the picture again, blurred by drawing it small and back up. */
+  const small = document.createElement("canvas");
+  function glow(g, w) {
+    small.width = small.height = 44;
+    const s = small.getContext("2d");
+    s.drawImage(g.canvas, 0, 0, 44, 44);
+    g.save();
+    g.beginPath(); g.arc(w / 2, w / 2, w / 2, 0, 7); g.clip();
+    g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.32; g.imageSmoothingQuality = "high";
+    g.drawImage(small, 0, 0, w, w);
+    g.restore();
   }
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -54,7 +68,7 @@ const Lights = (() => {
     if (!isIntersecting) return playing.delete(c);
     const s = c._light, w = Math.round(c.clientWidth * Math.min(devicePixelRatio, 2));
     if (w && c.width !== w) c.width = c.height = w;
-    s.names.forEach((n, i) => load(n).then((d) => { if (!d) return; s.data[i] = d; if (i === 0) show(c); }));
+    s.names.forEach((n, i) => load(n).then((d) => { if (!d || s.names[i] !== n) return; s.data[i] = d; if (i === 0) show(c); }));
     const idle = !playing.size;
     playing.add(c);
     if (idle) requestAnimationFrame(loop);
@@ -69,5 +83,16 @@ const Lights = (() => {
     });
   }
 
-  return { path: "lights/", start, load, draw, BYTES };
+  /** Plays another light on a canvas, once it has loaded. */
+  function swap(canvas, name) {
+    canvas.dataset.light = name;
+    if (!canvas._light) return;
+    load(name).then((d) => {
+      if (!d || canvas.dataset.light !== name) return;
+      Object.assign(canvas._light, { names: [name], data: [d], at: +(canvas.dataset.at ?? 20) });
+      if (canvas.width) show(canvas);
+    });
+  }
+
+  return { path: "lights/", start, swap, load, draw, BYTES };
 })();
