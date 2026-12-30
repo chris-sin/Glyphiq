@@ -33,6 +33,10 @@
   <a href="CHANGELOG.md">What's new in 1.2</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/chris-sin/Glyphiq/actions/workflows/ci.yml"><img src="https://github.com/chris-sin/Glyphiq/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and lint status"></a>
+</p>
+
 ---
 
 ## What it does
