@@ -84,4 +84,5 @@ matrix; add `--phone 4a-pro` to run it as a simulated Phone (4a) Pro. If you hav
 ## Your contribution
 
 Only send work you made yourself or have the right to share. By opening a pull request, you agree that it can be used
-and published as part of Glyphiq, including in app stores, and shared under the project's [licence](LICENSE.md).
+and published as part of Glyphiq, including in app stores, and shared under the project's [licence](LICENSE), including
+the permission in [NOTICE](NOTICE).

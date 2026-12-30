@@ -1,9 +1,16 @@
-Required Notice: Copyright 2026 Chris Sin. Glyphiq (https://github.com/chris-sin/Glyphiq)
+Glyphiq (https://github.com/chris-sin/Glyphiq)
+Copyright (C) 2026 Chris Sin
 
-Glyphiq's code and light designs are under the PolyForm Noncommercial License 1.0.0 (LICENSE.md).
-Keep the line above, and a copy of or link to the licence, with anything you share that uses them.
+Glyphiq's code and light designs are free software: you can redistribute them and/or modify them under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your
+option) any later version. They come without any warranty. See LICENSE for the full terms.
 
-Not covered by that licence:
+Additional permission under GNU GPL version 3 section 7:
+If you modify Glyphiq, or any covered work, by linking or combining it with Nothing's Glyph Matrix SDK (or a modified
+version of that library), the licensors of Glyphiq grant you additional permission to convey the resulting work. The
+SDK itself is not covered by the GPL, and its source code is not part of the Corresponding Source.
+
+Not covered by Glyphiq's licence:
 - Nothing's Glyph Matrix SDK, which is downloaded separately and has its own licence.
 - The website's fonts in web/fonts (Space Grotesk, Space Mono and Doto), under the SIL Open Font License.
 - The names Nothing, Phone (3), Phone (4a) Pro and Glyph, which are trademarks of their respective owners.
