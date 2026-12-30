@@ -54,7 +54,7 @@ object PixelRasterizer : TextRasterizer {
     override fun render(text: String, font: TextFont, height: Int, maxWidth: Int?): TextBitmap {
         if (text.isEmpty()) return TextBitmap.EMPTY
         val scale = max(1, height / PixelFont.HEIGHT)
-        val glyphs = text.uppercase().map(PixelFont::glyph)
+        val glyphs = PixelFont.plain(text).map(PixelFont::glyph)
         val width = (glyphs.sumOf { it[0].length + PixelFont.TRACKING } - PixelFont.TRACKING) * scale
         val h = PixelFont.HEIGHT * scale
         val out = FloatArray(width * h)

@@ -146,4 +146,13 @@ class ShowTest(phone: String) : OnEveryPhone(phone) {
             TextRasterizers.platform = null
         }
     }
+
+    /** Clearing the words to type new ones must not break the preview. */
+    @Test
+    fun `every text style draws no words, accents and signs`() {
+        for (style in TextStyle.entries) for (font in TextFont.entries) for (text in listOf("", " ", "José O’Brien & Zoë")) {
+            val s = TextScene(text, style, 5, font)
+            for (t in 0L..4000L step 400) s.render(surface, t)
+        }
+    }
 }

@@ -25,7 +25,7 @@ internal object SpaceLetters : TextRasterizer {
         '9' to "#####,#...#,#####,....#,#####", ' ' to "...,...,...,...,...",
     ).mapValues { it.value.split(',') }
 
-    private fun cells(c: Char): List<String>? = CELLS[c] ?: SmallText.PIXEL_EXTRA[c] ?: PixelFont.glyph(c).takeIf { c in '!'..'?' }
+    private fun cells(c: Char): List<String>? = CELLS[c] ?: PixelFont.glyph(c).takeIf { c in '!'..'@' }
 
     /** The letter with row r drawn [rows]`[r]` times, and its outer columns [edge] LEDs wide. */
     fun solid(c: Char, rows: IntArray, edge: Int = 1): List<String>? = cells(c)?.let { g ->

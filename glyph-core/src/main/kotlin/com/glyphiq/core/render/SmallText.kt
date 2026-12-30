@@ -103,7 +103,7 @@ internal object SmallText {
     }
 
     private fun style(c: Char, font: TextFont, size: Size): List<String> {
-        val small = PIXEL_EXTRA[c] ?: PixelFont.glyph(c)
+        val small = PixelFont.glyph(c)
         val quarter = size == Size.QUARTER
         val big = size == Size.BIG
         if (quarter) return when (font) {
@@ -126,22 +126,6 @@ internal object SmallText {
             TextFont.SPACE -> SpaceLetters.solid(c, if (big) intArrayOf(2, 2, 1, 2, 2) else intArrayOf(1, 2, 1, 2, 1), if (big) 2 else 1) ?: base
         }
     }
-
-    /** Signs the 3x5 font lacks. */
-    val PIXEL_EXTRA: Map<Char, List<String>> = mapOf(
-        '\'' to listOf("#", "#", ".", ".", "."),
-        '"' to listOf("#.#", "#.#", "...", "...", "..."),
-        ',' to listOf("..", "..", "..", ".#", "#."),
-        '&' to listOf(".#.", "#.#", ".#.", "#.#", ".##"),
-        '+' to listOf("...", ".#.", "###", ".#.", "..."),
-        '=' to listOf("...", "###", "...", "###", "..."),
-        '/' to listOf("..#", "..#", ".#.", "#..", "#.."),
-        '#' to listOf("#.#", "###", "#.#", "###", "#.#"),
-        '*' to listOf("#.#", ".#.", "###", ".#.", "#.#"),
-        '@' to listOf("###", "#.#", "###", "#..", "###"),
-        '(' to listOf(".#", "#.", "#.", "#.", ".#"),
-        ')' to listOf("#.", ".#", ".#", ".#", "#."),
-    )
 
     // ------------------------------------------------------------------ styles, from the pixels alone
 

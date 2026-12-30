@@ -291,8 +291,8 @@ class NameLayouts(
     }
 
     companion object {
-        /** Upper case, single spaces; emoji and other symbols dropped (letters, digits and ' - . & stay). */
-        fun clean(s: String) = s.uppercase().filter { it.isLetterOrDigit() || it.isWhitespace() || it in "'-.&" }
+        /** Upper case, single spaces; accents and emoji and other symbols dropped (letters, digits and ' - . & stay). */
+        fun clean(s: String) = PixelFont.plain(s).filter { it.isLetterOrDigit() || it.isWhitespace() || it in "'-.&" }
             .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
 
         private val CURSOR = listOf("###", "###", "###", "###", "###")
