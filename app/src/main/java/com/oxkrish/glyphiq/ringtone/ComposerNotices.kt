@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 /** A one-off message from the ringtone editor, shown as a snackbar. */
@@ -29,13 +30,14 @@ data class Notice(val text: String, val kind: Kind = Kind.INFO, val action: Acti
 fun ComposerNotices(composer: RingtoneComposer, modifier: Modifier = Modifier) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     LaunchedEffect(composer) {
         composer.notices.collect { n ->
             snackbar.currentSnackbarData?.dismiss() // the newest message wins; no queue of stale ones
             scope.launch {
                 val use = composer.use
                 val r = snackbar.showSnackbar(NoticeVisuals(n, use.action))
-                if (r == SnackbarResult.ActionPerformed && n.action == Notice.Action.SET_AS) composer.setAs(use)
+                if (r == SnackbarResult.ActionPerformed && n.action == Notice.Action.SET_AS) composer.setAs(context, use)
             }
         }
     }

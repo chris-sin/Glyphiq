@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
  */
 class LightsPlayback internal constructor(
     private val scope: CoroutineScope,
+    private val focus: PreviewFocus,
     private val onError: (String) -> Unit,
     /** Show the lights at this time; `force` redraws even when the frame is unchanged. */
     private val show: (ms: Double, force: Boolean) -> Unit,
@@ -54,7 +55,8 @@ class LightsPlayback internal constructor(
 
     fun play() {
         val p = player ?: return
-        if (!guarded("start") { p.play() }) return
+        if (!focus.take(::pause)) return onError(BUSY_AUDIO)
+        if (!guarded("start") { p.play() }) return pause()
         playing = true
         ticker?.cancel()
         ticker = scope.launch {
@@ -86,6 +88,7 @@ class LightsPlayback internal constructor(
         player?.pause()
         playing = false
         ticker?.cancel()
+        focus.letGo()
     }
 
     fun stop() {
