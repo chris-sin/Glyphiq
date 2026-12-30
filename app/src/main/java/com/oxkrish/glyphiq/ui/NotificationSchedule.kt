@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.oxkrish.glyphiq.trigger.TriggerSettings
@@ -36,7 +41,6 @@ import com.oxkrish.glyphiq.ui.components.rememberSetting
 
 // When Notification lights play: the schedule and reminders.
 
-private val DAYS = listOf("M", "T", "W", "T", "F", "S", "S")
 private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /** Always, quiet hours or only during a window: from and until (any minute) and the days. */
@@ -67,19 +71,21 @@ internal fun SchedulePanel(s: TriggerSettings) {
                 TimeButton("Until", clock(to, h24), Modifier.weight(1f)) { picking = false }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DAYS.forEachIndexed { i, d ->
+                DAY_NAMES.forEachIndexed { i, day ->
                     val on = days and (1 shl i) != 0
                     Box(
                         Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
                             .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable {
+                            .toggleable(on, role = Role.Checkbox) {
                                 val next = days xor (1 shl i)
                                 if (next != 0) days = next // at least one day
-                            },
+                            }
+                            .semantics { contentDescription = day },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            d,
+                            day.take(1),
+                            Modifier.clearAndSetSemantics {}, // the day's whole name is read instead
                             style = MaterialTheme.typography.labelLarge,
                             color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,

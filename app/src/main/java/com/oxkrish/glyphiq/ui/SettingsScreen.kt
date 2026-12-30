@@ -6,7 +6,6 @@ import android.app.Activity
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
@@ -81,7 +82,7 @@ fun SettingsScreen(settings: AppSettings, onBack: () -> Unit) = SubScreen("Setti
                 supportingContent = { NoteText(font.summary) },
                 trailingContent = { RadioButton(selected = settings.titleFont == font, onClick = null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.fillMaxWidth().clickable { settings.titleFont = font },
+                modifier = Modifier.fillMaxWidth().selectable(settings.titleFont == font, role = Role.RadioButton) { settings.titleFont = font },
             )
         }
         TileDivider()
@@ -143,7 +144,7 @@ private fun IdentityPicker() {
                 Row(Modifier.fillMaxWidth()) {
                     for (identity in row) {
                         Column(
-                            Modifier.weight(1f).clickable { if (identity != chosen) asking = identity },
+                            Modifier.weight(1f).selectable(identity == chosen, role = Role.RadioButton) { if (identity != chosen) asking = identity },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {

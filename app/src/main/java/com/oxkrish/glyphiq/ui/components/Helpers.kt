@@ -29,10 +29,10 @@ fun <T> rememberOnResume(read: () -> T): T {
 
 /**
  * A saved setting ([setting], e.g. `s::calls`) as screen state: read once, then every change is
- * shown and saved at once.
+ * shown and saved at once. Read again when [key] changes (a page that stays composed while others change it).
  */
 @Composable
-fun <T> rememberSetting(setting: KMutableProperty0<T>): MutableState<T> = remember { SettingState(setting) }
+fun <T> rememberSetting(setting: KMutableProperty0<T>, key: Any? = null): MutableState<T> = remember(key) { SettingState(setting) }
 
 private class SettingState<T>(private val setting: KMutableProperty0<T>) : MutableState<T> {
     private val state = mutableStateOf(setting.get())

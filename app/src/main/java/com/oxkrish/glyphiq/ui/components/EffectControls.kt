@@ -55,7 +55,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.TextFont
 import com.glyphiq.core.render.Transitions
@@ -88,8 +87,7 @@ fun EffectPickerCard(
 
 /**
  * The picker card for any list of [Tunable]s (music effects, moment looks): the current one with
- * ‹ › to flip through them, and a sheet previewing all of them at once. [title] heads the card,
- * [sheetTitle] the sheet; [noun] counts them ("See all 19 looks").
+ * ‹ › to flip through them, and a sheet previewing all of them at once. [title] heads the card.
  */
 @Composable
 fun <T : Tunable> TunablePickerCard(
@@ -101,8 +99,6 @@ fun <T : Tunable> TunablePickerCard(
     surface: MatrixSurface = LocalMatrix.current,
     modifier: Modifier = Modifier,
     title: String = "Light effect",
-    sheetTitle: String = "Light effects",
-    noun: String = "effects",
     /** Each item's own saved settings for its tile (else its defaults). */
     saved: ((T) -> EffectValues)? = null,
     /** The light effects library, listed below [all] (‹ › flip through both). */
@@ -140,11 +136,11 @@ fun <T : Tunable> TunablePickerCard(
             }
         }
         OutlinedButton(onClick = { browsing = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("See all ${all.size} $noun")
+            Text("See all ${all.size} effects")
         }
     }
     if (browsing) {
-        EffectBrowserSheet(effect, values, surface, heard, own, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, library = more)
+        EffectBrowserSheet(effect, values, surface, heard, own, previews, "Light effects", onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, library = more)
     }
 }
 

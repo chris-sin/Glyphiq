@@ -52,6 +52,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -304,7 +305,7 @@ fun FeatureCard(
             Row(Modifier.fillMaxWidth().heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 Spacer(Modifier.weight(1f))
-                if (checked != null) Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = toggleEnabled)
+                if (checked != null) Switch(checked, onCheckedChange, Modifier.semantics { contentDescription = title }, enabled = toggleEnabled)
             }
             Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
             TitleBlock(title, summary, subtitleStyle = MaterialTheme.typography.bodySmall, gap = 2.dp)

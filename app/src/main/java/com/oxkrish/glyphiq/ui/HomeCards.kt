@@ -97,7 +97,7 @@ internal fun ShowCard(
     val on = playing == mode
     FeatureCard(
         title = title,
-        summary = if (on) "On · ${remember(on) { ShowSettings(context).summary }}" else idle,
+        summary = if (on) "On · ${remember(on, LocalHomeCovered.current) { ShowSettings(context).summary }}" else idle,
         onClick = { onNavigate(page) },
         modifier = modifier,
         checked = on,
@@ -113,6 +113,42 @@ internal fun ShowCard(
     )
 }
 
+/**
+ * A card for lights that wait for something to happen: its switch [read]s and [write]s whether they are on. The first
+ * time ([ready] false) it opens the [page] instead, which explains them and asks for what they need.
+ */
+@Composable
+internal fun LightCard(
+    title: String,
+    summary: String,
+    page: Destination,
+    icon: ImageVector,
+    onNavigate: (Destination) -> Unit,
+    modifier: Modifier,
+    read: () -> Boolean,
+    write: (Boolean) -> Unit,
+    ready: () -> Boolean = { true },
+    whenOn: String = onLine(summary),
+) {
+    // Home stays composed under the pages that change these settings: read them again on the way back.
+    var on by remember(LocalHomeCovered.current) { mutableStateOf(read()) }
+    FeatureCard(
+        title = title,
+        summary = if (on) whenOn else summary,
+        onClick = { onNavigate(page) },
+        modifier = modifier,
+        checked = on,
+        onCheckedChange = { want ->
+            if (want && !ready()) {
+                onNavigate(page)
+            } else {
+                write(want)
+                on = read()
+            }
+        },
+    ) { Icon(icon, null, cardIcon) }
+}
+
 /** A group of event lights ([EventGroup]): its switch turns all its events on or off, as Battery lights' does. */
 @Composable
 internal fun EventGroupCard(
@@ -124,19 +160,14 @@ internal fun EventGroupCard(
     modifier: Modifier,
 ) {
     val context = LocalContext.current
-    var on by remember { mutableStateOf(group.on(triggers)) }
-    FeatureCard(
-        title = group.title,
-        summary = if (on) onLine(group.summary) else group.summary,
-        onClick = { onNavigate(page) },
-        modifier = modifier,
-        checked = on,
-        onCheckedChange = { checked ->
-            group.events.forEach { triggers.setLights(it, checked) }
-            on = checked
+    LightCard(
+        group.title, group.summary, page, icon, onNavigate, modifier,
+        read = { group.on(triggers) },
+        write = { on ->
+            group.events.forEach { triggers.setLights(it, on) }
             Triggers.sync(context)
         },
-    ) { Icon(icon, null, cardIcon) }
+    )
 }
 
 /** Two half-width [FeatureCard]s side by side, as tall as the taller one; without [second], half the row stays empty. */

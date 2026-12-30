@@ -63,10 +63,8 @@ import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
 import com.oxkrish.glyphiq.ui.components.SectionLabel
 import com.oxkrish.glyphiq.ui.components.rememberCompactOnScroll
-import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.events.EventGroup
 import com.oxkrish.glyphiq.ui.events.PROGRESS_SUMMARY
-import com.oxkrish.glyphiq.ui.events.onLine
 
 /** Where the app is. Home holds the two tabs; each card opens one of the others. */
 enum class Destination { HOME, COMPOSER, LIVE, ANIMATIONS, TOYS, DESIGNS, CANVAS, DEVELOPER, SETTINGS, BATTERY_LIGHTS, NOTIFICATION_LIGHTS, CALL_LIGHTS, SCREEN_LIGHTS, HAND_LIGHTS, PROGRESS }
@@ -176,92 +174,52 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
                 }
             },
         ) { Icon(GlyphiqIcons.Levels, null, cardIcon) }
-        var callsOn by rememberSetting(triggers::calls)
-        var notifyOn by rememberSetting(triggers::notify)
-        var batteryOn by remember { mutableStateOf(triggers.anyBattery) }
+        val access = { Triggers.hasNotificationAccess(context) }
         val picks = notifyPicks(triggers)
         CardPair(
             {
-                FeatureCard(
-                    title = "Call lights",
-                    summary = if (callsOn) "On · shows who's calling" else "Shows who's calling",
-                    onClick = { onNavigate(Destination.CALL_LIGHTS) },
-                    modifier = it,
-                    checked = callsOn,
-                    onCheckedChange = { on ->
-                        // First time: the page explains and asks for notification access.
-                        if (on && (!Triggers.hasNotificationAccess(context) || !triggers.callNoteSeen)) {
-                            onNavigate(Destination.CALL_LIGHTS)
-                        } else {
-                            callsOn = on
-                        }
-                    },
-                ) { Icon(GlyphiqIcons.Call, null, cardIcon) }
+                LightCard(
+                    "Call lights", "Shows who's calling", Destination.CALL_LIGHTS, GlyphiqIcons.Call, onNavigate, it,
+                    read = triggers::calls::get, write = triggers::calls::set, ready = { access() && triggers.callNoteSeen },
+                )
             },
             {
-                FeatureCard(
-                    title = "Notification lights",
-                    summary = if (notifyOn) "On · ${picks ?: "nothing picked yet"}" else "A light for the apps and people you pick",
-                    onClick = { onNavigate(Destination.NOTIFICATION_LIGHTS) },
-                    modifier = it,
-                    checked = notifyOn,
-                    onCheckedChange = { on ->
-                        // First time: the page explains and asks for notification access.
-                        if (on && (!Triggers.hasNotificationAccess(context) || picks == null)) {
-                            onNavigate(Destination.NOTIFICATION_LIGHTS)
-                        } else {
-                            notifyOn = on
-                        }
-                    },
-                ) { Icon(GlyphiqIcons.Bell, null, cardIcon) }
+                LightCard(
+                    "Notification lights", "A light for the apps and people you pick", Destination.NOTIFICATION_LIGHTS, GlyphiqIcons.Bell, onNavigate, it,
+                    read = triggers::notify::get, write = triggers::notify::set, ready = { access() && picks != null },
+                    whenOn = "On · ${picks ?: "nothing picked yet"}",
+                )
             },
         )
         CardPair(
             {
-                FeatureCard(
-                    title = "Battery lights",
-                    summary = if (batteryOn) "On · plugging in, low and charged" else "Plugging in, low and charged",
-                    onClick = { onNavigate(Destination.BATTERY_LIGHTS) },
-                    modifier = it,
-                    checked = batteryOn,
-                    onCheckedChange = { on ->
+                LightCard(
+                    "Battery lights", "Plugging in, low and charged", Destination.BATTERY_LIGHTS, GlyphiqIcons.Battery, onNavigate, it,
+                    read = { triggers.anyBattery },
+                    write = { on ->
                         triggers.charging = on
                         triggers.low = on
                         triggers.charged = on
-                        batteryOn = triggers.anyBattery
                         Triggers.sync(context)
                     },
-                ) { Icon(GlyphiqIcons.Battery, null, cardIcon) }
+                )
             },
             { EventGroupCard(EventGroup.SCREEN, Destination.SCREEN_LIGHTS, GlyphiqIcons.Phone, triggers, onNavigate, it) },
         )
-        var progressOn by remember { mutableStateOf(triggers.lights(PhoneEvent.PROGRESS)) }
         CardPair(
             { EventGroupCard(EventGroup.HANDS, Destination.HAND_LIGHTS, GlyphiqIcons.Volume, triggers, onNavigate, it) },
             {
-                FeatureCard(
-                    title = PhoneEvent.PROGRESS.title,
-                    summary = if (progressOn) onLine(PROGRESS_SUMMARY) else PROGRESS_SUMMARY,
-                    onClick = { onNavigate(Destination.PROGRESS) },
-                    modifier = it,
-                    checked = progressOn,
-                    onCheckedChange = { on ->
-                        // First time: the page explains and asks for notification access.
-                        if (on && !Triggers.hasNotificationAccess(context)) {
-                            onNavigate(Destination.PROGRESS)
-                        } else {
-                            triggers.setLights(PhoneEvent.PROGRESS, on)
-                            progressOn = on
-                        }
-                    },
-                ) { Icon(GlyphiqIcons.Progress, null, cardIcon) }
+                LightCard(
+                    PhoneEvent.PROGRESS.title, PROGRESS_SUMMARY, Destination.PROGRESS, GlyphiqIcons.Progress, onNavigate, it,
+                    read = { triggers.lights(PhoneEvent.PROGRESS) }, write = { on -> triggers.setLights(PhoneEvent.PROGRESS, on) }, ready = access,
+                )
             },
         )
 
         Spacer(Modifier.size(12.dp))
         SectionLabel("Tools")
         val offeredToys = GlyphiqToys.on(glyph.profile)
-        var toysOn by remember(offeredToys) { mutableStateOf(offeredToys.associateWith { it.isEnabled(context) }) }
+        var toysOn by remember(offeredToys, covered) { mutableStateOf(offeredToys.associateWith { it.isEnabled(context) }) }
         FeatureCard(
             title = "Glyph Toys",
             summary = if (glyph.profile.glyphButton) "Battery, clock, focus timer, dice and games" else "Clock faces, battery and time for always-on",
@@ -318,7 +276,7 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
 }
 
 /** Home is hidden under another screen (it stays composed, so going back is quick). */
-private val LocalHomeCovered = compositionLocalOf { false }
+internal val LocalHomeCovered = compositionLocalOf { false }
 
 /**
  * The hero: what is on the real matrix (the live visualizer's or the animation's frames), else the

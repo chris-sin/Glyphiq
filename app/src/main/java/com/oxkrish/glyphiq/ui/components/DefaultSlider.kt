@@ -32,6 +32,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -107,6 +110,8 @@ fun DefaultSlider(
             steps = steps,
             marker = default,
             interaction = interaction,
+            label = label,
+            valueText = valueText,
         )
     }
 }
@@ -114,7 +119,8 @@ fun DefaultSlider(
 /**
  * The app's slider, in Nothing's style: a thin track, a round thumb that grows while held, step
  * dots only when there are few steps, and an optional [marker] (e.g. the default) on the track.
- * Behaviour (dragging, tapping, accessibility, keyboard) is Material's [Slider].
+ * Behaviour (dragging, tapping, accessibility, keyboard) is Material's [Slider]. [label] and [valueText] are for
+ * screen readers: what it sets, and its value in words.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,6 +133,8 @@ fun NothingSlider(
     steps: Int = 0,
     marker: Float? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    label: String,
+    valueText: String,
 ) {
     val dragging by interaction.collectIsDraggedAsState()
     val pressed by interaction.collectIsPressedAsState()
@@ -138,7 +146,10 @@ fun NothingSlider(
     Slider(
         value = value,
         onValueChange = onValueChange,
-        modifier = modifier.height(THUMB_BOX),
+        modifier = modifier.height(THUMB_BOX).semantics {
+            contentDescription = label
+            stateDescription = valueText
+        },
         enabled = enabled,
         valueRange = valueRange,
         steps = steps,
