@@ -60,6 +60,7 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
     private val analyzer = LiveAudioAnalyzer()
     private val tap = AudioTap { fft, wave, rate, rmsMb ->
         captures++
+        tapRetry.reset() // it delivers: only now is a reopened tap known to work
         analyzer.push(fft, wave, rate, SystemClock.uptimeMillis(), rmsMb)
     }
     private var captures = 0
@@ -119,6 +120,7 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
         runCatching { audio.unregisterAudioPlaybackCallback(playbackCallback) }
         tap.close()
         followCovers(false)
+        if (!isLatest) return // the one after it has the status now
         clearPreview()
         LiveVisualizer.update(Status(State.OFF))
     }
@@ -158,6 +160,8 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
         playing = true
         fadingSince = 0
         analyzer.reset()
+        tapRetry.reset()
+        tapRetryAt = 0
         openTap()
         ends?.enter(SystemClock.uptimeMillis())
         publish(Status(State.PLAYING))
@@ -235,20 +239,13 @@ class LiveVisualizerService : MatrixModeService("live-visualizer", "live", NOTIF
         val stalled = !tap.isOpen || now - tap.lastCaptureMs > STALL_MS
         if (!stalled || now < tapRetryAt) return
         if (tap.isOpen) Log.w(TAG, "Audio tap stalled, reopening")
-        if (openTap()) return
+        openTap()
         tapRetryAt = now + tapRetry.next()
     }
 
-    private fun openTap(): Boolean {
-        val ok = tap.open()
-        if (ok) {
-            tapRetry.reset()
-            tapRetryAt = 0
-            if (LiveVisualizer.status.value.state == State.PROBLEM) publish(Status(State.PLAYING))
-        } else {
-            publish(Status(State.PROBLEM, "Can't read the audio output right now. Retrying…"))
-        }
-        return ok
+    private fun openTap() {
+        if (!tap.open()) publish(Status(State.PROBLEM, "Can't read the audio output right now. Retrying…"))
+        else if (LiveVisualizer.status.value.state == State.PROBLEM) publish(Status(State.PLAYING))
     }
 
     // ---- Glyph service ----
