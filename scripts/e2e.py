@@ -15,8 +15,11 @@ What it does:
 
   ./scripts/e2e.py            # asks before wiping Glyphiq's data
   ./scripts/e2e.py --yes      # no questions (wipes Glyphiq's settings on the phone)
-  ./scripts/e2e.py --no-build # reuse the last release APK
+  ./scripts/e2e.py --no-build # use the newest release APK, also one signed in Android Studio (app/release)
+  ./scripts/e2e.py --quick    # only what reaches the matrix and must give it back (see QUICK); all of it before a release
   ./scripts/e2e.py --only music,composer   # run some steps (names: see STEPS)
+  ./scripts/e2e.py --stop                  # from another terminal: stop the run at once and give the phone back (Ctrl-C does the same)
+  ./scripts/e2e.py --resume                # go on with it: only the steps that haven't passed yet, on the same APK
   ./scripts/e2e.py --phone 4a-pro          # the same as a Phone (4a) Pro, simulated in Developer options:
                                            # its lights must stay in the middle 13x13 of the back
 
@@ -42,9 +45,13 @@ from __future__ import annotations
 
 import argparse
 import base64
+import functools
+import hashlib
 import http.server
+import json
 import os
 import re
+import signal
 import struct
 import subprocess
 import sys
@@ -124,7 +131,19 @@ class Node:
         return (self.l + self.r) // 2, (self.t + self.b) // 2
 
 
+READS = [0, 0.0]  # screen reads and the seconds they took: most of a run is spent here
+
+
 def dump() -> list[Node]:
+    start = time.time()
+    try:
+        return read_screen()
+    finally:
+        READS[0] += 1
+        READS[1] += time.time() - start
+
+
+def read_screen() -> list[Node]:
     for _ in range(4):
         out = sh("rm -f /sdcard/e2e-ui.xml; timeout 15 uiautomator dump /sdcard/e2e-ui.xml >/dev/null 2>&1; "
                  "cat /sdcard/e2e-ui.xml 2>/dev/null")
@@ -139,9 +158,11 @@ def dump() -> list[Node]:
 
 
 def find(label: str, nodes=None, contains=False) -> Node | None:
-    for n in nodes if nodes is not None else dump():
-        for v in (n.text, n.desc):
-            if v and (label in v if contains else v == label):
+    nodes = nodes if nodes is not None else dump()
+    # A switch is described by its card's title: the title itself is meant.
+    for v in (lambda n: n.text, lambda n: "" if n.checkable else n.desc):
+        for n in nodes:
+            if v(n) and (label in v(n) if contains else v(n) == label):
                 return n
     return None
 
@@ -150,6 +171,7 @@ def on_screen(label: str, contains=False) -> bool:
     return find(label, contains=contains) is not None
 
 
+@functools.cache
 def size():
     m = re.search(r"(\d+)x(\d+)", sh("wm size"))
     return (int(m.group(1)), int(m.group(2))) if m else (1260, 2800)
@@ -267,6 +289,9 @@ def open_developer():
     """Unlocks Developer options (in memory only) and opens them."""
     go_home_screen()
     tap("Settings", scroll=False)
+    if on_home():  # once in many runs the tap is lost; said aloud, so that a button that fails often is noticed
+        print("      the tap on Settings was lost, again")
+        tap("Settings", scroll=False)
     x, y = scroll_to("Version ", contains=True).center
     for _ in range(7):
         sh(f"input tap {x} {y}")
@@ -278,15 +303,15 @@ def simulate():
     """Draw for a Phone (4a) Pro (Developer options, in memory only, so again after every restart)."""
     global simulating
     go_home_screen()
-    if on_screen(f"{SMALL_NAME} (simulated)", contains=True):
-        return
-    open_developer()
-    scroll_to("Simulate a phone")
-    tap(SMALL_NAME)
-    go_home_screen()
-    wait_text(f"{SMALL_NAME} (simulated) · Glyph Matrix ready", 8)
-    simulating = True
-    if on_screen("Close"):  # the beta note
+    if not on_screen(f"{SMALL_NAME} (simulated)", contains=True):
+        open_developer()
+        scroll_to("Simulate a phone")
+        tap(SMALL_NAME)
+        go_home_screen()
+        wait_text(f"{SMALL_NAME} (simulated) · Glyph Matrix ready", 8)
+        simulating = True
+    # The beta note is back each time the app opens, and pushes the cards under the floating tabs.
+    if on_screen("Close"):
         tap("Close", scroll=False)
 
 
@@ -522,6 +547,7 @@ def step_small_intro():
 
 
 def step_intro():
+    began = device_time()
     walk_intro()
     wait_text("Glyph Matrix ready", 10, contains=True)
     nodes = dump()
@@ -530,7 +556,11 @@ def step_intro():
     # Tools sit below the lights: Glyph Toys, then Live animation.
     scroll_to("Glyph Toys")
     scroll_to("Live animation")
-    # Home's pulse plays only on screen: it reaches the matrix only with mirroring on (off by default).
+    # A frame after the hand-back (the introduction still sliding away) would keep the phone's own lights hidden.
+    back_at = [at for at, line in LOG.lines(began) if "App matrix handed back" in line]
+    expect(back_at, "the matrix wasn't handed back after the introduction")
+    late = LOG.frames(back_at[-1] + 0.1, APP_LIGHT)
+    expect(not late and not LOG.has(back_at[-1], "app: frame rejected"), "the introduction drew again after the hand-back")
 
 
 def step_permissions():
@@ -670,11 +700,11 @@ def expect_room_for_flip():
     try:
         sh("cmd audio set-ringer-mode SILENT")
         wait(lambda: LOG.has(t, "Ringer silenced"), 5, what="the ringer change")
-        time.sleep(0.3)
-        quiet = device_time()
-        time.sleep(1.2)  # its symbol plays for 1.5 s, and we wait 2 s
-        expect(not LOG.frames(quiet, APP_LIGHT), "our light still covers Flip to Glyph")
-        expect(LOG.has(t, "App matrix handed back"), "the matrix wasn't handed back for Flip to Glyph")
+        time.sleep(2)
+        # Judged by the log's own times: reading a long log takes seconds, and ours is back after 2.
+        gone = [at for at, line in LOG.lines(t) if "App matrix handed back" in line]
+        expect(gone, "the matrix wasn't handed back for Flip to Glyph")
+        expect(not [f for f in LOG.frames(gone[0] + 0.1, APP_LIGHT) if f[0] < gone[0] + 1.6], "our light still covers Flip to Glyph")
         time.sleep(1)
         expect_frames(device_time(), distinct=5, what="our light after Flip to Glyph")
     finally:
@@ -861,6 +891,7 @@ def step_progress():
         tap("Got it", scroll=False)
     wait_text("Try it", 6)
     tap("A gauge on the back while", contains=True)
+    expect("15 minutes" in scroll_to("After ", contains=True).text, "a stuck light doesn't go after 15 minutes")
     t = device_time()
     tap("Try it")
     expect_frames(t, min_frames=10, min_lit=5, distinct=5, what="'Try it' plays the gauge")
@@ -1267,6 +1298,64 @@ STEPS = [
 ]
 
 
+# The lights, that they let go of the matrix, and one saved ringtone.
+QUICK = {"music", "animation", "notifications", "calls", "own-lights", "progress", "ringtone"}
+
+
+# ---------------------------------------------------------------- stop and resume
+
+PID = OUT / "run.pid"
+MUST = {"launch", "intro", "permissions", "crashes"}  # the app starts empty each time, so these run each time
+
+
+class Progress:
+    """What has passed on this APK, written after every step, so a stopped run loses only the step it was in."""
+
+    def __init__(self, phone: str, apk: Path, resume: bool):
+        self.path = OUT / f"progress-{phone}.json"
+        self.apk = hashlib.sha256(apk.read_bytes()).hexdigest()
+        self.steps: dict[str, list] = {}  # name: [passed, message]
+        if resume:
+            old = json.loads(self.path.read_text()) if self.path.exists() else sys.exit("Nothing to resume: start a run first.")
+            if old["apk"] != self.apk:
+                sys.exit("The app has changed since the stopped run, so what passed no longer counts. Start again without --resume.")
+            self.steps = old["steps"]
+        self.save()
+
+    def save(self):
+        OUT.mkdir(parents=True, exist_ok=True)
+        new = self.path.with_suffix(".tmp")
+        new.write_text(json.dumps({"apk": self.apk, "steps": self.steps}, indent=1))
+        new.replace(self.path)  # whole or not at all, also when stopped in the middle
+
+    def add(self, name: str, ok: bool, msg: str = ""):
+        self.steps[name] = [ok, msg]
+        self.save()
+
+    def passed(self, name: str) -> bool:
+        return self.steps.get(name, [False])[0]
+
+
+def on_stop(*_):
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, signal.SIG_IGN)  # a second one must not cut the clean-up short
+    print("\nStopping...", flush=True)
+    raise KeyboardInterrupt
+
+
+def stop_run():
+    """Stop the run in another terminal and wait until the phone is as it was."""
+    pid = int(PID.read_text()) if PID.exists() else 0
+    if not pid or "e2e.py" not in subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout:
+        sys.exit("No run to stop.")
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(240):
+        if not PID.exists():
+            return print("Stopped, and the phone is yours. Go on later with --resume.")
+        time.sleep(0.25)
+    sys.exit("It is still cleaning up. Wait before using the phone.")
+
+
 # ---------------------------------------------------------------- build and install
 
 def gradle(*tasks: str):
@@ -1279,14 +1368,21 @@ def gradle(*tasks: str):
                                               if l.startswith("e:") or "FAILED" in l or "error" in l)[-3000:])
 
 
-def release_apk() -> Path:
+def release_apk(built: bool) -> Path:
+    """The release APK just [built], or else the newest one there is, Android Studio's signed one included."""
     out = ROOT / "app/build/outputs/apk/release"
-    signed = out / "app-release.apk"
-    if signed.exists():
-        return signed
     unsigned = out / "app-release-unsigned.apk"
-    if not unsigned.exists():
-        sys.exit("No release APK. Run without --no-build.")
+    found = [p for p in (out / "app-release.apk", unsigned, *([] if built else [ROOT / "app/release/app-release.apk"])) if p.exists()]
+    if not found:
+        sys.exit("No release APK. Run without --no-build, or make a signed one in Android Studio.")
+    apk = max(found, key=lambda p: p.stat().st_mtime)
+    # An old build would test code we no longer have.
+    made = apk.stat().st_mtime
+    newer = [p for d in ("app/src/main", "glyph-core/src/main") for p in (ROOT / d).rglob("*") if p.is_file() and p.stat().st_mtime > made]
+    if newer and not built:
+        sys.exit(f"{apk.relative_to(ROOT)} is older than the code ({newer[0].name} and {len(newer) - 1} more changed since). Build it again.")
+    if apk != unsigned:
+        return apk
     sdk = Path.home() / "Library/Android/sdk/build-tools"
     apksigner = sorted(sdk.glob("*/apksigner"), key=lambda p: [int(x) for x in re.findall(r"\d+", p.parent.name)])
     if not apksigner:
@@ -1341,8 +1437,14 @@ def main():
     ap.add_argument("--yes", action="store_true", help="don't ask before wiping Glyphiq's data on the phone")
     ap.add_argument("--no-build", action="store_true", help="install the last release build")
     ap.add_argument("--only", help="comma-separated step names (launch and intro always run)")
+    ap.add_argument("--quick", action="store_true", help="only the steps in QUICK")
     ap.add_argument("--phone", choices=["3", "4a-pro"], default="3", help="4a-pro: simulate a Phone (4a) Pro")
+    ap.add_argument("--resume", action="store_true", help="go on with the run that was stopped (same APK, same --phone)")
+    ap.add_argument("--stop", action="store_true", help="stop the run in another terminal")
     args = ap.parse_args()
+    if args.stop:
+        return stop_run()
+    args.no_build |= args.resume
     if args.phone == "4a-pro":
         SMALL = True
         STEPS.insert(3, ("small-intro", step_small_intro))
@@ -1355,8 +1457,9 @@ def main():
     if not args.no_build:
         print("Building the release APK...")
         gradle(":app:assembleRelease")
-    apk = release_apk()
+    apk = release_apk(built=not args.no_build)
     print(f"Installing {apk.relative_to(ROOT)}...")
+    progress = Progress(args.phone, apk, args.resume)
     install(apk)
 
     STATE = State()
@@ -1368,27 +1471,34 @@ def main():
     push_media(SONG, "glyphiq-e2e-song.wav")
     push_media(VIDEO, "glyphiq-e2e-video.mp4")
 
-    only = set(args.only.split(",")) if args.only else None
-    must = {"launch", "intro", "permissions", "crashes"}
+    only = set(args.only.split(",")) if args.only else QUICK if args.quick else None
+    began = time.time()
     results = []
+    stopped = None
     try:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, on_stop)
+        PID.write_text(str(os.getpid()))
         if STATE.muted:
             sh("cmd audio set-volume 3 10")  # tenths of a step on Nothing OS: the lowest one
             expect("volume is 0 " not in sh("cmd media_session volume --stream 3 --get"), "couldn't unmute the media volume")
         for name, fn in STEPS:
-            if only and name not in only and name not in must:
+            if name not in MUST and (only and name not in only or args.resume and progress.passed(name)):
                 continue
+            stopped = name
             print(f"- {name}")
-            start = time.time()
+            start, reads, reading = time.time(), *READS
             try:
-                if SMALL and name not in must:
+                if SMALL and name not in MUST:
                     simulate()
                 fn()
                 results.append((name, True, ""))
-                print(f"  PASS ({time.time() - start:.0f} s)")
+                progress.add(name, True)
+                print(f"  PASS ({time.time() - start:.0f} s, {READS[1] - reading:.0f} s of it reading the screen {READS[0] - reads} times)")
             except Exception as e:  # keep going: one broken feature shouldn't hide the rest
                 msg = str(e) if isinstance(e, Fail) else f"{type(e).__name__}: {e}"
                 results.append((name, False, msg))
+                progress.add(name, False, msg)
                 print(f"  FAIL: {msg}")
                 if not isinstance(e, Fail):
                     traceback.print_exc()
@@ -1398,18 +1508,39 @@ def main():
                     go_home_screen()
                 except Exception:
                     pass
+            stopped = None
+    except KeyboardInterrupt:
+        try:
+            step_crashes()  # its log ends here, so look now
+        except Exception as e:
+            results.append(("crashes", False, str(e)))
+            progress.add("crashes before a stop", False, str(e))
     finally:
-        print("Restoring the phone...")
+        print("Restoring the phone...", flush=True)
         try:
             LOG.stop()
         finally:
-            STATE.restore()
+            try:
+                STATE.restore()
+            finally:
+                PID.unlink(missing_ok=True)
 
     failed = [r for r in results if not r[1]]
     print()
-    print(f"{len(results) - len(failed)} of {len(results)} steps passed.")
+    print(f"{len(results) - len(failed)} of {len(results)} steps passed in {(time.time() - began) / 60:.0f} min, {READS[1] / 60:.0f} of them reading the screen.")
     for name, _, msg in failed:
         print(f"  FAILED {name}: {msg}")
+    if args.resume:
+        print(f"All parts together: {sum(ok for ok, _ in progress.steps.values())} of {len(progress.steps)} steps passed.")
+        for name, (ok, msg) in progress.steps.items():
+            if not ok and name not in {n for n, *_ in failed}:
+                print(f"  FAILED {name} (an earlier part): {msg}")
+        failed += [n for n, (ok, _) in progress.steps.items() if not ok]
+    if stopped:
+        left = [n for n, _ in STEPS if n not in MUST and not progress.passed(n) and (not only or n in only)]
+        same = "".join(f" {flag}" for flag, on in ((f"--only {args.only}", args.only), ("--quick", args.quick), ("--phone 4a-pro", SMALL)) if on)
+        print(f"Stopped in: {stopped}. Left: {', '.join(left) or 'only the crash check'}.\nGo on with: ./scripts/e2e.py --resume{same}")
+        sys.exit(130)
     if failed:
         print(f"Screenshots and the log are in {OUT.relative_to(ROOT)}/.")
     print("Not covered (check by hand): how the lights look, nod/tilt games, a real call, WhatsApp messages.")
