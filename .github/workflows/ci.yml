@@ -22,6 +22,8 @@ concurrency:
 jobs:
   build:
     name: Build and lint
+    # A branch of this repository is already checked when it is pushed, so only pull requests from forks run here.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
