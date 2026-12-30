@@ -1,7 +1,6 @@
 package com.oxkrish.glyphiq.design
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Movie
@@ -34,18 +33,18 @@ object DesignImport {
     /** Picture and design types the picker offers. */
     val MIME_TYPES = arrayOf(DesignFormat.MIME, "image/*", "text/plain", "application/octet-stream")
 
-    private const val MAX_BYTES = 16L shl 20
+    private const val MAX_BYTES = 16 shl 20
     private const val GIF_STEP_MS = 20
     private const val GIF_MAX_MS = 20_000
     /** Pictures are scaled to about this many pixels on their shorter side before sampling. */
     private const val SAMPLE_SIDE = 200
+    private const val MAX_ASPECT = 20
 
     suspend fun read(context: Context, uri: Uri, n: Int): Imported = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        checkSize(context, uri)
-        val type = resolver.getType(uri).orEmpty()
-        val title = nameOf(context, uri)
         try {
+            checkSize(context, uri)
+            val type = context.contentResolver.getType(uri).orEmpty()
+            val title = nameOf(context, uri)
             when {
                 type == "image/gif" -> gif(context, uri, n, title)
                 type.startsWith("image/") -> Imported.Picture(title, listOf(still(context, uri, n)), listOf(100))
@@ -75,15 +74,27 @@ object DesignImport {
         if (size > MAX_BYTES) throw DesignFormatException("The file is too large")
     }
 
+    /** The whole file, at most [MAX_BYTES]: a provider may not say its size, or say it wrong. */
+    private fun bytes(context: Context, uri: Uri): ByteArray {
+        val bytes = context.contentResolver.openInputStream(uri)!!.use { it.readNBytes(MAX_BYTES + 1) }
+        if (bytes.size > MAX_BYTES) throw DesignFormatException("The file is too large")
+        return bytes
+    }
+
     private fun design(context: Context, uri: Uri, title: String): Imported.Design {
-        val text = context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
-        val d = DesignFormat.read(text)
+        val d = DesignFormat.read(bytes(context, uri).decodeToString())
         return Imported.Design(if (d.meta.title.isEmpty()) d.copy(meta = d.meta.copy(title = title)) else d)
+    }
+
+    /** Scaling goes by the shorter side, so a very long picture would stay huge. */
+    private fun checkShape(w: Int, h: Int) {
+        if (max(w, h) / minOf(w, h) > MAX_ASPECT) throw DesignFormatException("This picture is too long and thin")
     }
 
     private fun still(context: Context, uri: Uri, n: Int): FloatArray {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            checkShape(info.size.width, info.size.height)
             val scale = SAMPLE_SIDE.toFloat() / minOf(info.size.width, info.size.height)
             if (scale < 1f) decoder.setTargetSize(max(1, (info.size.width * scale).toInt()), max(1, (info.size.height * scale).toInt()))
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -94,11 +105,12 @@ object DesignImport {
     /** A GIF stepped through at [GIF_STEP_MS] (core merges the repeats), up to [GIF_MAX_MS]. */
     @Suppress("DEPRECATION") // Movie is still the platform's only GIF decoder that can seek to a time.
     private fun gif(context: Context, uri: Uri, n: Int, title: String): Imported.Picture {
-        val movie = context.contentResolver.openInputStream(uri)!!.use { Movie.decodeStream(it) }
+        val movie = bytes(context, uri).let { Movie.decodeByteArray(it, 0, it.size) }
             ?: throw DesignFormatException("This GIF can't be opened")
         val w = movie.width()
         val h = movie.height()
         if (w <= 0 || h <= 0) throw DesignFormatException("This GIF can't be opened")
+        checkShape(w, h)
         val scale = minOf(1f, SAMPLE_SIDE.toFloat() / minOf(w, h))
         val bitmap = createBitmap(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()))
         val canvas = Canvas(bitmap).apply { scale(scale, scale) }

@@ -12,6 +12,7 @@ import com.glyphiq.core.show.ShowPlayer
 import com.glyphiq.core.show.ShowSpec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,5 +109,22 @@ class DesignTest {
     @Test
     fun `pictures default to no smoothing`() {
         assertEquals(0f, DesignPictures.PictureLook.defaults()["smooth"])
+    }
+
+    @Test
+    fun `a design too long to open again is refused when saved`() {
+        val s = DeviceProfiles.PHONE_3.surface as MatrixSurface
+        val most = GlyphDesign(s, List(DesignFormat.MAX_FRAMES) { DesignFrame.blank(s) })
+        assertEquals(DesignFormat.MAX_FRAMES, DesignFormat.read(DesignFormat.write(most)).frames.size)
+        assertThrows(DesignFormatException::class.java) { DesignFormat.write(most.copy(frames = most.frames + DesignFrame.blank(s))) }
+    }
+
+    @Test
+    fun `an edit shares the frames it leaves alone`() {
+        val s = DeviceProfiles.PHONE_3.surface as MatrixSurface
+        val d = GlyphDesign(s, List(3) { DesignFrame.blank(s) })
+        val edited = d.copy(frames = d.frames.toMutableList().also { it[1] = DesignFrame.blank(s, 50) })
+        assertSame(d.frames[0], edited.frames[0])
+        assertSame(d.frames[2], edited.frames[2])
     }
 }

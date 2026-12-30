@@ -52,12 +52,14 @@ class DesignFrame(leds: IntArray, ms: Int = DEFAULT_MS) {
     val leds: IntArray = IntArray(leds.size) { leds[it].coerceIn(0, DeviceProfile.MAX_BRIGHTNESS) }
     val ms: Int = ms.coerceIn(MIN_MS, MAX_MS)
 
+    /** Dark where there is no LED. The same frame when it already is: undo keeps many designs, which then share their frames. */
     internal fun masked(surface: MatrixSurface) =
-        DesignFrame(IntArray(leds.size) { if (surface.isLed(it)) leds[it] else 0 }, ms)
+        if (leds.indices.all { leds[it] == 0 || surface.isLed(it) }) this
+        else DesignFrame(IntArray(leds.size) { if (surface.isLed(it)) leds[it] else 0 }, ms)
 
     fun withMs(ms: Int) = DesignFrame(leds, ms)
 
-    override fun equals(other: Any?) = other is DesignFrame && other.ms == ms && other.leds.contentEquals(leds)
+    override fun equals(other: Any?) = other === this || other is DesignFrame && other.ms == ms && other.leds.contentEquals(leds)
     override fun hashCode() = 31 * leds.contentHashCode() + ms
 
     companion object {

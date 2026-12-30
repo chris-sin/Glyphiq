@@ -14,18 +14,26 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.components.ChoiceModal
 import com.oxkrish.glyphiq.ui.components.GlyphiqIcons
 import com.oxkrish.glyphiq.ui.components.ModalAction
 import com.oxkrish.glyphiq.ui.components.NothingTopBar
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+/** A drawing that rests this long is written down ([DesignDraft]). */
+private const val DRAFT_MS = 500L
 
 /**
  * Draws a design: the matrix on top (touch to draw; the real matrix shows it live), the frames and
@@ -35,8 +43,20 @@ import com.oxkrish.glyphiq.ui.components.NothingTopBar
  */
 @Composable
 fun DesignEditorScreen(editor: DesignEditor, glyph: GlyphController, step: Boolean, onSave: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
     var asking by remember { mutableStateOf(false) }
-    val leave = { if (editor.changed) asking = true else onClose() }
+    val close = {
+        DesignDraft.clear(context)
+        onClose()
+    }
+    val leave = { if (editor.changed) asking = true else close() }
+    LaunchedEffect(editor) {
+        DesignDraft.open(editor)
+        snapshotFlow { editor.design }.collectLatest {
+            delay(DRAFT_MS)
+            DesignDraft.write(context, editor)
+        }
+    }
     BackHandler(enabled = step || editor.changed, onBack = leave)
     MirrorToMatrix(editor, glyph)
 
@@ -65,7 +85,7 @@ fun DesignEditorScreen(editor: DesignEditor, glyph: GlyphController, step: Boole
     if (asking) ChoiceModal(
         "Save your changes?", null,
         primary = ModalAction("Save") { asking = false; onSave() },
-        secondary = ModalAction("Discard") { asking = false; onClose() },
+        secondary = ModalAction("Discard") { asking = false; close() },
         onDismiss = { asking = false },
     )
 }

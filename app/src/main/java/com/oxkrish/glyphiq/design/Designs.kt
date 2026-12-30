@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 /** A design in the library: [id] names its file. */
@@ -42,12 +43,17 @@ object Designs {
             .mapNotNull { f -> load(context, f.nameWithoutExtension)?.let { SavedDesign(f.nameWithoutExtension, it) } }
     }
 
-    /** Saves [design] as [id] (a new one when null) and returns the id; a playing one updates on the back. */
+    /** Saves [design] as [id] (a new one when null) and returns the id; a playing one updates on the back. Throws [IOException] (e.g. storage is full), the old file untouched. */
     suspend fun save(context: Context, design: GlyphDesign, id: String? = null): String = withContext(Dispatchers.IO) {
         val name = id ?: UUID.randomUUID().toString()
         val target = file(context, name)
-        val tmp = File(target.path + ".tmp").apply { writeText(DesignFormat.write(design)) }
-        check(tmp.renameTo(target)) { "Could not save the design" }
+        val tmp = File(target.path + ".tmp")
+        try {
+            tmp.writeText(DesignFormat.write(design))
+            if (!tmp.renameTo(target)) throw IOException("Could not save the design")
+        } finally {
+            tmp.delete() // nothing there after a rename
+        }
         refresh(context)
         ShowSettings(context).designSaved(name)
         name
@@ -59,10 +65,10 @@ object Designs {
     }
 
     /** A copy named after its title, to share (through the app's FileProvider): `designs/shared/<title>.json`. */
-    fun shareable(context: Context, saved: SavedDesign): File {
+    suspend fun shareable(context: Context, saved: SavedDesign): File = withContext(Dispatchers.IO) {
         val name = saved.title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "Design" }
         val out = File(File(dir(context), "shared").apply { deleteRecursively(); mkdirs() }, "$name.${DesignFormat.EXTENSION}")
         file(context, saved.id).copyTo(out, overwrite = true)
-        return out
+        out
     }
 }

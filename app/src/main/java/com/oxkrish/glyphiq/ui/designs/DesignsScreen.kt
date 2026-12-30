@@ -2,7 +2,6 @@ package com.oxkrish.glyphiq.ui.designs
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,11 +72,13 @@ fun DesignsScreen(glyph: GlyphController, onBack: () -> Unit) {
     val settings = remember { ShowSettings(context) }
     var pickedId by remember { mutableStateOf(settings.design) }
     var editing by remember { mutableStateOf<DesignEditor?>(null) }
+    // Goes on with a drawing that was left unsaved.
+    LaunchedEffect(Unit) { editing = DesignDraft.resume(context, glyph.matrix) }
 
     editing?.let { editor ->
         DesignEditorScreen(editor, glyph, step = true, onClose = { editing = null }, onSave = {
             scope.launch {
-                pickedId = editor.save(context)
+                pickedId = editor.save(context) ?: return@launch
                 editing = null
             }
         })
@@ -105,7 +108,7 @@ private fun DesignLibrary(
     // The player (and Home's switch) plays the shown pick; a playing design switches at once.
     LaunchedEffect(picked?.id) { if (picked != null) settings.design = picked.id }
 
-    fun keep(design: GlyphDesign) = scope.launch { onPick(Designs.save(context, design)) }
+    fun keep(design: GlyphDesign) = scope.launch { context.orSay("Couldn't save the design. Is the storage full?") { Designs.save(context, design) }?.let(onPick) }
 
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -196,7 +199,7 @@ private fun DesignTile(saved: SavedDesign, picked: Boolean, modifier: Modifier, 
     Column(
         modifier.clip(shape)
             .pickedBorder(picked, shape)
-            .clickable(onClickLabel = "Pick", onClick = onClick)
+            .selectable(picked, role = Role.RadioButton, onClick = onClick)
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

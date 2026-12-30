@@ -45,8 +45,10 @@ class DesignEditor(val id: String?, private val original: GlyphDesign) {
 
     val changed: Boolean get() = design != original
 
-    /** Keeps the design in the library (as a new one when [id] is null) and returns its id. */
-    suspend fun save(context: Context): String = Designs.save(context, design, id)
+    /** Keeps the design in the library (as a new one when [id] is null) and returns its id; null (and a message) if it couldn't. */
+    suspend fun save(context: Context): String? =
+        context.orSay("Couldn't save the design. Is the storage full?") { Designs.save(context, design, id) }?.also { DesignDraft.clear(context) }
+
     val current: DesignFrame get() = design.frames[frame]
 
     private var last: Pair<Int, Int>? = null

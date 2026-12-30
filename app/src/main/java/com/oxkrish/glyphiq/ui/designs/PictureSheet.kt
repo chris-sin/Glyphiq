@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,8 +29,13 @@ import com.glyphiq.core.design.DesignPictures
 import com.glyphiq.core.design.GlyphDesign
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.design.DesignPictures.PictureLook
+import com.glyphiq.core.render.GlyphFrame
+import com.glyphiq.core.ringtone.EffectValues
 import com.oxkrish.glyphiq.design.Imported
+import com.oxkrish.glyphiq.ui.GlyphSurfacePreview
 import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * A picture or GIF on its way into the library: the same look settings as video lights (style,
@@ -39,7 +45,12 @@ import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
 fun PictureSheet(picture: Imported.Picture, surface: MatrixSurface, onClose: () -> Unit, onSave: (GlyphDesign) -> Unit) {
     var values by remember { mutableStateOf(PictureLook.defaults()) }
     var title by remember { mutableStateOf(picture.title) }
-    val design = remember(values) { GlyphDesign(surface, DesignPictures.frames(picture.cells, picture.ms, surface, values)) }
+    // Off the main thread: a GIF has up to a thousand frames. The one before stays up meanwhile.
+    val made by produceState<Pair<EffectValues, GlyphDesign>?>(null, values) {
+        val v = values
+        value = withContext(Dispatchers.Default) { v to GlyphDesign(surface, DesignPictures.frames(picture.cells, picture.ms, surface, v)) }
+    }
+    val design = made?.second
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -47,14 +58,18 @@ fun PictureSheet(picture: Imported.Picture, surface: MatrixSurface, onClose: () 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(if (picture.cells.size > 1) "New design from a GIF" else "New design from a picture", style = MaterialTheme.typography.titleLarge)
-            DesignMatrix(design, Modifier.widthIn(max = 260.dp).align(Alignment.CenterHorizontally))
+            val face = Modifier.widthIn(max = 260.dp).align(Alignment.CenterHorizontally)
+            if (design != null) DesignMatrix(design, face) else GlyphSurfacePreview(GlyphFrame.blank(surface), face)
             DesignNameField(title, { title = it })
             EffectSettingsCard(
                 PictureLook, values,
                 onParam = { key, v -> values = values.with(key, v) },
                 onReset = { values = PictureLook.defaults() },
             )
-            Button(onClick = { onSave(design.copy(meta = DesignMeta(title = title.trim()))) }, Modifier.fillMaxWidth()) { Text("Save") }
+            Button(
+                onClick = { design?.let { onSave(it.copy(meta = DesignMeta(title = title.trim()))) } },
+                Modifier.fillMaxWidth(), enabled = made?.first === values,
+            ) { Text("Save") }
         }
     }
 }
