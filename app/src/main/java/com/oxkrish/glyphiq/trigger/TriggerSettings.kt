@@ -24,7 +24,6 @@ import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.ChargingScene
-import java.util.Calendar
 
 /** What the triggers do. Prefs `triggers`; never holds notification content, only package names, and keywords and names the user typed. */
 class TriggerSettings(context: Context) {
@@ -122,26 +121,12 @@ class TriggerSettings(context: Context) {
 
     /** True when the schedule keeps lights dark now (people marked "always" aside). */
     fun inQuietHours(nowMs: Long = System.currentTimeMillis()): Boolean = when (scheduleMode) {
-        SCHEDULE_QUIET -> inWindow(nowMs)
-        SCHEDULE_ONLY -> !inWindow(nowMs)
+        SCHEDULE_QUIET -> scheduleWindow.contains(nowMs)
+        SCHEDULE_ONLY -> !scheduleWindow.contains(nowMs)
         else -> false
     }
 
-    /** Inside the schedule's window on one of its days. An overnight window belongs to the day it starts. */
-    private fun inWindow(nowMs: Long): Boolean {
-        val c = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-        val today = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
-        val yesterday = (today + 6) % 7
-        fun on(day: Int) = scheduleDays and (1 shl day) != 0
-        return when {
-            quietFrom == quietTo -> on(today) // all day
-            quietFrom < quietTo -> on(today) && m in quietFrom until quietTo
-            m >= quietFrom -> on(today)
-            m < quietTo -> on(yesterday)
-            else -> false
-        }
-    }
+    private val scheduleWindow get() = ScheduleWindow(quietFrom, quietTo, scheduleDays)
 
     /** Apps whose notifications light up (with [allApps] off). */
     var apps by prefs.stringSet("apps")

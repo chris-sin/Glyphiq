@@ -1,22 +1,28 @@
 package com.oxkrish.glyphiq.trigger
 
-import android.os.Handler
-import android.os.Looper
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.service.notification.NotificationListenerService
 import android.util.Log
+import androidx.core.content.ContextCompat
+import com.oxkrish.glyphiq.glyph.WakeAlarm
 
 /**
  * Lights that play again while their notification is still there and the phone lies unused:
  * every [TriggerSettings.remindEvery] minutes, for at most [TriggerSettings.REMIND_FOR_MS].
- * Several waiting take turns (up to three a round). Using the phone clears them: you've seen it.
+ * Several waiting take turns (up to three a round). Unlocking the phone clears them: you've seen it.
  * Main thread only.
  */
 internal class NotificationReminders(private val listener: NotificationListenerService) {
     private class Waiting(val since: Long, val always: Boolean, val make: LightMaker)
 
-    private val handler = Handler(Looper.getMainLooper())
     private val waiting = LinkedHashMap<String, Waiting>()
-    private val tick = Runnable { round() }
+    private val alarm = WakeAlarm(listener, "remind", ::round)
+
+    /** Registered while something waits. */
+    private var unlocks: BroadcastReceiver? = null
 
     /** Remembers the light [make] of notification [key]; [always] = it may play in quiet hours. */
     fun add(key: String, always: Boolean, make: LightMaker) {
@@ -25,21 +31,28 @@ internal class NotificationReminders(private val listener: NotificationListenerS
         waiting.remove(key)
         waiting[key] = Waiting(System.currentTimeMillis(), always, make)
         if (waiting.size > 10) waiting.remove(waiting.keys.first())
-        schedule(every)
+        watchUnlocks()
+        alarm.set(every * MINUTE)
     }
 
     fun remove(key: String) {
-        if (waiting.remove(key) != null && waiting.isEmpty()) handler.removeCallbacks(tick)
+        if (waiting.remove(key) != null && waiting.isEmpty()) clear()
     }
 
     fun clear() {
         waiting.clear()
-        handler.removeCallbacks(tick)
+        alarm.cancel()
+        unlocks?.let(listener::unregisterReceiver)
+        unlocks = null
     }
 
-    private fun schedule(everyMin: Int) {
-        handler.removeCallbacks(tick)
-        handler.postDelayed(tick, everyMin * 60_000L)
+    private fun watchUnlocks() {
+        if (unlocks != null) return
+        unlocks = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = clear()
+        }
+        // Exported, as in EventMonitor: System UI sends this protected broadcast, not the system itself.
+        ContextCompat.registerReceiver(listener, unlocks, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun round() {
@@ -50,12 +63,16 @@ internal class NotificationReminders(private val listener: NotificationListenerS
         // Only what's still in the shade.
         val active = runCatching { listener.activeNotifications.map { it.key }.toSet() }.getOrNull()
         if (active != null) waiting.keys.retainAll(active)
-        if (waiting.isEmpty()) return
+        if (waiting.isEmpty()) return clear()
         if (!TriggerPlayer.holding) {
             val due = waiting.values.toList().takeLast(3).filter { !s.inQuietHours(now) || it.always }
             due.forEach { TriggerPlayer.play(listener, it.make) }
             Log.d(TAG, "Reminder: ${due.size} of ${waiting.size} waiting")
         }
-        schedule(s.remindEvery)
+        alarm.set(s.remindEvery * MINUTE)
+    }
+
+    private companion object {
+        const val MINUTE = 60_000L
     }
 }
