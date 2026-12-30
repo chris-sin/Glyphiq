@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.ProgressBar
+import android.widget.RemoteViews
 import androidx.core.view.descendants
 import androidx.core.view.isVisible
 import com.glyphiq.core.progress.Distance
@@ -28,8 +29,11 @@ internal val Notification.underWay: Boolean
 internal fun Notification.progress(context: Context): Reading? {
     if (flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
     val e = extras ?: return null
-    share(e.getInt(Notification.EXTRA_PROGRESS), e.getInt(Notification.EXTRA_PROGRESS_MAX), e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
-        ?.let { return it.takeIf { underWay || it.share < 1f }?.copy(left = if (category == Notification.CATEGORY_NAVIGATION) words() as? Reading.Left else null) } // a finished one left behind is over
+    val bar = share(e.getInt(Notification.EXTRA_PROGRESS), e.getInt(Notification.EXTRA_PROGRESS_MAX), e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+    if (bar != null) {
+        if (!underWay && bar.share >= 1f) return null // a finished one left behind is over
+        return if (category == Notification.CATEGORY_NAVIGATION) bar.copy(left = words() as? Reading.Left) else bar
+    }
     if (!underWay) return null
     if (e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN)) {
         return countdown(`when` - System.currentTimeMillis())
@@ -54,12 +58,33 @@ private fun Notification.metric(context: Context): Reading? {
 
 /** Clock apps often draw their own notification: build it unseen, as the shade does, and look for a countdown or a bar. */
 @Suppress("DEPRECATION") // the only way to an app's own layout
-private fun Notification.ownLayout(context: Context): Reading? = listOfNotNull(bigContentView, contentView).firstNotNullOfOrNull { remote ->
-    val views = runCatching { remote.apply(context, FrameLayout(context)) }.getOrNull() ?: return@firstNotNullOfOrNull null
-    val all = (sequenceOf(views) + ((views as? ViewGroup)?.descendants ?: emptySequence())).filter(View::isVisible).toList()
-    all.firstNotNullOfOrNull { v -> (v as? Chronometer)?.takeIf { it.isCountDown }?.let { countdown(it.base - SystemClock.elapsedRealtime()) } }
-        ?: all.firstNotNullOfOrNull { v -> (v as? ProgressBar)?.let { share(it.progress, it.max, it.isIndeterminate) } }
+private fun Notification.ownLayout(context: Context): Reading? = listOfNotNull(bigContentView, contentView).firstNotNullOfOrNull { read(it, context) }
+
+private fun read(remote: RemoteViews, context: Context): Reading? {
+    val layout = remote.`package` + remote.layoutId
+    val now = SystemClock.elapsedRealtime()
+    if (now < (gaugeless[layout] ?: 0L)) return null
+    val views = runCatching { remote.apply(context, FrameLayout(context)) }.getOrNull() ?: return null
+    val gauges = (sequenceOf(views) + ((views as? ViewGroup)?.descendants ?: emptySequence())).filter { it is Chronometer || it is ProgressBar }.toList()
+    if (gauges.isEmpty()) {
+        if (gaugeless.size > 50) gaugeless.clear()
+        gaugeless[layout] = now + GAUGELESS_MS
+        return null
+    }
+    val shown = gauges.filter(View::seen)
+    return shown.firstNotNullOfOrNull { v -> (v as? Chronometer)?.takeIf { it.isCountDown }?.let { countdown(it.base - now) } }
+        ?: shown.firstNotNullOfOrNull { v -> (v as? ProgressBar)?.let { share(it.progress, it.max, it.isIndeterminate) } }
 }
+
+/** Neither it nor what it is in is hidden. */
+private val View.seen: Boolean get() = generateSequence(this) { it.parent as? View }.all { it.isVisible }
+
+/**
+ * Layouts without a bar or a countdown, and until when to believe it (elapsed ms): building one takes the
+ * main thread's time, and a music app may post many a minute. Not for good: an app can add views to a layout. Main thread only.
+ */
+private val gaugeless = HashMap<String, Long>()
+private const val GAUGELESS_MS = 60_000L
 
 /** How far the next turn is: directions start their title with it. */
 internal fun Notification.distance(): Distance? =

@@ -61,17 +61,30 @@ class ProgressTest(phone: String) : OnEveryPhone(phone) {
     @Test
     fun `a timer whose notification was away carries on, a new one starts empty`() {
         post("t", timer(60_000), 0)
-        board.remove("t")
+        board.remove("t", 0)
         assertNull(board.top(0) { true })
         post("t", timer(30_000), 30_000)
         assertEquals(0.5f, level(30_000), 0.01f)
         assertEquals(timer(30_000), board.top(0) { true }!!.left(30_000))
-        board.remove("t")
+        board.remove("t", 30_000)
         post("t", Reading.Left(20_000, ticking = false, exact = true), 60_000) // paused meanwhile
         assertEquals(40 / 60f, level(90_000), 0.01f)
-        board.remove("t")
+        board.remove("t", 90_000)
         post("t", timer(45_000), 100_000) // another one
         assertEquals(0f, level(100_000), 0.01f)
+    }
+
+    @Test
+    fun `a shorter timer under the same key starts empty after one long gone or at its end`() {
+        val day = 24 * 3_600_000L
+        post("t", timer(1_800_000), 0)
+        board.remove("t", 10_000) // cancelled
+        post("t", timer(300_000), day)
+        assertEquals(0f, level(day), 0.01f)
+        post("u", timer(600_000), day + 1)
+        board.remove("u", day + 1 + 600_000) // rang, then dismissed
+        post("u", timer(300_000), day + 660_000)
+        assertEquals(0f, level(day + 660_000), 0.01f)
     }
 
     @Test
@@ -91,7 +104,7 @@ class ProgressTest(phone: String) : OnEveryPhone(phone) {
         post("b", Reading.Done(0.3f), 2)
         assertEquals("nav", board.top(0) { true }?.key)
         assertEquals("b", board.top(0) { it != "app.nav" }?.key)
-        board.remove("b")
+        board.remove("b", 3)
         assertEquals("a", board.top(0) { it != "app.nav" }?.key)
         assertNull(board.top(0) { false })
         post("c", null, 3)
@@ -193,6 +206,32 @@ class ProgressTest(phone: String) : OnEveryPhone(phone) {
                 assertTrue("$e reaches $far", far <= 9.9)
             }
         }
+    }
+
+    @Test
+    fun `one that stands still for too long goes, and is back when it moves`() {
+        val limit = 15 * 60_000L
+        fun shown(now: Long) = board.top(now, limit) { true }?.key
+        post("d", Reading.Done(0.4f), 0)
+        post("d", Reading.Done(0.4f), 10 * 60_000L) // posted again, no further
+        assertEquals("d", shown(limit - 1))
+        assertNull(shown(limit))
+        post("d", Reading.Done(0.41f), limit + 1)
+        assertEquals("d", shown(limit + 1))
+        board.remove("d", limit + 2)
+
+        post("t", timer(3 * limit), 0)
+        assertEquals("a running timer moves by itself", "t", shown(2 * limit))
+        post("t", null, 2 * limit) // paused
+        assertEquals("t", shown(3 * limit - 1))
+        assertNull(shown(3 * limit))
+        post("t", timer(limit), 4 * limit)
+        assertEquals("t", shown(4 * limit))
+        board.remove("t", 4 * limit)
+
+        board.update("n", "app.n", true, Reading.Left(limit, false), 0, Distance("300", "M"))
+        board.update("n", "app.n", true, Reading.Left(limit, false), limit - 1, Distance("280", "M"))
+        assertEquals("the next turn came closer", "n", shown(limit))
     }
 
     @Test

@@ -17,6 +17,8 @@ import com.oxkrish.glyphiq.ui.AppsPanel
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.NotificationAccessPanel
 import com.oxkrish.glyphiq.ui.TriggerPage
+import com.oxkrish.glyphiq.ui.components.ChoiceRow
+import com.oxkrish.glyphiq.ui.components.DefaultSlider
 import com.oxkrish.glyphiq.ui.components.GroupPanel
 import com.oxkrish.glyphiq.ui.components.Help
 import com.oxkrish.glyphiq.ui.components.InfoNote
@@ -29,6 +31,7 @@ import com.oxkrish.glyphiq.ui.components.rememberSetting
 import com.oxkrish.glyphiq.ui.components.settingsTarget
 import com.oxkrish.glyphiq.ui.rememberInstalledApps
 import com.oxkrish.glyphiq.ui.rememberSampleIcon
+import kotlin.math.roundToInt
 
 internal const val PROGRESS_SUMMARY = "Timers, directions and downloads"
 
@@ -40,6 +43,7 @@ fun ProgressScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame(
     val access = rememberOnResume { Triggers.hasNotificationAccess(context) }
     var on by remember { mutableStateOf(s.lights(PROGRESS)) }
     var screenOff by rememberSetting(s::progressScreenOff)
+    var stillFor by rememberSetting(s::progressStillFor)
     var allApps by rememberSetting(s::progressAllApps)
     var apps by rememberSetting(s::progressApps)
     var except by rememberSetting(s::progressExcept)
@@ -68,6 +72,8 @@ fun ProgressScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame(
             }
             TileDivider()
             SwitchRow("Only with the screen off", "Dark while you're using the phone", screenOff) { screenOff = it }
+            TileDivider()
+            StillSlider(stillFor) { stillFor = it }
         }
 
         SectionLabel("Light effect", Modifier.settingsTarget(pane))
@@ -89,11 +95,29 @@ fun ProgressScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame(
             }
         }
         InfoNote(
-            "It stays until the app is done. Your other lights play over it, then it comes back; a Glyph Toy you have " +
+            "It stays until the app is done, or stands still for ${minutesText(stillFor)}. Your other lights play over it, then it comes back; a Glyph Toy you have " +
                 "open and Nothing's own lights go first.",
         )
     }
 }
+
+/** How long a light may stand still, in Android's screen timeout steps. */
+@Composable
+private fun StillSlider(minutes: Int, onChange: (Int) -> Unit) {
+    val steps = TriggerSettings.PROGRESS_STILL
+    fun at(m: Int) = steps.indexOf(m).coerceAtLeast(0).toFloat()
+    ChoiceRow(
+        "Stuck progress",
+        "After ${minutesText(minutes)} without a change, the light goes off to save battery. It comes back as soon as something moves. A running timer always counts as moving.",
+    ) {
+        DefaultSlider(
+            "Turn off after", at(minutes), at(TriggerSettings.PROGRESS_STILL_DEFAULT), 0f..steps.lastIndex.toFloat(), minutesText(minutes),
+            { onChange(steps[it.roundToInt()]) }, step = 1f,
+        )
+    }
+}
+
+private fun minutesText(m: Int) = if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "${m / 60} hours"
 
 private val ProgressHelp = Help(
     PROGRESS.title,
@@ -108,6 +132,8 @@ private val ProgressHelp = Help(
         "fireworks, rings or nothing, and how long it stays. It is the same for every light effect. A Focus timer toy has its own.",
     "Which apps" to "Any app whose notification shows a progress bar, a countdown, a percentage or the time left. Some " +
         "apps show none of these, and then there is nothing to read.",
+    "When it stands still" to "A paused timer or a stuck download would keep the back lit for nothing. Stuck progress sets how " +
+        "long that may last, from 2 minutes to 2 hours. The light comes back when it moves again.",
     "Several at once" to "Directions come first, then whatever started last.",
     "Time left" to "Apps say how long is left, not how long it was, so a gauge starts empty when Glyphiq first sees it.",
     "Music and animations" to "While something is under way it covers the Music visualizer and Live animation. Leave out " +

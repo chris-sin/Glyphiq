@@ -28,10 +28,14 @@ object TriggerPlayer {
     /** The matrix [scene] was made for: it keeps it to its end, even if another phone is simulated meanwhile. */
     private var sceneSurface: MatrixSurface? = null
 
-    // The held light's key (a call's notification key, an event's id), its maker and its scene once playing.
+    /** What lasts now (a call, the torch), by key, the last one on top; those under it show again when it is over. */
+    private val holds = LinkedHashMap<String, LightMaker>()
+
+    // The top one's key (a call's notification key, an event's id), its maker and its scene once playing.
     private var heldKey: String? = null
     private var heldMake: LightMaker? = null
     private var held: OneShotScene? = null
+    private var heldComesBack = true
 
     /** The light under all others ([rest]): it plays whenever nothing else does. */
     private var resting: LightMaker? = null
@@ -70,18 +74,18 @@ object TriggerPlayer {
     /**
      * Shows a light at once, cutting short any other (they wait behind it), for as long as
      * something lasts: until [release] with the same [key], or its own end. Holding the same key
-     * again does nothing.
+     * again does nothing. A light it covers that was held too shows again after, if it [comesBack].
      */
-    fun hold(context: Context, key: String, make: LightMaker) {
+    fun hold(context: Context, key: String, comesBack: Boolean = true, make: LightMaker) {
         val app = context.applicationContext
         handler.post {
             if (heldKey == key) return@post
+            if (!heldComesBack) holds.remove(heldKey)
             heldMake?.let { queue.remove(it) }
-            heldKey = key
-            heldMake = make
-            held = null
-            holding = true
-            queue.addFirst(make)
+            holds.remove(key)
+            holds[key] = make
+            heldComesBack = comesBack
+            top()
             val f = connect(app)
             cut()
             if (f.surface != null) next()
@@ -129,17 +133,30 @@ object TriggerPlayer {
 
     /** What [key] held is over: its light fades out (or is dropped if it hasn't started). */
     fun release(key: String) = handler.post {
-        if (heldKey != key) return@post
+        if (heldKey != key) {
+            holds.remove(key)
+            return@post
+        }
         heldMake?.let { queue.remove(it) }
         held?.onEvent(GlyphEvent.End(SystemClock.uptimeMillis() - startedAt))
         unhold()
     }
 
+    /** The top held light is over: the one under it is next. */
     private fun unhold() {
-        heldKey = null
-        heldMake = null
+        holds.remove(heldKey)
+        heldComesBack = true
+        top()
+    }
+
+    /** Puts the last of [holds] first in line. */
+    private fun top() {
+        val last = holds.entries.lastOrNull()
+        heldKey = last?.key
+        heldMake = last?.value
         held = null
-        holding = false
+        holding = last != null
+        heldMake?.let(queue::addFirst)
     }
 
     private fun connect(app: Context): MatrixFeed {

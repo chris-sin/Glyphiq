@@ -20,15 +20,24 @@ class Progress internal constructor(val key: String, val app: String, private va
     private var left = 0L
 
     private var readAt = 0L
+
+    /** When its notification went ([ProgressBoard.remove]). */
+    internal var awayAt = 0L
     private var exact = false
+
+    /** When what it says last changed (the part done, the time left, the next turn). */
+    private var changedAt = since
 
     /** The way to the next turn (directions). */
     var distance: Distance? = null
-        internal set
+        private set
 
     /** It moves without a new notification. */
     var ticking = false
         private set
+
+    /** How long it has stood still at [now]: a running countdown never does. */
+    fun stillFor(now: Long): Long = if (ticking) 0 else (now - changedAt).coerceAtLeast(0)
 
     private fun leftAt(now: Long) = (if (ticking) left - (now - readAt) else left).coerceAtLeast(0)
 
@@ -46,7 +55,14 @@ class Progress internal constructor(val key: String, val app: String, private va
     }
 
     /** [back]: it [carriesOn] after being away, so it is as long as it was. */
-    internal fun read(r: Reading, now: Long, back: Boolean = false) {
+    internal fun read(r: Reading, distance: Distance?, now: Long, back: Boolean = false) {
+        val before = listOf(ticking, level(now), left(now), this.distance)
+        this.distance = distance
+        take(r, now, back)
+        if (back || before != listOf(ticking, level(now), left(now), distance)) changedAt = now
+    }
+
+    private fun take(r: Reading, now: Long, back: Boolean) {
         when (r) {
             is Reading.Done -> {
                 done = r.share.coerceIn(0f, 1f)
@@ -82,6 +98,7 @@ class Progress internal constructor(val key: String, val app: String, private va
 
     /** Holds still: a paused timer, directions being worked out again. */
     internal fun hold(now: Long) {
+        if (ticking) changedAt = now
         left = leftAt(now)
         readAt = now
         ticking = false
@@ -108,29 +125,39 @@ class ProgressBoard {
             all[key]?.hold(now)
             return
         }
+        away.values.removeAll { now - it.awayAt > AWAY_MS }
         val back = away.remove(key)?.takeIf { it.carriesOn(reading, now) }
-        all.getOrPut(key) { back ?: Progress(key, app, navigation, now) }.let {
-            it.read(reading, now, back != null)
-            it.distance = distance
-        }
+        all.getOrPut(key) { back ?: Progress(key, app, navigation, now) }.read(reading, distance, now, back != null)
     }
 
     operator fun get(key: String): Progress? = all[key]
 
     companion object {
+        /** Away longer than this, a timer under the same key is another one: clock apps use one key for all. */
+        private const val AWAY_MS = 10 * 60_000L
+
         /** Whether [app] lights the matrix for its own progress (Nothing's Glyph app, with its Glyph Timer): ours would hide it. */
         fun hasOwnLight(app: String) = app == "com.nothing.glyph"
     }
 
-    fun remove(key: String): Progress? = all.remove(key)?.also { away[key] = it }
+    fun remove(key: String, now: Long): Progress? = all.remove(key)?.also {
+        // One at its end can't come back: the next is a new one.
+        if (it.left(now) == null || it.ended(now)) return@also
+        it.awayAt = now
+        away[key] = it
+    }
 
     fun clear() {
         all.clear()
         away.clear()
     }
 
-    /** A countdown at its end is over: its app may keep the notification up while it rings. */
-    fun top(now: Long, allowed: (app: String) -> Boolean): Progress? = all.values.filter { allowed(it.app) && !it.ended(now) }.maxWithOrNull(Progress.ORDER)
+    /**
+     * The one to show. A countdown at its end is over (its app may keep the notification up while it
+     * rings), and one that stood still for [stillMs] has stalled: it is back as soon as it moves.
+     */
+    fun top(now: Long, stillMs: Long = Long.MAX_VALUE, allowed: (app: String) -> Boolean): Progress? =
+        all.values.filter { allowed(it.app) && !it.ended(now) && it.stillFor(now) < stillMs }.maxWithOrNull(Progress.ORDER)
 }
 
 /** Progress that is only in words: "45 %", "12 min", "1 hr 5 min", "170 m". */

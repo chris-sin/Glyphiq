@@ -73,14 +73,23 @@ internal fun eventLooks(s: TriggerSettings, e: PhoneEvent): EventLooks<*> = when
 /** Progress indicators' looks, previewed with a sample app's [icon]. */
 internal fun progressLooks(s: TriggerSettings, icon: IntArray?): EventLooks<*> {
     val tiles = progressTiles(icon)
-    // The preview plays what the setting changed last is about, and shows it soon.
-    var last: Pair<VolumeLook, EffectValues>? = null
-    var shown = ProgressDemo.Sample.TIMER to false
-    return EventLooks(s, PhoneEvent.PROGRESS, ProgressLooks.all, tiles, s.progressLook(), scene = tiles.make, sample = { look, values ->
-        last?.takeIf { it.first === look }?.let { ProgressDemo.showing(it.second, values) }?.let { shown = it }
-        last = look to values
-        ProgressDemo.sample(shown.first, look, values, icon, shown.second)
-    })
+    val sample = LastChanged(icon)
+    return EventLooks(s, PhoneEvent.PROGRESS, ProgressLooks.all, tiles, s.progressLook(), scene = tiles.make, sample = sample::scene)
+}
+
+/** The page's preview plays what the setting changed last is about (a timer, directions...), and shows it soon. It remembers what it played before. */
+private class LastChanged(private val icon: IntArray?) {
+    private var look: VolumeLook? = null
+    private var values: EffectValues? = null
+    private var shown = ProgressDemo.Sample.TIMER to false
+
+    fun scene(look: VolumeLook, values: EffectValues): OneShotScene {
+        val before = this.values
+        if (this.look === look && before != null) ProgressDemo.showing(before, values)?.let { shown = it }
+        this.look = look
+        this.values = values
+        return ProgressDemo.sample(shown.first, look, values, icon, shown.second)
+    }
 }
 
 private fun progressTiles(icon: IntArray?) = GaugeTiles("progress") { look, values -> ProgressDemo.sample(ProgressDemo.Sample.TIMER, look, values, icon) }

@@ -229,6 +229,8 @@ class TriggerSettings(context: Context) {
     var progressAllApps by prefs.boolean("progress_all_apps", true)
     var progressExcept by prefs.stringSet("progress_apps_except")
     var progressScreenOff by prefs.boolean("progress_screen_off")
+    /** Minutes a progress light may stand still before it goes ([PROGRESS_STILL]); it is back when it moves. */
+    var progressStillFor by prefs.int(KEY_PROGRESS_STILL, PROGRESS_STILL_DEFAULT)
     fun progressFrom(pkg: String): Boolean = if (progressAllApps) pkg !in progressExcept else pkg in progressApps
 
     /** The Volume page's one-time note on when its light starts has been read. */
@@ -304,6 +306,11 @@ class TriggerSettings(context: Context) {
     companion object {
         /** What the prefs of Progress indicators start with. */
         val PROGRESS_KEYS = Regex("(event_)?progress")
+
+        const val KEY_PROGRESS_STILL = "progress_still_min"
+        /** The choices for [progressStillFor], as Android's own screen timeout steps. */
+        val PROGRESS_STILL = listOf(2, 5, 10, 15, 30, 60, 120)
+        const val PROGRESS_STILL_DEFAULT = 15
 
         const val SHOW_WHO_APP = 0
         const val SHOW_WHO = 1

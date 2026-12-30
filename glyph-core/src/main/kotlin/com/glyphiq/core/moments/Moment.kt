@@ -248,7 +248,7 @@ class MomentFrame internal constructor(
 
 /**
  * A moment light playing [look] with [values] for [moment]. A call plays until a
- * [GlyphEvent.End] (answered, declined or missed), then fades out (at most [MAX_MS]); a
+ * [GlyphEvent.End] (answered, declined or missed), then fades out (at most [MAX_MS], unless it is [lasting]); a
  * notification plays the look's pass "Plays" times, fading in and out.
  */
 class MomentScene(
@@ -257,6 +257,8 @@ class MomentScene(
     val moment: Moment,
     /** The matrix it will play on: its size sets the name layouts and so how long a pass takes. */
     surface: MatrixSurface = MatrixSurface(MatrixCanvas.DESIGN_SIZE),
+    /** Stays until its [GlyphEvent.End], however long that takes (the torch, being on a call). */
+    private val lasting: Boolean = false,
 ) : MatrixScene(), OneShotScene {
     override val id = if (moment.kind == MomentKind.CALL) "call" else "notify"
     override val title = if (moment.kind == MomentKind.CALL) "Call" else "Notification"
@@ -274,7 +276,7 @@ class MomentScene(
     override val durationMs: Long
         get() = when {
             moment.kind == MomentKind.NOTIFICATION -> playMs
-            endAt == NEVER -> MAX_MS
+            endAt == NEVER -> if (lasting) Long.MAX_VALUE else MAX_MS
             else -> endAt + ends.outMs
         }
 
@@ -294,7 +296,7 @@ class MomentScene(
             // Its own version for a small matrix.
         } else if (look.drawnAtDesignSize) canvas.drawnAtDesignSize { look.draw(it, lt, frame) } else look.draw(canvas, lt, frame)
         val gain = look.finishFrame(canvas, values)
-        val ending = moment.kind == MomentKind.NOTIFICATION || endAt != NEVER
+        val ending = durationMs <= MAX_MS || endAt != NEVER
         canvas.transition(ends, t, if (ending) durationMs - t else null, gain)
     }
 
