@@ -102,7 +102,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
                 running = running,
                 supported = offBack == null,
                 onStart = {
-                    glyph.setMirroring(false)
+                    glyph.clearGlyphs()
                     askAudioThenStart()
                 },
                 onStop = { LiveVisualizer.stop(context) },
@@ -120,7 +120,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
             }.takeIf { !batteryOk },
             Allow(Icons.Filled.Notifications, "Notification access", "Lets album art effects show the cover of what's playing. Without it they draw a sun.") {
                 context.openNotificationAccess()
-            }.takeIf { !coverOk && effect.category == EffectCategory.COVER },
+            }.takeIf { !coverOk && effect.category == EffectCategory.COVER && !effect.ownPicture },
         ))
 
         // The music the visualizer hears, for the effect browser (published only while collected).

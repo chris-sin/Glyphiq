@@ -9,6 +9,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -16,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
+import com.glyphiq.core.moments.MomentLook
+import com.oxkrish.glyphiq.trigger.GlyphNotificationListener
 import com.oxkrish.glyphiq.trigger.TriggerSettings
 import com.oxkrish.glyphiq.trigger.Triggers
 import com.oxkrish.glyphiq.ui.components.ChipRow
@@ -54,6 +57,7 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
     var keywords by rememberSetting(s::keywords)
     var people by rememberSetting(s::people)
     val installed = rememberInstalledApps()
+    val appLooks = remember { mutableStateMapOf<String, MomentLook?>() } // those changed here
     val surface = glyph.matrix
     // The preview's sample: a message from Alex in Glyphiq (its icon as the app's), shown as "What it shows" says.
     val icon = rememberSampleIcon(surface)
@@ -115,8 +119,15 @@ fun NotificationLightsScreen(glyph: GlyphController, onBack: () -> Unit) = SubSc
             onAll = { allApps = it },
             onApps = { apps = it },
             onExcept = { except = it },
-            s = s,
-        )
+            allNote = "Silent and ongoing notifications never light up.",
+            recentTitle = "Recently notified",
+            recent = GlyphNotificationListener.Recent::apps,
+        ) { pkg ->
+            NotificationLookMenu(if (pkg in appLooks) appLooks[pkg] else s.appLook(pkg)) {
+                s.setAppLook(pkg, it)
+                appLooks[pkg] = it
+            }
+        }
 
         SectionLabel("People and groups")
         PeoplePanel(people, s) { people = it }

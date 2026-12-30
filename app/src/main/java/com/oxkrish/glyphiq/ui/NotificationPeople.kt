@@ -173,7 +173,7 @@ private fun PersonModal(name: String, s: TriggerSettings, onRemove: () -> Unit, 
     var look by remember { mutableStateOf(s.personLook(name)) }
     var always by remember { mutableStateOf(s.personAlways(name)) }
     NothingModal(name, "Messages from this person or chat, in any app.", onBack = onClose) {
-        LookMenu(look) {
+        NotificationLookMenu(look) {
             look = it
             s.setPersonLook(name, it)
         }

@@ -79,16 +79,15 @@ internal object CallLooks {
     }
 
     val handset = own(
-        "call-handset", "Handset", "A receiver with sound waves flowing gently out of it",
+        "call-handset", "Handset", "A receiver with sound waves flowing gently out of its earpiece",
         EffectParam("waves", "Waves", 1f, 3f, 2f, 1f),
         small = CallLooksSmall::handset,
     ) { c, t, m ->
-        c.receiver(12.0, 13.0, 0.9)
+        c.receiver(9.0, 15.0, 0.9)
         val n = m.num("waves", 2f).toInt()
         for (k in 0 until n) {
-            val r = 6.5 + waveAt(t, 3000, k, n) * 6
-            c.arcStroke(12.0, 12.0, r, 0.05, 0.2, FULL)
-            c.arcStroke(12.0, 12.0, r, 0.55, 0.7, FULL)
+            // To one side only: on both they read as rings round it.
+            c.arcStroke(9.0, 15.0, 6.5 + waveAt(t, 3000, k, n) * 9, 0.05, 0.2, FULL)
         }
         c.rim(m.shade(60))
     }

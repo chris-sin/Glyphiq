@@ -12,12 +12,15 @@ import com.glyphiq.core.moments.Moment
 import com.glyphiq.core.moments.MomentKind
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.moments.MomentScene
+import com.glyphiq.core.progress.ProgressBoard
 import com.glyphiq.core.ringtone.EffectValues
+import com.oxkrish.glyphiq.glyph.PhoneLights
 
 /**
  * Notification access: lights the matrix for notifications from the apps the user picked, from
  * the people or group chats they named, or with a keyword they typed; shows who is calling (call
- * lights, from the ringing call's notification, any calling app); and lets Now playing read media
+ * lights, from the ringing call's notification, any calling app); keeps an ongoing one's progress on
+ * the matrix ([ProgressMonitor]); and lets Now playing read media
  * sessions. While connected it also hosts the battery triggers ([TriggerMonitor]), so no
  * foreground service is needed.
  *
@@ -33,60 +36,108 @@ class GlyphNotificationListener : NotificationListenerService() {
     /** When each app (and person) last lit, so a burst lights once. */
     private val lastLit = LinkedHashMap<String, Long>()
 
+    /** The ringing call's notification, while its light is held. */
+    private var ringing: String? = null
+
+    /** Nothing's running Glyph Timers, by notification. */
+    private val phoneTimers = HashSet<String>()
+
     private val reminders = NotificationReminders(this)
 
     override fun onListenerConnected() {
         connected = true
         TriggerMonitor.attach(this, HOST)
+        ProgressMonitor.attach(this)
+        runCatching { activeNotifications }.getOrNull()?.forEach { phoneTimer(it, posted = true) }
         Triggers.sync(this)
     }
 
     override fun onListenerDisconnected() {
         connected = false
+        endCall()
+        phoneTimers.clear()
+        PhoneLights.timer = false
+        EventMonitor.alarmsUnknown()
         TriggerMonitor.detach(HOST)
+        ProgressMonitor.detach()
         Triggers.sync(this)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
+    /**
+     * Notifications come from any app: one that can't be read (a class we don't have in its extras, a
+     * number out of range) must not take the app down, with the visualizer and animations.
+     */
+    private inline fun safely(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Unreadable notification: ${e.javaClass.simpleName}") // its message may hold the notification's text
+        }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) = safely { posted(sbn, rankingMap) }
+
+    private fun posted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         val s = TriggerSettings(this)
         if (sbn.packageName == packageName) return
         EventMonitor.onNotification(sbn, posted = true)
+        phoneTimer(sbn, posted = true)
         val n = sbn.notification
+        if (!n.isCall()) ProgressMonitor.onPosted(sbn)
         if (n.isCall()) {
             call(sbn, rankingMap, s)
             return
         }
+        if (sbn.key == ringing) endCall() // the same notification, no longer a call
         if (!sbn.isOngoing) {
             // For the settings page's suggestions, also while the lights are off (memory only, see Recent).
             Recent.noteApp(sbn.packageName)
             Recent.noteNames(n.names(), n.isMessaging())
         }
-        if (!s.notify || TriggerPlayer.holding) return skip(if (s.notify) "a held light" else "lights off")
-        if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return skip("ongoing or summary")
+        whyNotNow(sbn, rankingMap, s)?.let { return skip(it) }
+        // Who it's from comes first: a person's look wins over the app's, and they may break through the schedule.
+        val person = n.matchPerson(s.people)
+        whyNotFrom(sbn.packageName, person, n, s)?.let { return skip(it) }
+        light(sbn, person, s)
+    }
+
+    /** Why no light plays for [sbn], whoever it is from; null if one may. */
+    private fun whyNotNow(sbn: StatusBarNotification, rankingMap: RankingMap, s: TriggerSettings): String? {
+        val n = sbn.notification
+        if (!s.notify) return "lights off"
+        if (TriggerPlayer.holding) return "a held light"
+        if (sbn.isOngoing || n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_FOREGROUND_SERVICE) != 0) return "ongoing or summary"
 
         // Updates of a notification already shown (progress, edits) don't light up again.
         val now = System.currentTimeMillis()
         val before = seen.put(sbn.key, now)
         if (seen.size > 200) seen.remove(seen.keys.first())
-        if (before != null && (n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || now - before < 3000)) return skip("update")
+        if (before != null && (n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 || now - before < 3000)) return "update"
 
-        val pkg = sbn.packageName
+        if (!passesDnd(sbn, rankingMap)) return "do not disturb"
+        if (s.screenOffOnly && screenOn()) return "screen on"
+        return null
+    }
 
-        if (!passesDnd(sbn, rankingMap)) return skip("do not disturb")
-        if (s.screenOffOnly && screenOn()) return skip("screen on")
-
-        // Who it's from comes first: a person's look wins over the app's, and they may break through the schedule.
-        val person = n.matchPerson(s.people)
-        if (!s.appLights(pkg) && person == null && !n.matchesKeyword(s.keywords)) return skip("not picked")
-        if (s.inQuietHours(now) && (person == null || !s.personAlways(person))) return skip("schedule")
+    /** Why no light plays for [n], from [pkg] and maybe a [person] the user named; null if one does. */
+    private fun whyNotFrom(pkg: String, person: String?, n: Notification, s: TriggerSettings): String? {
+        val now = System.currentTimeMillis()
+        if (!s.appLights(pkg) && person == null && !n.matchesKeyword(s.keywords)) return "not picked"
+        if (s.inQuietHours(now) && (person == null || !s.personAlways(person))) return "schedule"
 
         // A burst (a chat sending ten messages) lights once.
         val burst = pkg + "|" + person.orEmpty()
         val last = lastLit[burst]
-        if (last != null && now - last < BURST_MS) return skip("burst")
+        if (last != null && now - last < BURST_MS) return "burst"
         lastLit[burst] = now
         if (lastLit.size > 100) lastLit.remove(lastLit.keys.first())
+        return null
+    }
 
+    /** Plays the light of [sbn], from [person] or its app, and arms its reminder. */
+    private fun light(sbn: StatusBarNotification, person: String?, s: TriggerSettings) {
+        val n = sbn.notification
+        val pkg = sbn.packageName
         val look = s.lookFor(pkg, person)
         val values = s.momentValues(MomentKind.NOTIFICATION, look)
         // The text looks: as chosen in "What it shows"; who = the person as typed, else the chat or sender.
@@ -106,8 +157,11 @@ class GlyphNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (sbn.notification.isCall()) TriggerPlayer.release(sbn.key)
+        if (sbn.key == ringing) endCall()
+        seen.remove(sbn.key) // posted again it is a new one, and alerts again
         EventMonitor.onNotification(sbn, posted = false)
+        phoneTimer(sbn, posted = false)
+        safely { ProgressMonitor.onRemoved(sbn.key) }
         reminders.remove(sbn.key)
     }
 
@@ -139,13 +193,13 @@ class GlyphNotificationListener : NotificationListenerService() {
         val type = e?.getInt(Notification.EXTRA_CALL_TYPE, 0) ?: 0
         // Call style says it outright; older ones ring with a full-screen intent, or a sound that repeats.
         val insistent = n.insistent
-        val ringing = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null || insistent
+        val incoming = if (type != 0) type == Notification.CallStyle.CALL_TYPE_INCOMING else n.fullScreenIntent != null || insistent
         // Its shape only (never who), so a calling app that doesn't light up can be told apart.
         Log.d(TAG, "Call notification: category ${n.category}, type $type, full screen ${n.fullScreenIntent != null}, " +
-            "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!ringing) "not ringing" else if (!s.calls) "call lights off" else "ringing")
-        if (ringing) Recent.noteCallApp(this, sbn.packageName)
-        if (!ringing || !s.calls) {
-            TriggerPlayer.release(sbn.key)
+            "insistent $insistent, ongoing ${sbn.isOngoing} -> " + if (!incoming) "not ringing" else if (!s.calls) "call lights off" else "ringing")
+        if (incoming) Recent.noteCallApp(this, sbn.packageName)
+        if (!incoming || !s.calls) {
+            if (sbn.key == ringing) endCall()
             return
         }
         if (!passesDnd(sbn, rankingMap)) {
@@ -156,8 +210,20 @@ class GlyphNotificationListener : NotificationListenerService() {
         val full = (person ?: e?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
         val (first, second) = s.callLines(full)
         val look = s.callLook
-        TriggerPlayer.hold(this, sbn.key, momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
+        ringing = sbn.key
+        TriggerPlayer.hold(this, sbn.key, make = momentLight(MomentKind.CALL, look, s.momentValues(MomentKind.CALL, look), first, second, n.smallIcon, s.callRtl))
         Log.d(TAG, "Call light")
+    }
+
+    /** Nothing's Glyph Timer started or is over, by its ongoing notification. */
+    private fun phoneTimer(sbn: StatusBarNotification, posted: Boolean) {
+        val runs = posted && ProgressBoard.hasOwnLight(sbn.packageName) && sbn.isOngoing && sbn.notification.category == Notification.CATEGORY_ALARM
+        if (if (runs) phoneTimers.add(sbn.key) else phoneTimers.remove(sbn.key)) PhoneLights.timer = phoneTimers.isNotEmpty()
+    }
+
+    private fun endCall() {
+        ringing?.let(TriggerPlayer::release)
+        ringing = null
     }
 
     override fun onDestroy() {

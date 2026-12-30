@@ -105,11 +105,12 @@ class MusicSyncTest(phone: String) : OnEveryPhone(phone) {
     fun `every effect follows the music at its defaults`() {
         val failures = ArrayList<String>()
         println("effect                 mean  lit%  hitMove  hitLift  loud/quiet  flash/s | live hitMove hitLift")
-        for (effect in RingtoneEffects.all) {
-            val v = effect.defaults()
-            val rows = render(effect, v, ringtone)
-            val s = stats(effect, rows)
-            val l = stats(effect, render(effect, v, liveFeatures), lag = LIVE_LAG)
+        val only = System.getenv("SYNC_ONLY")?.split(',')
+        val effects = RingtoneEffects.on(surface).filter { e -> only == null || only.any { e.id.startsWith(it) } }
+        val measured = effects.parallelStream().map { e ->
+            Triple(e, stats(e, render(e, e.defaults(), ringtone)), stats(e, render(e, e.defaults(), liveFeatures), lag = LIVE_LAG))
+        }.toList()
+        for ((effect, s, l) in measured) {
             println(
                 "%-20s %6.2f %5.1f %8.2f %8.2f %10.2f %8d | %11.2f %7.2f".format(
                     effect.id, s.mean, s.lit, s.move, s.lift, s.sections, s.flashes, l.move, l.lift,
@@ -119,6 +120,8 @@ class MusicSyncTest(phone: String) : OnEveryPhone(phone) {
             if (!text && s.mean !in 0.02..0.75) failures += "${effect.id}: mean brightness ${s.mean}"
             if (!(s.move >= 1.25 || s.lift >= 1.12)) failures += "${effect.id}: not synced (move ${s.move}, lift ${s.lift})"
             if (!(l.move >= 1.12 || l.lift >= 1.06)) failures += "${effect.id}: not synced live (move ${l.move}, lift ${l.lift})"
+            // Together the two say how plainly the beat shows: below 1 it moves as much between beats as on them.
+            if (!text && s.move * s.lift < 1.05) failures += "${effect.id}: the beat hardly shows (move ${s.move}, lift ${s.lift})"
             if (s.flashes > 3) failures += "${effect.id}: ${s.flashes} large flashes in a second"
             if (s.sections < 1.0) failures += "${effect.id}: brighter in the break than with drums (${s.sections})"
         }

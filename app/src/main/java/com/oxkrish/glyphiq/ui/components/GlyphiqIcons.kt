@@ -208,6 +208,20 @@ object GlyphiqIcons {
         }.build()
     }
 
+    /** Progress indicators: a ring filling up. */
+    val Progress: ImageVector by lazy {
+        ImageVector.Builder("GlyphiqProgress", 24.dp, 24.dp, 24f, 24f).apply {
+            // Three quarters full, and the last quarter as dots.
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round) {
+                moveTo(12f, 3.5f)
+                arcTo(8.5f, 8.5f, 0f, true, true, 3.5f, 12f)
+                for (a in listOf(3.6f, 4.15f)) {
+                    moveTo(12f + 8.5f * cos(a), 12f + 8.5f * sin(a)); lineToRelative(0.01f, 0f)
+                }
+            }
+        }.build()
+    }
+
     /** Volume and torch: a speaker sending out two sound waves. */
     val Volume: ImageVector by lazy {
         ImageVector.Builder("GlyphiqVolume", 24.dp, 24.dp, 24f, 24f).apply {

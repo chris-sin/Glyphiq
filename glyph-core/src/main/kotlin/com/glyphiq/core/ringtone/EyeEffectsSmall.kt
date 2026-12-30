@@ -7,10 +7,14 @@ import com.glyphiq.core.render.circle
 import com.glyphiq.core.render.cut
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.mid
+import com.glyphiq.core.render.wrap
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -47,22 +51,32 @@ internal class SmallEye(val e: EyeEffects.Eye, v: EffectValues) {
     /**
      * Draws the frame: [pattern] inside the rim (cut [gap] LEDs from it), the [pupil] with a dark ring
      * round it ([bias] makes it bigger or smaller than usual), the iris, the [rim] at its brightness (0 = none) and the lids.
+     * A [bare] eye has neither rim nor iris fill.
      */
-    fun paint(c: MatrixCanvas, bias: Double = 0.0, gap: Int = 2, rim: Double = rimBeat(), pupil: MatrixCanvas.() -> Unit = { round(bias) }, pattern: MatrixCanvas.() -> Unit) = with(c) {
+    fun paint(c: MatrixCanvas, bias: Double = 0.0, gap: Int = 2, bare: Boolean = false, rim: Double = rimBeat(), plus: Boolean = true, pupil: MatrixCanvas.() -> Unit = { round(bias, plus) }, pattern: MatrixCanvas.() -> Unit) = with(c) {
         x = gazeX.of(e.ex)
         y = gazeY.of(e.ey)
         pattern()
         val depth = surface.depth
         for (i in raw.indices) if (depth[i] < gap) raw[i] = 0
         if (e.style != HIDDEN) pupil()
-        if (e.iris > 0f) iris()
-        if (e.rim > 0f && rim > 0) rim(lit(rim))
+        if (e.iris > 0f && !bare) iris()
+        if (e.rim > 0f && rim > 0 && !bare) rim(lit(rim))
         lids()
     }
 
-    /** The round pupil: a dot, a plus, 3×3 or a 5-wide ball, growing with the music (Pupil reacts); or as an outline. */
-    private fun MatrixCanvas.round(bias: Double) {
-        val size = pupil.of(0.25 + bias + e.pupilSize * 2.2 + e.dilate * maxOf(e.level, e.flash) * 1.3).coerceIn(0, 3)
+    /** Every LED of [c] with its distance to where the eye looks and its angle there (0 = right, clockwise). */
+    inline fun around(c: MatrixCanvas, at: (x: Int, y: Int, d: Double, a: Double) -> Unit) {
+        for (y in 0 until c.size) for (x in 0 until c.size) {
+            val dx = (x - this.x).toDouble(); val dy = (y - this.y).toDouble()
+            at(x, y, hypot(dx, dy), atan2(dy, dx))
+        }
+    }
+
+    /** The round pupil: a dot, a plus, 3×3 or a 5-wide ball, growing with the music (Pupil reacts); or as an outline. Without [plus] it skips that size. */
+    private fun MatrixCanvas.round(bias: Double, plus: Boolean) {
+        val step = pupil.of(0.25 + bias + e.pupilSize * 2.2 + e.dilate * maxOf(e.level, e.flash) * 1.3)
+        val size = (if (!plus && step >= 1) step + 1 else step).coerceIn(0, 3)
         clearRound(PUPIL_SPACE[size])
         val solid = e.style == SOLID
         val d = if (size == 3 || (!solid && size == 2)) 5 else if (size == 0 && solid) 1 else 3
@@ -142,21 +156,9 @@ internal class SmallEye(val e: EyeEffects.Eye, v: EffectValues) {
     }
 }
 
-/** The six eyes on a small matrix ([SmallEye] draws what they share). */
+/** The eyes on a small matrix ([SmallEye] draws what they share). */
 internal object SmallEyes {
     private const val TURN = 2 * PI
-
-    /** The track the comma marks run on, clockwise from its top left: five LEDs a quarter, a dark LED clear of the rim. */
-    private val TRACK = quarters(listOf(-1 to -4, 0 to -4, 1 to -4, 2 to -3, 3 to -2))
-
-    /** A comma's solid 2×2 head in its 12 poses, by quarter turn (its top left LED), and where on the [TRACK] the tail starts behind it. */
-    private val HEADS = (0 until 4).flatMap { q ->
-        listOf(-1 to -4, 0 to -4, 2 to -3).mapIndexed { k, (hx, hy) ->
-            Comma(listOf(hx to hy, hx + 1 to hy, hx to hy + 1, hx + 1 to hy + 1).map { turned(it, q) }, 5 * q + intArrayOf(-1, 0, 2)[k])
-        }
-    }
-
-    private class Comma(val head: List<Pair<Int, Int>>, val tail: Int)
 
     /** A faint line's setting as a second level: hidden at its default, clear at the top. */
     private fun line(setting: Float) = 0.4f * setting.pow(5)
@@ -164,20 +166,79 @@ internal object SmallEyes {
     private fun turned(p: Pair<Int, Int>, quarters: Int) = (0 until quarters).fold(p) { (x, y), _ -> -y to x }
     private fun quarters(first: List<Pair<Int, Int>>) = (0 until 4).flatMap { q -> first.map { turned(it, q) } }
 
-    /** One to four commas (more wouldn't stay apart), each a solid head and a curved tail of the same light. */
+    /**
+     * One to four commas (more wouldn't stay apart) gliding round a single dot: a round head and a
+     * tail that starts in its middle and thins out behind it. Their edges are shaded by how much of each LED they cover, so
+     * the turn is smooth instead of jumping from LED to LED.
+     */
     fun tomoe(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
         val marks = v.int("marks").coerceAtMost(4)
-        val tail = if (v["tail"] < 0.6f) 1 else if (v["tail"] < 1.2f || marks == 4) 2 else 3
-        val pose = Steady()
+        // The tail runs on the heads' own circle, so it stops short of the next head.
+        val comma = Comma(v.way * min(v["tail"] / 0.9, TURN / marks - 0.95))
+        val steady = Steady()
         return {
-            val turn = pose.of(eye.e.angle / TURN * HEADS.size)
-            eye.paint(this, bias = -0.85, rim = eye.rimLevel * 0.8) {
-                for ((dx, dy) in TRACK) light(eye.x + dx, eye.y + dy, eye.second(line(v["orbit"])))
-                for (k in 0 until marks) {
-                    val comma = HEADS[(turn + HEADS.size * k / marks).mod(HEADS.size)]
-                    for ((dx, dy) in comma.head + (0 until tail).map { TRACK[(comma.tail - it).mod(TRACK.size)] }) light(eye.x + dx, eye.y + dy, eye.beat(0.75))
+            val turn = steady.of(eye.e.angle / TURN * Comma.POSES)
+            // The dot in the middle: a little brighter as the pupil opens, a small ball once it is wide open.
+            val open = eye.e.pupilSize + 0.6 * eye.e.dilate * maxOf(eye.e.level, eye.e.flash)
+            eye.paint(this, gap = 0, bare = true, pupil = {
+                when {
+                    eye.e.style == SmallEye.RING -> softRound(eye.x, eye.y, 0.7 + 0.4 * open, hole = true)
+                    open > 0.95 -> softRound(eye.x, eye.y, 1.0, hole = false)
+                    else -> light(eye.x, eye.y, SmallEye.lit(0.7 + 0.4 * open))
                 }
+            }) {
+                val b = eye.beat(0.85)
+                for (k in 0 until marks) comma.draw(this, turn + Comma.POSES * k / marks, eye.x, eye.y, b)
             }
+        }
+    }
+
+    /** A round dot or ring three LEDs wide: its corners are dim, or it would be a square. */
+    private fun MatrixCanvas.softRound(x: Int, y: Int, b: Double, hole: Boolean) {
+        for (dy in -1..1) for (dx in -1..1) if (!hole || dx != 0 || dy != 0) light(x + dx, y + dy, SmallEye.lit(if (dx != 0 && dy != 0) 0.55 * b else b))
+    }
+
+    /** A comma whose tail trails [tail] radians behind its head, in [POSES] poses round the middle, each worked out once. */
+    private class Comma(private val tail: Double) {
+        private val poses = arrayOfNulls<FloatArray>(POSES)
+
+        /** Lights pose [turn] round [x], [y], at brightness [b] where an LED is wholly covered. */
+        fun draw(c: MatrixCanvas, turn: Int, x: Int, y: Int, b: Int) {
+            val at = turn.mod(POSES)
+            val mask = poses[at] ?: cover(TURN * at / POSES).also { poses[at] = it }
+            for (i in mask.indices) if (mask[i] > 0f) c.light(x + i % WIDE - REACH, y + i / WIDE - REACH, (b * mask[i]).roundToInt())
+        }
+
+        /** How much of each LED round the middle the comma at [angle] covers, 0 where that is too little to see. */
+        private fun cover(angle: Double): FloatArray {
+            // The head, then discs from its middle back along the circle, thinner and thinner.
+            val discs = (0..TAIL_DISCS).map { k ->
+                val u = k / TAIL_DISCS.toDouble()
+                val a = angle - u * tail
+                Triple(ORBIT * cos(a), ORBIT * sin(a), if (k == 0) HEAD else 1 - 0.7 * u)
+            }
+            return FloatArray(WIDE * WIDE) { i ->
+                var hits = 0
+                for (sy in 0 until FINE) for (sx in 0 until FINE) {
+                    val px = i % WIDE - REACH + (sx + 0.5) / FINE - 0.5
+                    val py = i / WIDE - REACH + (sy + 0.5) / FINE - 0.5
+                    if (discs.any { (x, y, r) -> (px - x) * (px - x) + (py - y) * (py - y) <= r * r }) hits++
+                }
+                val share = hits / (FINE * FINE).toDouble()
+                if (share < 0.18) 0f else share.pow(0.96).toFloat()
+            }
+        }
+
+        companion object {
+            const val POSES = 120
+            private const val ORBIT = 4.2
+            private const val HEAD = 1.42
+            private const val TAIL_DISCS = 16
+            /** LEDs drawn each way from the middle: past the matrix's edge, for when the eye looks aside. */
+            private const val REACH = 7
+            private const val WIDE = 2 * REACH + 1
+            /** Points tried across each LED. */
+            private const val FINE = 8
         }
     }
 
@@ -204,11 +265,16 @@ internal object SmallEyes {
         }
     }
 
-    /** Three, six or eight equal blades, one LED wide, reaching out to the edge when it is loud. Never four: four bent arms on a square grid read as another sign. */
+    /** Three, six or eight solid blades like a paper windmill's, filled where [spiral]'s arms are lines; they reach the edge when it is loud. Never four: four bent arms on a square grid read as another sign. */
     fun pinwheel(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
         val blades = when (v.int("blades")) { in 0..4 -> 3; in 5..6 -> 6; else -> 8 }
-        val curve = v["curve"] * 0.8
-        val poses = arms(blades, curve, 3.0, BLADE_POSES)
+        val curve = -v.way * v["curve"] * 0.35
+        val poses = List(BLADE_POSES) { pose ->
+            (-6..6).flatMap { y -> (-6..6).map { x -> x to y } }.filterTo(LinkedHashSet()) { (x, y) ->
+                val r = hypot(x.toDouble(), y.toDouble())
+                r > 1.9 && wrap((atan2(y.toDouble(), x.toDouble()) - curve * r) / TURN * blades - (pose + 0.02) / BLADE_POSES, 1.0) < 0.5
+            }
+        }
         val pose = Steady()
         return {
             val turn = pose.of(eye.e.angle / TURN * blades * BLADE_POSES).mod(BLADE_POSES)
@@ -314,4 +380,143 @@ internal object SmallEyes {
     }
 
     private const val SPIRAL_POSES = 8
+
+    /**
+     * A camera's shutter as its icon has it: dim blades from edge to edge, each with one straight bright side that touches the
+     * round hole and runs on to the edge. The hole has three sizes. Whole bright blades read as a swirl, dark seams as crumbs.
+     */
+    fun aperture(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
+        val blades = v.int("blades")
+        val hole = Steady()
+        val point = Steady()
+        val dim = 1 - 1.15 * v["shade"]
+        // Per size of the hole, the LEDs of the blades' bright sides, from the middle.
+        val sides = SHUTTER.map { r ->
+            buildSet {
+                for (k in 0 until blades) {
+                    val a = TURN * k / blades - PI / 12
+                    val major = maxOf(abs(sin(a)), abs(cos(a))) // whole steps along the longer way: one LED wide
+                    for (i in 0..12) add((r * cos(a) - sin(a) / major * i).roundToInt() to (r * sin(a) + cos(a) / major * i).roundToInt())
+                }
+            }
+        }
+        return { m ->
+            val size = hole.of(3.2 * (0.2 + 0.8 * v["open"]) * maxOf(eye.e.flash, 0.4 * eye.e.level)).coerceIn(0, 2)
+            // The pupil: a dot that jumps to 3×3 on the beat, small enough to leave the hole a hole.
+            val dot = point.of(3 * (eye.e.pupilSize + eye.e.dilate * maxOf(eye.e.flash, eye.e.level))).coerceIn(0, 2)
+            eye.paint(this, gap = 0, rim = eye.rimBeat() * 0.7, pupil = { if (dot > 0) if (dot == 2 && eye.e.style != SmallEye.SOLID) circle(3, 255, eye.x, eye.y) else ball(dot * 2 - 1, 255, eye.x, eye.y) }) {
+                val b = eye.beat(0.55)
+                eye.around(this) { x, y, d, _ ->
+                    if (x - eye.x to y - eye.y in sides[size]) light(x, y, b) else if (d >= SHUTTER[size]) light(x, y, (b * dim).roundToInt())
+                }
+            }
+        }
+    }
+
+    /** How far the shutter's blades stand from the middle: shut, half open, open. */
+    private val SHUTTER = doubleArrayOf(2.2, 3.0, 3.6)
+
+    /** The black moon, seven LEDs wide, in the sun's thin ring; a thick crescent creeps round it, and on the beat short rays stand out. */
+    fun eclipse(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
+        val rays = v.int("rays") / 8 * 8
+        val pose = Steady()
+        val long = Steady()
+        return { m ->
+            val a = pose.of(eye.e.angle / TURN * 16) * TURN / 16
+            val half = 0.5 + 1.1 * (1 - v["cover"]) // of the crescent, in radians
+            val reach = long.of(2.4 * v["corona"] * (0.25 + 0.9 * eye.e.flash)).coerceIn(0, 2)
+            eye.paint(this, bias = -0.5, gap = 0, plus = false) { // a plus in a ring would read as a cross
+                eye.around(this) { x, y, d, at ->
+                    val off = abs(wrap(at - a + PI, TURN) - PI)
+                    if (d in 3.5..4.5) light(x, y, if (off <= half + 0.45) eye.beat(0.75) else eye.beat(0.3) / 2)
+                    else if (d in 4.5..5.5 && off <= half) light(x, y, eye.beat(0.75))
+                }
+                for (k in 0 until rays) {
+                    val at = TURN * k / rays
+                    for (r in 5 until 5 + reach) light(eye.x + (r * cos(at)).roundToInt(), eye.y + (r * sin(at)).roundToInt(), eye.beat(if (bandAt(m.bands, minOf(k, rays - k) * 2.0 / rays) > 0.4) 0.35 else 0.2) / 2)
+                }
+            }
+        }
+    }
+
+    /** A solid burning iris with a dark slit cut in it, its edge broken into tongues. */
+    fun dragon(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
+        val width = Steady()
+        return { m ->
+            val e = eye.e
+            val half = width.of(v["slit"] * 1.05 * (1 - 0.9 * v["dilate"] * maxOf(e.level, e.flash))).coerceIn(0, 2)
+            // Shorter for a narrow setting, and on the beat as the pupil reacts: one LED can't get thinner.
+            val reach = (if (v["slit"] < 0.35f) 2 else 3) - (1.8 * v["dilate"] * maxOf(e.level, e.flash)).toInt()
+            eye.paint(this, gap = 0, pupil = {
+                for (dy in -reach..reach) {
+                    val w = if (abs(dy) == 3) 0 else if (abs(dy) == 2) minOf(half, 1) else half
+                    if (e.style == SmallEye.RING) cut(eye.x - w - 1, eye.y + dy, 2 * w + 3)
+                    if (e.style == SmallEye.RING) for (s in intArrayOf(-w, w)) light(eye.x + s, eye.y + dy, SmallEye.FULL)
+                    else cut(eye.x - w, eye.y + dy, 2 * w + 1)
+                }
+            }) {
+                eye.around(this) { x, y, d, a ->
+                    val lick = hash01((a / TURN * 12 + 12).toInt(), m.frame / 7)
+                    if (d <= 3.6) light(x, y, eye.beat(0.5))
+                    else if (d <= 3.8 + v["flames"] * (0.6 + 2.2 * e.flash) * lick) light(x, y, eye.beat(0.5) * 3 / 5)
+                }
+            }
+        }
+    }
+
+    /** The almond's upper edge by how far open it is: LEDs above the middle, from the middle out. */
+    private val LIDS = listOf(listOf(3, 3, 3, 2, 2, 1, 0), listOf(4, 4, 4, 3, 2, 1, 0), listOf(5, 5, 4, 4, 3, 2, 0))
+
+    /** Two lids meeting in the corners, a round iris darting between them, three lashes. */
+    fun watching(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
+        val dart = EyeEffects.Darts(0.8 + 2.0 * v["dart"])
+        val side = Steady()
+        val open = Steady()
+        return { m ->
+            val at = if (v["dart"] > 0f) side.of(dart.step(m)).coerceIn(-2, 2) else 0
+            val lid = LIDS[open.of(2.4 * v["wide"] * (0.35 + 0.65 * eye.e.level) + 0.5 * eye.e.flash).coerceIn(0, if (v.flag("lashes") && v["wide"] < 0.85f) 1 else 2)]
+            eye.paint(this, gap = 0, pupil = {}) {
+                val x0 = eye.x + at
+                ball(5, eye.beat(0.35) / 2, x0, eye.y)
+                if (eye.e.style != SmallEye.HIDDEN) {
+                    val big = eye.e.pupilR > 1.15
+                    cut(x0 - 1, eye.y - 1, 3, 3)
+                    if (eye.e.style == SmallEye.RING) circle(3, SmallEye.FULL, x0, eye.y)
+                    else { light(x0, eye.y, SmallEye.FULL); if (big) { rect(x0 - 1, eye.y, 3, 1, SmallEye.FULL); rect(x0, eye.y - 1, 1, 3, SmallEye.FULL) } }
+                }
+                for (dx in -mid..mid) {
+                    val h = lid[abs(dx)]
+                    val next = lid.getOrElse(abs(dx) + 1) { 0 }
+                    for (s in intArrayOf(-1, 1)) for (k in minOf(h, next + 1)..h) light(mid + dx, mid + s * k, eye.beat(0.5))
+                }
+                if (v.flag("lashes")) for (k in -1..1) light(mid + 3 * k + k * (if (eye.e.flash > 0.4) 1 else 0), mid - lid[abs(3 * k)] - 2, eye.beat(0.3))
+            }
+        }
+    }
+
+    /** One or two broken rings closing in on the pupil on the beat, and four ticks as a crosshair. */
+    fun lockOn(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
+        val rings = v.int("rings")
+        val pose = Steady()
+        val near = Steady()
+        return {
+            val a = pose.of(eye.e.angle / TURN * 24) * TURN / 24
+            val close = near.of(1.2 * eye.e.flash).coerceIn(0, 1)
+            eye.paint(this, bias = -0.8, gap = 0) {
+                for (k in 0 until rings) {
+                    // On the beat the outer ring closes in, over the inner one.
+                    if (k == 1 && close == 1) continue
+                    val d = (if (rings == 3) 11 else 9) - 4 * k - 2 * close
+                    if (d < 5) { circle(3, eye.beat(0.3) / 2, eye.x, eye.y); continue }
+                    circle(d, 1, eye.x, eye.y)
+                    val pieces = 4
+                    for (y in 0 until size) for (x in 0 until size) if (get(x, y) == 1) {
+                        val part = wrap(atan2((y - eye.y).toDouble(), (x - eye.x).toDouble()) - a * (if (k == 0) 1 else -1), TURN / pieces) / (TURN / pieces)
+                        set(x, y, if (part > v["gap"] * 0.8 + 0.05) eye.beat(0.5) else 0)
+                    }
+                }
+                if (v.flag("cross")) for ((dx, dy) in listOf(0 to -1, 1 to 0, 0 to 1, -1 to 0)) light(eye.x + dx * 6, eye.y + dy * 6, eye.beat(0.5))
+            }
+        }
+    }
 }

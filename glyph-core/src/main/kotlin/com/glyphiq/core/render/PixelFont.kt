@@ -51,12 +51,29 @@ object PixelFont {
         '!' to listOf("#", "#", "#", ".", "#"),
         '?' to listOf("##.", "..#", ".#.", "...", ".#."),
         '%' to listOf("#.#", "..#", ".#.", "#..", "#.#"),
+        '\'' to listOf("#", "#", ".", ".", "."),
+        '"' to listOf("#.#", "#.#", "...", "...", "..."),
+        ',' to listOf("..", "..", "..", ".#", "#."),
+        '&' to listOf(".#.", "#.#", ".#.", "#.#", ".##"),
+        '+' to listOf("...", ".#.", "###", ".#.", "..."),
+        '=' to listOf("...", "###", "...", "###", "..."),
+        '/' to listOf("..#", "..#", ".#.", "#..", "#.."),
+        '#' to listOf("#.#", "###", "#.#", "###", "#.#"),
+        '*' to listOf("#.#", ".#.", "###", ".#.", "#.#"),
+        '@' to listOf("###", "#.#", "###", "#..", "###"),
+        '(' to listOf(".#", "#.", "#.", "#.", ".#"),
+        ')' to listOf("#.", ".#", ".#", ".#", "#."),
     )
 
     fun glyph(c: Char): List<String> = glyphs[c.uppercaseChar()] ?: UNKNOWN
 
     /** Whether the font has [c] (else it draws a box). */
     fun has(c: Char): Boolean = glyphs.containsKey(c.uppercaseChar())
+
+    /** [text] in letters the font has where it can be: É is E, a curly apostrophe a straight one. Others stay as they are. */
+    fun plain(text: String): String = buildString {
+        for (c in text.uppercase()) if (has(c)) append(c) else append(SmallText.plain(c.toString()).takeIf { it.isNotEmpty() && it.all(::has) } ?: c)
+    }
 
     fun width(text: String): Int =
         text.sumOf { glyph(it)[0].length + TRACKING } - if (text.isEmpty()) 0 else TRACKING

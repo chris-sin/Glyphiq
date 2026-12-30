@@ -40,7 +40,7 @@ object EventMonitor {
         val look = s.eventLook(e)
         val values = s.eventValues(e, look)
         val moment = e.moment()
-        return { surface -> MomentScene(look, values, moment, surface) }
+        return { surface -> MomentScene(look, values, moment, surface, lasting = e.held) }
     }
 
     private fun play(e: PhoneEvent) {
@@ -63,7 +63,7 @@ object EventMonitor {
         val s = settings ?: return
         if (!(if (on) ongoing.add(e) else ongoing.remove(e))) return
         log(e, s, on)
-        if (on && s.lights(e)) TriggerPlayer.hold(c, e.id, light(s, e)) else TriggerPlayer.release(e.id)
+        if (on && s.lights(e)) TriggerPlayer.hold(c, e.id, make = light(s, e)) else TriggerPlayer.release(e.id)
     }
 
     // Screen, unlock and volume.
@@ -114,7 +114,7 @@ object EventMonitor {
         changedAt = SystemClock.uptimeMillis()
         val look = s.volumeLook()
         val values = s.eventValues(PhoneEvent.VOLUME, look)
-        TriggerPlayer.hold(context, PhoneEvent.VOLUME.id) { VolumeScene(level, look, values) }
+        TriggerPlayer.hold(context, PhoneEvent.VOLUME.id, comesBack = false) { VolumeScene(level, look, values) }
         TriggerPlayer.send(PhoneEvent.VOLUME.id) { GlyphEvent.Level(it, level) }
         main.removeCallbacks(poll)
         main.postDelayed(poll, POLL_MS)
@@ -175,11 +175,27 @@ object EventMonitor {
      */
     fun onNotification(sbn: StatusBarNotification, posted: Boolean) {
         val n = sbn.notification
-        if (n.category != Notification.CATEGORY_ALARM) return
+        val key = sbn.key
+        if (n.category != Notification.CATEGORY_ALARM) {
+            main.post { if (alarms.remove(key)) held(PhoneEvent.ALARM, alarms.isNotEmpty()) }
+            return
+        }
         val ringing = posted && (n.fullScreenIntent != null || n.flags and Notification.FLAG_INSISTENT != 0)
         // Its shape only, never the app or text.
         Log.d(TAG, "Alarm notification: full screen ${n.fullScreenIntent != null}, ongoing ${sbn.isOngoing}, posted $posted -> ringing $ringing")
-        main.post { held(PhoneEvent.ALARM, ringing) }
+        main.post {
+            if (ringing) alarms += key else alarms -= key
+            held(PhoneEvent.ALARM, alarms.isNotEmpty())
+        }
+    }
+
+    /** The ringing alarms' notifications: another alarm app's running timer must not end them. */
+    private val alarms = mutableSetOf<String>()
+
+    /** Notification access is gone, and with it the word that an alarm ended. */
+    fun alarmsUnknown() = main.post {
+        alarms.clear()
+        held(PhoneEvent.ALARM, false)
     }
 
     fun attach(context: Context) = main.post {
@@ -207,7 +223,8 @@ object EventMonitor {
         if (shaking) c.getSystemService(SensorManager::class.java).unregisterListener(shakeListener)
         shaking = false
         torches.clear()
-        ongoing.clear()
+        // Nobody will say when these end: let go now (attached again, those still on come back).
+        ongoing.toList().forEach { held(it, false) }
         app = null
         settings = null
     }

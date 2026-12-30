@@ -1,5 +1,6 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.events.EndLight
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.scene.ToyScene
 import kotlin.math.pow
@@ -15,7 +16,7 @@ import kotlin.math.pow
  * crisp (every lit LED as bright as the brightest), music effects follow a steeper curve (their
  * brightness carries the music, so it must not flatten).
  *
- * Brightness, Speed and In and out are kept per light ([PER_LIGHT]): set once, they stay when
+ * Brightness, Speed, In and out and how progress ends are kept per light ([PER_LIGHT]): set once, they stay when
  * another effect is picked. Contrast and an effect's own settings stay with the effect.
  */
 object BaseSettings {
@@ -24,7 +25,8 @@ object BaseSettings {
     val SPEED = EffectParam("speed", "Speed", 0.5f, 2f, 1f, group = ParamGroup.TIMING, unit = "×")
 
     /** The keys kept per light rather than per effect. */
-    val PER_LIGHT: Set<String> = setOf(BRIGHTNESS.key, SPEED.key, "intro", "intro_s", "outro", "outro_s")
+    val PER_LIGHT: Set<String> = setOf(BRIGHTNESS.key, SPEED.key, "intro", "intro_s", "during", "during_s", "outro", "outro_s") +
+        EndLight.PARAMS.map { it.key }
 
     /** Contrast as each effect draws it. */
     const val AS_DRAWN = 0.5f
@@ -111,16 +113,18 @@ object BaseSettings {
     enum class Card(val label: String) {
         /** Titled after the effect: "Iris settings". */
         OWN("Settings"),
+        END("At the end"),
         LOOK("Look"),
         MUSIC("Music sync"),
         TIMING("Timing"),
-        IN_OUT("In and out"),
+        IN_OUT("In, during and out"),
     }
 
     /** Which card [p] is shown in. */
     fun cardOf(p: EffectParam): Card = when {
         p.group == ParamGroup.TRANSITION -> Card.IN_OUT
         p.group == ParamGroup.MUSIC -> Card.MUSIC
+        p in EndLight.PARAMS -> Card.END
         p.key == BRIGHTNESS.key || p.key == CONTRAST.key || p.key == GLOW_KEY || p.key == ToyScene.BRIGHTNESS.key -> Card.LOOK
         p.key == PACE_KEY || p.key == PLAYS_KEY || (p.key == SPEED.key && p.min == SPEED.min && p.max == SPEED.max) -> Card.TIMING
         else -> Card.OWN
@@ -133,7 +137,7 @@ object BaseSettings {
     private const val PACE_KEY = "pace"
 
     private val canonical: Map<String, EffectParam> by lazy {
-        (listOf(BRIGHTNESS, SPEED) + com.glyphiq.core.render.Transitions.params()).associateBy { it.key }
+        (listOf(BRIGHTNESS, SPEED) + EndLight.PARAMS + com.glyphiq.core.render.Transitions.params()).associateBy { it.key }
     }
 
     /**

@@ -43,17 +43,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.MatrixSurface
+import com.glyphiq.core.events.PhoneEvent
+import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.RingtoneEffects
 import com.glyphiq.core.show.ShowPlayer
 import com.glyphiq.core.show.ShowPresets
 import com.glyphiq.core.show.ShowSpec
 import com.glyphiq.core.show.heartDrawing
+import com.oxkrish.glyphiq.ui.components.EffectTiles
 import com.oxkrish.glyphiq.ui.components.GlyphiqIcons
 import com.oxkrish.glyphiq.ui.components.GroupPanel
+import com.oxkrish.glyphiq.ui.components.ItemPreview
 import com.oxkrish.glyphiq.ui.components.TileDivider
+import com.oxkrish.glyphiq.ui.components.rememberPreviewHub
 import kotlinx.coroutines.launch
 
 /** One page of the introduction: what a part of the app does, where it is, and a matrix showing it. */
@@ -62,10 +68,19 @@ private class IntroPage(
     val title: String,
     val body: String,
     val points: List<Pair<ImageVector, String>>,
-    val show: (MatrixSurface) -> ShowSpec,
+    /** Many small matrices instead of one, each with its name; the back plays them in turn. */
+    val gallery: List<Pair<String, RingtoneEffect>> = emptyList(),
+    val show: (MatrixSurface) -> ShowSpec = { ShowSpec.Cycle(gallery.map { (_, e) -> ShowSpec.Effect(e, e.defaults()) }, 3) },
 )
 
-private fun effect(id: String): ShowSpec = RingtoneEffects.all.single { it.id == id }.let { ShowSpec.Effect(it, it.defaults()) }
+private fun effect(id: String): ShowSpec = light(id).let { ShowSpec.Effect(it, it.defaults()) }
+
+private fun light(id: String) = RingtoneEffects.byId(id)!!
+
+private fun gallery(vararg lights: Pair<String, String>) = lights.map { (name, id) -> name to light(id) }
+
+/** "More than 200", from the effects there are. */
+private val manyEffects = "More than ${(RingtoneEffects.all.size - 1) / 10 * 10}"
 
 /** The pages for a phone: one per part of the app, in Home's order, with Home's names and icons. */
 private fun pages(profile: DeviceProfile) = listOf(
@@ -83,7 +98,7 @@ private fun pages(profile: DeviceProfile) = listOf(
         "Music visualizer",
         "The matrix moves to whatever your phone plays: Spotify, YouTube, Instagram, any app.",
         listOf(
-            GlyphiqIcons.Levels to "More than 80 light effects, each one yours to tune",
+            GlyphiqIcons.Levels to "$manyEffects light effects, each one yours to tune",
             Icons.Filled.PlayArrow to "Start it once and it keeps going, even with the screen off",
             Icons.Outlined.Lock to "Audio access only measures the sound. Nothing is recorded.",
         ),
@@ -100,6 +115,16 @@ private fun pages(profile: DeviceProfile) = listOf(
             GlyphiqIcons.Volume to "Volume, torch and a shake",
         ),
     ) { ShowSpec.Scene("call") },
+    IntroPage(
+        "Home · System",
+        PhoneEvent.PROGRESS.title,
+        "How far along things are, on the back until they're done.",
+        listOf(
+            GlyphiqIcons.Progress to "A timer's time left, a download's percentage",
+            Icons.AutoMirrored.Filled.ArrowForward to "Directions: the next turn, and how far it is",
+            GlyphiqIcons.Tune to "Pick the apps, and an effect for each",
+        ),
+    ) { ShowSpec.Cycle(listOf("timer", "download", "turn").map { ShowSpec.Scene("progress-$it") }, 7) },
     if (profile.glyphButton) IntroPage(
         "Home · Tools",
         "Glyph Toys",
@@ -124,11 +149,26 @@ private fun pages(profile: DeviceProfile) = listOf(
         "Live animation",
         "Lights that play on their own, no music needed.",
         listOf(
-            GlyphiqIcons.Animation to "Fireworks, warp speed, a night city, your own words and more",
             Icons.Filled.Refresh to "Shuffle through them, at the tempo you like",
             Icons.Filled.PlayArrow to "They play with the app closed, until you stop them or the sleep timer does",
         ),
-    ) { effect("fireworks-2") },
+        gallery(
+            "Motion" to "warp-2", "Popular" to "trend-blood-smile", "Dancers" to "dance-pair",
+            "Retro" to "turntable", "City" to "night-city", "Playful" to "fireworks-2",
+            "Eyes" to "watching-eye", "Car wheels" to "wheel-sport", "Text" to "text-letters",
+        ),
+    ),
+    IntroPage(
+        "Home · Tools",
+        "For every occasion",
+        "Holidays, festivals and flags from around the world, ready when their day comes.",
+        listOf(GlyphiqIcons.Levels to "Every light also moves to your music, and works in your ringtones"),
+        gallery(
+            "Lunar Year" to "lunar-new-year-lion", "Valentine's" to "valentine-arrow", "Holi" to "holi-hands",
+            "Easter" to "easter-bunny", "Eid" to "eid-lantern", "Halloween" to "halloween-pumpkin",
+            "Diwali" to "diwali-diya", "Christmas" to "christmas-tree", "Flags" to "flag-india",
+        ),
+    ),
     IntroPage(
         "Home · Tools",
         "Designs and Canvas",
@@ -160,7 +200,7 @@ private fun pages(profile: DeviceProfile) = listOf(
 
 /**
  * The introduction for first-time users ([AppSettings.introSeen]; replayed from Settings): one page
- * per part of the app, swiped (or Next) through, each with its own animation in the matrix. The
+ * per part of the app, swiped (or Next) through, each with its own animation in the matrix, or a gallery of them. The
  * page in view also plays on the real matrix (MainActivity hands it over, as for the composer).
  * Skip or Get started ends it.
  */
@@ -182,16 +222,21 @@ fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 if (!last) TextButton(onClick = onDone) { Text("Skip") }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
+            // A page ahead is ready, so a gallery's loops are recorded before it comes into view.
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { index ->
                 val page = pages[index]
                 val settled = pager.settledPage == index
-                IntroPageContent(page, index, pages.size) { m ->
-                    ShowMatrix(
-                        remember { ShowPlayer(surface, page.show(surface)) }, surface, m,
-                        // Only the page in view (or coming into view) animates; only a settled one drives the matrix.
-                        playing = settled || pager.targetPage == index,
-                        onRow = if (settled) glyph::showRaw else null,
-                    )
+                val player = remember { ShowPlayer(surface, page.show(surface)) }
+                // Only the page in view (or coming into view) animates; only a settled one drives the matrix.
+                val playing = settled || pager.targetPage == index
+                val onRow: ((IntArray) -> Unit)? = if (settled) glyph::showRaw else null
+                IntroPageContent(page, index, pages.size) { size ->
+                    if (page.gallery.isEmpty()) {
+                        ShowMatrix(player, surface, Modifier.size(size), playing, onRow)
+                    } else {
+                        PlayShow(player, surface, playing, onRow)
+                        Gallery(page.gallery, surface)
+                    }
                 }
             }
             Row(
@@ -208,7 +253,7 @@ fun OnboardingScreen(glyph: GlyphController, onDone: () -> Unit) {
 }
 
 @Composable
-private fun IntroPageContent(page: IntroPage, index: Int, count: Int, matrix: @Composable (Modifier) -> Unit) {
+private fun IntroPageContent(page: IntroPage, index: Int, count: Int, matrix: @Composable (size: Dp) -> Unit) {
     val title = LocalAppSettings.current.title(page.title)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The matrix as big as fits beside the text, never huge on a tall screen.
@@ -218,7 +263,7 @@ private fun IntroPageContent(page: IntroPage, index: Int, count: Int, matrix: @C
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { matrix(Modifier.size(size)) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { matrix(size) }
             Spacer(Modifier.height(20.dp))
             Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -243,6 +288,24 @@ private fun IntroPageContent(page: IntroPage, index: Int, count: Int, matrix: @C
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** Small matrices three to a row, each playing its effect, with its name under it. */
+@Composable
+private fun Gallery(lights: List<Pair<String, RingtoneEffect>>, surface: MatrixSurface) {
+    val hub = rememberPreviewHub(surface, null)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        for (row in lights.chunked(3)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                for ((name, effect) in row) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ItemPreview(hub, EffectTiles, effect, remember(effect) { effect.defaults() }, live = false, Modifier.fillMaxWidth())
+                        Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
         }
     }
 }

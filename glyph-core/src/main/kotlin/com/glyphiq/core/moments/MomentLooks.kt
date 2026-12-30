@@ -2,6 +2,7 @@ package com.glyphiq.core.moments
 
 import com.glyphiq.core.render.LetterRain
 import com.glyphiq.core.render.MatrixCanvas
+import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.breathe
 import com.glyphiq.core.render.comet
 import com.glyphiq.core.render.easeOut
@@ -127,29 +128,30 @@ object MomentLooks {
         // Opens gently from a dot (a big filled centrepiece must not flash), closes back to it at the end.
         val r = SEED + (13 - SEED) * minOf(smooth(window(p, 0, 800)), 1 - smooth(window(p, 2500, 3100)))
         val scratch = MatrixCanvas(c.surface)
-        m.emblem?.draw(scratch, c.center, c.center, m.num("size").toDouble(), EMBLEM)
+        // Inside the halo the centrepiece is smaller, so the dark between them stays wide.
+        val halo = m.flag("halo")
+        m.emblem?.draw(scratch, c.center, c.center, m.num("size") * (if (halo) 0.68 else 1.0), EMBLEM)
         for (y in 0 until c.size) for (x in 0 until c.size) {
-            if (hypot(x - c.center, y - c.center) <= r) c.light(x, y, scratch.get(x, y))
+            if (hypot(x - c.center, y - c.center) <= (if (r < 12.5) r - 2.5 else r)) c.light(x, y, scratch.get(x, y)) // a dark ring inside the edge
         }
         if (r in 1.0..12.5) c.hoop(r, EMBLEM) // the iris's edge, as bright as the centrepiece
         // The open iris's edge becomes the halo, on the outline (a ring there would break up).
-        if (m.flag("halo") && r >= 12.5) c.rim((110 + 60 * breathe(t, 900)).roundToInt())
+        if (halo && r >= 12.5) c.rim((110 + 60 * breathe(t, 900)).roundToInt())
     }
 
     val breathe = look(
-        "breathe", "Breathe", "The centrepiece glows up and down slowly, with a soft halo",
+        "breathe", "Breathe", "The centrepiece glows up and down slowly in one thin halo that widens with each breath",
         MomentSection.CENTRE,
         EffectParam("halo", "Halo", 0f, 1f, 0.6f, group = LOOK, unit = "%"),
         EffectParam("breath", "Breath", 1.5f, 6f, 2.6f, group = TIMING, unit = " s"),
         small = MomentLooksSmall::breathe, pass = { (breath(it) * 2) },
     ) { c, t, m ->
         val b = breathe(t, breath(m))
-        m.emblem?.draw(c, c.center, c.center, 0.95 + 0.08 * b, (70 + (EMBLEM - 70) * b).roundToInt())
+        val level = (70 + (EMBLEM - 70) * b).roundToInt()
+        m.emblem?.draw(c, c.center, c.center, 0.75 + 0.05 * b, level)
+        // One ring, breathing out and in with it. The stronger the halo, the more of the breath it stays for.
         val halo = m.num("halo")
-        if (halo > 0) {
-            c.hoop(8.8 + 1.2 * b, (180 * halo * b).roundToInt()) // a gap to the rim, so they stay two shapes
-            c.rim((120 * halo * b).roundToInt())
-        }
+        if (halo > 0) c.hoop(9.0 + 3 * b, (level * ((b - 0.8 + 1.5 * halo) * 3).coerceIn(0.0, 1.0)).roundToInt())
     }
 
     val heartbeat = look(
@@ -166,12 +168,12 @@ object MomentLooks {
         m.emblem?.draw(c, c.center, c.center, 0.85 * k, EMBLEM)
         if (m.flag("echo") && p in 0.08..0.8) {
             val e = ((p - 0.08) / 0.72).coerceIn(0.0, 1.0)
-            c.hoop(7.5 + 4.5 * easeOut(e), (120 * (1 - e).pow(1.5)).roundToInt())
+            c.hoop(9 + 3 * easeOut(e), (120 * (1 - e).pow(1.5)).roundToInt())
         }
     }
 
     val orbiters = look(
-        "orbiters", "Orbiters", "Little moons circle the centrepiece",
+        "orbiters", "Orbiters", "Little moons circle the centrepiece on one orbit",
         MomentSection.CENTRE,
         EffectParam("moons", "Moons", 1f, 4f, 3f, 1f, group = SHAPE),
         EffectParam("turn", "Orbit speed", 0.1f, 1f, 0.35f, group = SHAPE, unit = "/s"),
@@ -182,17 +184,11 @@ object MomentLooks {
         val moons = m.num("moons").toInt()
         val turns = t / 1000.0 * m.num("turn")
         for (i in 0 until moons) {
-            val radius = if (i % 2 == 0) 10.2 else 8.4
-            val dir = if (i % 2 == 0) 1 else -1
-            val head = dir * turns * (if (i % 2 == 0) 1.0 else 1.3) + i.toDouble() / moons
-            if (m.flag("trails")) {
-                for (k in 1..6) {
-                    val (x, y) = c.pointAt(radius, head - dir * k * 0.018)
-                    c.disc(0.5, (150 * (1 - k / 7.0)).roundToInt(), x, y)
-                }
-            }
-            val (x, y) = c.pointAt(radius, head)
-            c.disc(0.9, 230, x, y)
+            // All on one orbit, evenly apart: two orbits read as a doubled ring.
+            val at = turns + i.toDouble() / moons
+            if (m.flag("trails")) c.arcStroke(c.center, c.center, 10.0, at - 0.12, at, 230)
+            val (x, y) = c.pointAt(10.0, at)
+            c.disc(1.5, 230, x.roundToInt().toDouble(), y.roundToInt().toDouble())
         }
     }
 
@@ -220,18 +216,18 @@ object MomentLooks {
     // ------------------------------------------------------------------ rings and edges
 
     val ripple = look(
-        "ripple", "Ripple", "Rings spread out from the middle, slowing as they go",
+        "ripple", "Ripple", "Rings spread out from the middle one at a time, slowing as they go",
         MomentSection.EDGES,
         EffectParam("rings", "Rings", 1f, 5f, 3f, 1f, group = SHAPE),
-        EffectParam("width", "Ring width", 1f, 3f, 2f, group = SHAPE),
-        small = MomentLooksSmall::ripple, defaultCentre = Centre.NONE, pass = { 900L + 420L * it.num("rings").toLong() + 500 },
+        EffectParam("width", "Ring width", 1f, 3f, 1f, group = SHAPE),
+        small = MomentLooksSmall::ripple, defaultCentre = Centre.NONE, pass = { ripplePass(it.num("rings").toInt()) },
     ) { c, t, m ->
         val rings = m.num("rings").toInt()
-        val period = 900L + 420L * rings + 500
+        val period = ripplePass(rings)
         val p = t % period
-        val from = if (m.emblem != null) 7.0 else 1.5
+        val from = if (m.emblem != null) 8.5 else 1.5
         if (m.emblem != null) {
-            m.emblem.draw(c, c.center, c.center, 0.8, EMBLEM)
+            m.emblem.draw(c, c.center, c.center, 0.7, EMBLEM)
         } else {
             // A ping in the middle first, from the dot the last pass gathered (so it loops without a jump).
             val ping = window(p, 0, 350)
@@ -240,17 +236,11 @@ object MomentLooks {
             val gather = window(p, period - 450, period)
             if (gather > 0) c.disc(SEED * smooth(gather), 255)
         }
-        // From the newest, innermost ring outward: one that a newer ring has caught up with is left out.
-        var inner = Double.NEGATIVE_INFINITY
-        for (k in rings - 1 downTo 0) {
-            val q = window(p, 150L + k * 420, 1350L + k * 420)
-            if (q <= 0 || q >= 1) continue
-            // Each ring comes up gently: a wide ring at full at once would be a flash.
-            val r = from + (12 - from) * easeOut(q)
-            if (r - inner < 1.5 + m.num("width")) continue
-            inner = r
-            c.hoop(r, (255 * minOf(1.0, q / 0.25) * (1 - q).pow(1.4)).roundToInt(), m.num("width") * (1 - q / 2))
-        }
+        val k = ((p - RIPPLE_AT) / RIPPLE_MS).toInt()
+        if (p < RIPPLE_AT || k >= rings) return@look
+        // Each ring comes up gently: a wide ring at full at once would be a flash.
+        val q = (p - RIPPLE_AT - k * RIPPLE_MS).toDouble() / RIPPLE_MS
+        c.hoop(from + (12 - from) * easeOut(q), (255 * minOf(1.0, q / 0.25) * (1 - q).pow(1.2)).roundToInt(), m.num("width").toDouble())
     }
 
     val glow = look(
@@ -404,6 +394,11 @@ object MomentLooks {
     private fun breath(m: MomentFrame) = (m.num("breath", 2.6f) * 1000).toLong()
     private fun beat(m: MomentFrame) = (60_000 / m.num("bpm", 72f)).toLong()
     private fun lapMs(m: MomentFrame) = (m.num("laps", 1.5f) / 1.5 * 1700).toLong()
+
+    /** One of Ripple's rings, from the middle to the edge: the next starts only once it has left. */
+    internal const val RIPPLE_MS = 1050L
+    internal const val RIPPLE_AT = 150L
+    internal fun ripplePass(rings: Int) = RIPPLE_AT + RIPPLE_MS * rings + 400
 
     /** The dot Iris opens from and Ripple's ping starts from. */
     private const val SEED = 1.2

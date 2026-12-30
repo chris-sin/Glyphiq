@@ -3,7 +3,6 @@ package com.oxkrish.glyphiq.ringtone
 import com.oxkrish.glyphiq.glyph.composerDevice
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +29,7 @@ import com.glyphiq.core.ringtone.RingtoneWriter
 import com.glyphiq.core.ringtone.TrackGenerator
 import com.glyphiq.core.ringtone.TrimRange
 import com.glyphiq.core.ringtone.VideoLights
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.live.Covers
 import com.oxkrish.glyphiq.ui.GlyphController
 import com.oxkrish.glyphiq.ui.components.settingsHint
@@ -40,6 +40,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
@@ -56,6 +57,7 @@ import java.io.ByteArrayOutputStream
  * All state is changed on the main thread; heavy work runs on background dispatchers ([jobs]).
  * Every outcome reaches the user as a [Notice] (snackbar), every failure also the log, never a
  * crash. Logs carry sizes and durations, not file names or URIs (they can be personal).
+ * [context] is the app's: this outlives a screen that Android builds again.
  */
 class RingtoneComposer(private val context: Context, private val glyph: GlyphController) {
 
@@ -84,7 +86,13 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         private set
 
     /** What the user is making, from the Sounds tab's half: sets the first trim and the main Save button. */
-    var use by mutableStateOf(RingtoneUse.RINGTONE)
+    var use: RingtoneUse
+        get() = pickedUse
+        set(value) {
+            pickedUse = value
+            fitTrim()
+        }
+    private var pickedUse by mutableStateOf(RingtoneUse.RINGTONE)
 
     // ---- Step 1: trim ----
 
@@ -98,7 +106,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     /** Step 1 is on screen. */
     var trimming by mutableStateOf(false)
         private set
-    internal val preview = TrimPreview(scope, { trimRange }, ::showError)
+    internal val preview = TrimPreview(scope, PreviewFocus(context), { trimRange }, ::showError)
 
     // ---- Step 2: lights ----
 
@@ -112,7 +120,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         private set
     var mirror by mutableStateOf(false)
         private set
-    val playback = LightsPlayback(scope, ::showError, ::showAt)
+    val playback = LightsPlayback(scope, PreviewFocus(context), ::showError, ::showAt)
 
     // ---- Step 3: save ----
 
@@ -129,8 +137,9 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         private set
     private var savedTrack by mutableStateOf<GlyphTrack?>(null)
     private var savedTitle by mutableStateOf("")
-    /** The last save matches what is on screen (same lights, same name). */
-    val saveIsCurrent: Boolean get() = savedUri != null && savedTrack === track && savedTitle == title
+    private var savedFolder by mutableStateOf<RingtoneFolder?>(null)
+    /** The last save matches what is on screen (same lights, name and folder). */
+    val saveIsCurrent: Boolean get() = savedUri != null && savedTrack === track && savedTitle == title && savedFolder == saveFolder
     /** Light data came from an opened ringtone: effects are off, saving re-tags the original audio. */
     var imported by mutableStateOf(false)
         private set
@@ -152,9 +161,6 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     private var videoFrames: VideoDecoder.Frames? = null
 
     val canMirror: Boolean get() = glyph.canMirror && offBack == null
-
-    /** The live visualizer is using the matrix. */
-    val glyphBusy: Boolean get() = glyph.liveOwnsMatrix
 
     /** The audio a save will write: PCM to encode, or the opened file's Opus packets to keep. */
     private sealed interface Source {
@@ -190,6 +196,8 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         val overview = withContext(Dispatchers.Default) {
             AudioDecoder.scan(context, uri, WAVEFORM_BINS, jobs.progressTo())
         }
+        val art = withContext(Dispatchers.IO) { Covers.embedded(context, uri) }
+        // Last, so nothing can cancel between opening the player and [TrimPreview.attach], which releases it.
         // Preview is a convenience: a file MediaPlayer can't play may still decode, so trimming goes on.
         val player = try {
             TrimPreview.open(context, uri)
@@ -197,7 +205,6 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
             Log.w(TAG, "Trim preview unavailable", e)
             null
         }
-        val art = withContext(Dispatchers.IO) { Covers.embedded(context, uri) }
         resetAll()
         cover = art
         video = videoInfo
@@ -216,6 +223,15 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     fun setTrim(startMs: Double, endMs: Double) {
         val input = trimInput ?: return
         trimRange = TrimRange.adjust(trimRange, startMs, endMs, input.durationMs, use.maxMs)
+        preview.keepInRange()
+    }
+
+    /** After [use] changed: a part too long for it is cut, back in step 1. */
+    private fun fitTrim() {
+        val input = trimInput ?: return
+        if (busy || trimRange.lengthMs <= use.maxMs) return
+        if (!trimming) editTrim()
+        trimRange = TrimRange.adjust(trimRange, trimRange.startMs, trimRange.startMs + use.maxMs, input.durationMs, use.maxMs)
         preview.keepInRange()
     }
 
@@ -387,6 +403,11 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         generate(debounceMs = 300)
     }
 
+    /** The user picked another picture: the lights that show it are made again. */
+    fun pictureChanged() {
+        if (effect.ownPicture) generate()
+    }
+
     /** Re-renders the light track for the current effect; a newer request cancels an older one. */
     private fun generate(debounceMs: Long = 0) {
         val analysis = (source as? Source.Decoded)?.analysis ?: return
@@ -400,8 +421,8 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
             if (debounceMs > 0) delay(debounceMs)
             try {
                 track = withContext(Dispatchers.Default) {
-                    if (frames != null) VideoLights.track(frames.cells, frames.timesMs, analysis.frameCount, s, vv)
-                    else TrackGenerator.generate(analysis, s, e, v.withCover(cover))
+                    if (frames != null) VideoLights.track(frames.cells, frames.timesMs, analysis.frameCount, s, vv) { ensureActive() }
+                    else TrackGenerator.generate(analysis, s, e, MyPicture.on(e, v.withCover(cover))) { ensureActive() }
                 }
                 showAt(playback.positionMs, force = true)
             } catch (c: CancellationException) {
@@ -440,7 +461,8 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         if (index == shownIndex && !force) return
         shownIndex = index
         frame = t.previewFrame(surface, index)
-        if (mirror) glyph.showRaw(if (index >= 0) t.frames[index] else IntArray(t.channelCount))
+        // A late render must not cover the trim or framing step.
+        if (mirror && !trimming && !framing) glyph.showRaw(if (index >= 0) t.frames[index] else IntArray(t.channelCount))
     }
 
     // ---- Save ----
@@ -468,6 +490,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         savedUri = uri
         savedTrack = t
         savedTitle = title
+        savedFolder = folder
         savedLabel = "${folder.label}/${fileName ?: RingtoneStore.oggName(name)}"
         Notice("Saved to $savedLabel", Notice.Kind.SUCCESS, Notice.Action.SET_AS)
     }
@@ -475,10 +498,11 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
     /** A "Set as" waiting for "Modify system settings": finished (or explained) when the app comes back. */
     private var pendingSetAs: RingtoneUse? = null
 
-    fun setAs(use: RingtoneUse) {
+    /** [screen]: the page this is asked from, which Android's settings page then opens over (and goes back to). */
+    fun setAs(screen: Context, use: RingtoneUse) {
         val uri = savedUri ?: return
         if (!RingtoneStore.canSetRingtone(context)) {
-            if (RingtoneStore.requestWriteSettings(context)) {
+            if (RingtoneStore.requestWriteSettings(screen)) {
                 pendingSetAs = use
                 // Over Android's page, in its own words (a toast shows two lines at most).
                 context.settingsHint("Turn on Allow modifying system settings")
@@ -501,7 +525,7 @@ class RingtoneComposer(private val context: Context, private val glyph: GlyphCon
         val use = pendingSetAs ?: return
         pendingSetAs = null
         if (RingtoneStore.canSetRingtone(context)) {
-            setAs(use)
+            setAs(context, use)
         } else {
             showError("Not set: Glyphiq needs \"Modify system settings\" to change your sounds. Turn it on, then try again.")
         }

@@ -175,7 +175,7 @@ internal class SmallNames(
             for (i in glyphs.indices) draw(glyphs[i], lefts[i] + shift)
         }
 
-        private fun small(c: Char) = if (c == 'I') SLIM_I else SmallText.PIXEL_EXTRA[c] ?: PixelFont.glyph(c)
+        private fun small(c: Char) = if (c == 'I') SLIM_I else PixelFont.glyph(c)
     }
 
     /** A word read in place: standing still if it fits, else moving on a letter at a time, resting on each. */

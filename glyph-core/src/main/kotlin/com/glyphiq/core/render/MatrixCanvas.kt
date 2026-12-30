@@ -26,8 +26,12 @@ class MatrixCanvas(val surface: MatrixSurface) {
     /** LEDs of letters and sprites: placed one by one, so [crisp] never takes one for a stray dot. */
     private val placed = BooleanArray(surface.channelCount)
 
+    /** LEDs drawn as a second level on purpose ([second]). */
+    private val seconds = IntArray(surface.channelCount)
+
     fun clear() {
         pixels.fill(0)
+        seconds.fill(0)
         placed.fill(false)
     }
 
@@ -51,6 +55,13 @@ class MatrixCanvas(val surface: MatrixSurface) {
     internal fun lightText(x: Int, y: Int, brightness: Int) {
         if (surface.isLed(x, y)) placed[y * size + x] = true else lostText++
         light(x, y, brightness)
+    }
+
+    /** Lights a dark LED at a second level that is part of the drawing (a beam, the unfilled part of a gauge): [crisp] leaves it as it is. */
+    internal fun second(x: Int, y: Int, brightness: Int) {
+        if (get(x, y) > 0 || !surface.isLed(x, y)) return
+        light(x, y, brightness)
+        seconds[y * size + x] = brightness
     }
 
     fun get(x: Int, y: Int): Int = if (surface.isLed(x, y)) pixels[y * size + x] else 0
@@ -161,6 +172,14 @@ class MatrixCanvas(val surface: MatrixSurface) {
      *   enough to be fully lit itself, so joining never pops either.
      */
     fun crisp(contrast: Double) {
+        // Second levels step aside, unless something brighter was drawn over them.
+        val aside = pixels.indices.filter { seconds[it] > 0 && pixels[it] == seconds[it] }
+        for (i in aside) pixels[i] = 0
+        sharpen(contrast)
+        for (i in aside) pixels[i] = seconds[i]
+    }
+
+    private fun sharpen(contrast: Double) {
         val peak = pixels.max()
         if (contrast <= 0 || peak == 0) return
         val k = contrast.coerceAtMost(1.0)

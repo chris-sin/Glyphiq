@@ -5,6 +5,7 @@ import com.glyphiq.core.render.DIE_PIPS
 import com.glyphiq.core.render.arcStroke
 import com.glyphiq.core.render.area
 import com.glyphiq.core.render.bell
+import com.glyphiq.core.render.breathe
 import com.glyphiq.core.render.dot
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.insideFlame
@@ -118,7 +119,8 @@ internal object DeviceLooks {
         c.stroke(12.0, 12.8, 12.0, 11.8, FULL)
         val lean = 0.5 * drift(t, 3, 1500.0)
         c.area(FULL) { u, v -> insideFlame(u - lean * (11.5 - v) / 6, v, 12.0, 11.5, 6.0 + 0.6 * drift(t, 4, 800.0), 1.8) }
-        if (m.flag("halo")) c.arcStroke(12.0, 8.5, 6.5 + 0.6 * sin(2 * PI * t / 2000.0), 0.0, 1.0, FULL)
+        // Open at the foot, clear of the candle.
+        if (m.flag("halo")) c.arcStroke(12.0, 9.0, 6.5 + 0.6 * sin(2 * PI * t / 2000.0), 0.63, 1.37, FULL)
     }
 
     val bulb = own(
@@ -182,17 +184,14 @@ internal object DeviceLooks {
     }
 
     val floodlight = own(
-        "floodlight", "Floodlight", "Rings of light flowing steadily out from the middle", MomentSection.TORCH, 3000,
-        EffectParam("rings", "Rings", 2f, 5f, 3f, 1f),
+        "floodlight", "Floodlight", "A round pool of light widens slowly from the middle, then draws back", MomentSection.TORCH, 3000,
+        EffectParam("rings", "Reach", 2f, 5f, 4f, 1f),
         small = DeviceLooksSmall::floodlight,
     ) { c, t, m ->
-        val n = m.num("rings", 3f).toInt()
-        c.dot(12.0, 12.0, 2.0, FULL)
-        for (k in 0 until n) {
-            val r = 3.5 + waveAt(t, 2400, k, n) * 9
-            c.arcStroke(12.0, 12.0, r, 0.0, 1.0, FULL)
-        }
-        c.area(m.shade(40)) { u, v -> hypot(u - 12, v - 12) > 3 }
+        // Whole LEDs and a half: the disc stays round at every size, 12.5 is the whole matrix.
+        val r = 2 + (2 * m.num("rings", 4f) * breathe(t, 3000)).roundToInt() + 0.5
+        c.dot(12.0, 12.0, r, FULL)
+        c.area(m.shade(40)) { _, _ -> true }
     }
 
     val campfire = own(
@@ -275,7 +274,7 @@ internal object DeviceLooks {
     val jelly = own(
         "jelly", "Jelly", "A blob of jelly wobbles and jiggles, then settles", MomentSection.SHAKE, 2400,
         EffectParam("wobble", "Wobble", 0.1f, 0.4f, 0.25f, group = LOOK, unit = "%"),
-        EffectParam.toggle("face", "Face", true, LOOK),
+        EffectParam.toggle("face", "Face", true, LOOK).onBigOnly(),
         small = DeviceLooksSmall::jelly,
     ) { c, t, m ->
         val k = m.num("wobble", 0.25f) * shaking(t) + 0.02
@@ -361,10 +360,7 @@ internal object DeviceLooks {
         val s = shaking(t)
         val swing = sin(t * 0.022)
         c.bell(12.0, 5.0, 0.5 * s * swing, FULL, -0.3 * s * swing)
-        if (m.flag("waves") && s > 0.25) for (k in 0 until 2) {
-            val r = 9.0 + k * 2
-            c.soundWave(12.0, 11.0, r, FULL)
-        }
+        if (m.flag("waves") && s > 0.25) c.soundWave(12.0, 11.0, 11.0, FULL, right = swing > 0, left = swing <= 0) // on the side it swings from
         c.rim(m.shade(60))
     }
 

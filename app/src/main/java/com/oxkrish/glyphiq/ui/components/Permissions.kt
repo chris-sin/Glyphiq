@@ -139,15 +139,14 @@ fun rememberPermissionRequest(
  * notifications are turned off in Android's settings, that settings page (no dialog can turn them on).
  */
 @Composable
-fun rememberNotificationsRequest(onAllowed: () -> Unit = {}): () -> Unit {
+fun rememberNotificationsRequest(): () -> Unit {
     val context = LocalContext.current
-    val ask = rememberPermissionRequest(
+    return rememberPermissionRequest(
         Manifest.permission.POST_NOTIFICATIONS,
         hint = NOTIFICATIONS_HINT,
         onBlocked = { openNotificationSettings() },
-        onGranted = { if (context.notificationsAllowed()) onAllowed() else context.openNotificationSettings() },
+        onGranted = { if (!context.notificationsAllowed()) context.openNotificationSettings() },
     )
-    return ask
 }
 
 /**

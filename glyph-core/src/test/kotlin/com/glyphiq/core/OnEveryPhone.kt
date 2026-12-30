@@ -4,7 +4,6 @@ import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
 import org.junit.Assume.assumeFalse
 import org.junit.runner.RunWith
-import org.junit.Assume.assumeFalse
 import org.junit.runners.Parameterized
 
 /** A test that runs once per phone: a small matrix has its own version of each light, held to the same rules. */

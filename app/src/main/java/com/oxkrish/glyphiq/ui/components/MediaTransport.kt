@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,7 @@ fun MediaTransport(
             TransportGlyph(
                 if (playing) TransportIcon.PAUSE else TransportIcon.PLAY,
                 if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (playing) "Pause" else "Play",
             )
         }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -76,6 +79,8 @@ fun MediaTransport(
                 valueRange = 0f..span,
                 enabled = enabled,
                 modifier = Modifier.height(32.dp),
+                label = "Position",
+                valueText = "${clock(at.toDouble())} of ${clock(span.toDouble())}",
             )
             Row(Modifier.height(TIME_BAND).padding(horizontal = 4.dp), verticalAlignment = Alignment.Top) {
                 val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
@@ -86,7 +91,7 @@ fun MediaTransport(
             }
         }
         IconButton(onClick = onStop, enabled = enabled) {
-            TransportGlyph(TransportIcon.STOP, MaterialTheme.colorScheme.onSurface, iconSize = 18.dp)
+            TransportGlyph(TransportIcon.STOP, MaterialTheme.colorScheme.onSurface, "Stop", iconSize = 18.dp)
         }
         LoopButton(loop, onLoop, enabled)
     }
@@ -143,8 +148,8 @@ private enum class TransportIcon { PLAY, PAUSE, STOP }
 
 /** Play, pause and stop, drawn (the core icon set has no pause or stop). */
 @Composable
-private fun TransportGlyph(kind: TransportIcon, color: Color, modifier: Modifier = Modifier, iconSize: Dp = 20.dp) {
-    Canvas(modifier.size(iconSize)) {
+private fun TransportGlyph(kind: TransportIcon, color: Color, name: String, iconSize: Dp = 20.dp) {
+    Canvas(Modifier.size(iconSize).semantics { contentDescription = name }) {
         val w = size.width
         val h = size.height
         when (kind) {

@@ -46,6 +46,12 @@ internal object DeviceLooksSmall {
         if (brightness > 0) for (y in 0 until size) for (x in 0 until size) if (inside(x, y)) light(x, y, brightness)
     }
 
+    /** The second level of a drawing's own part, a beam or a label: there at any Contrast, a little brighter at a low one. */
+    private fun MomentFrame.part() = 95 + shade(40)
+    private fun MatrixCanvas.part(m: MomentFrame, inside: (x: Int, y: Int) -> Boolean) {
+        for (y in 0 until size) for (x in 0 until size) if (inside(x, y)) second(x, y, m.part())
+    }
+
     /** A flame standing on row [base], [h] rows tall and 3 LEDs wide, its tip [lean] LEDs aside. */
     private fun MatrixCanvas.flame(cx: Int, base: Int, h: Int, lean: Int) {
         for (i in 0 until h) if ((i + 0.5) / h < 0.6) row(cx - 1..cx + 1, base - i) else light(cx + if (i == h - 1) lean else 0, base - i)
@@ -53,51 +59,46 @@ internal object DeviceLooksSmall {
 
     // ------------------------------------------------------------------ torch (held)
 
+    private val TORCH = art("""
+        ....##
+        ######
+        ######
+        ######
+        ....##""")
+
+    /** A torch lying down, its beam one filled shape that goes out for a moment: Waves is how often. */
     fun beam(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        c.row(4..8, 9)
-        for (y in 10..12) c.row(5..7, y)
+        c.sprite(TORCH, 0, 4)
+        val every = 3000.0 / (m.num("waves", 2f).toInt() + 1)
+        if (wrap(t / every, 1.0) > 0.7) return
         val sway = if (m.flag("sweep")) sin(2 * PI * t / 3000.0) else 0.0
-        // Row by row up the cone: its middle leans with the sweep, its two edges open 2:1.
-        fun middle(y: Int) = 6 + (sway * (8 - y) / 2.6).roundToInt()
-        fun half(y: Int) = 2 + (8 - y) / 2
-        for (y in 2..7) for (side in listOf(-1, 1)) c.light(middle(y) + side * half(y), y)
-        val n = m.num("waves", 2f).toInt()
-        for (k in 0 until n) {
-            val y = 7 - (wrap(t / 1500.0 + k.toDouble() / n, 1.0) * 7).toInt()
-            c.row(middle(y) - half(y) + 2..middle(y) + half(y) - 2, y)
-        }
-        c.where(m.shade(80)) { x, y -> y < 8 && abs(x - middle(y)) < half(y) }
+        c.part(m) { x, y -> x >= 7 && abs(y - 6 - sway * (x - 6) / 3) <= 1 + (x - 6) * 0.8 }
     }
 
     private val LIGHTHOUSE = art("""
-        ..#..
-        .###.
-        .....
-        ..#..
-        .....
-        #####
-        .###.
-        .#.#.
-        .###.
-        #####""")
+        ...#...
+        ..###..
+        ..#.#..
+        .#####.
+        ..###..
+        ..###..
+        .......
+        .#####.
+        .#####.
+        #######""")
 
+    /** The beam shines left, then right, dark while it turns through; two beams shine together. */
     fun lighthouse(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        c.icon(LIGHTHOUSE, 6, 5)
-        // The beam turns round the tower: long at the side, short as it comes towards you.
-        val beams = m.num("beams", 1f).toInt()
-        for (b in 0 until beams) {
-            val turn = sin(2 * PI * (t / 3000.0 + b * 0.5))
-            val side = if (turn < 0) -1 else 1
-            val reach = (5 * abs(turn)).roundToInt()
-            if (reach < 2) c.row(5..7, 3)
-            for (d in 2..reach) for (dy in if (d < 4) 0..0 else -1..1) c.light(6 + side * d, 3 + dy)
-            c.where(m.shade(60)) { x, y -> side * (x - 6) in 2..reach && abs(y - 3) <= 2 }
+        c.sprite(LIGHTHOUSE, 3, 1)
+        c.part(m) { x, y -> y == 7 && x in 5..7 }
+        val at = wrap(t / 1500.0, 1.0)
+        val both = m.num("beams", 1f).toInt() > 1
+        for (side in listOf(-1, 1)) {
+            val from = if (side < 0) 0.0 else 0.5
+            if (at !in from..from + 0.38 && !(both && wrap(at, 0.5) < 0.38)) continue
+            c.part(m) { x, y -> val d = side * (x - 6); d >= 2 && c.get(x, y) == 0 && abs(y - 3) <= 0.2 + (d - 1) * 0.55 }
         }
-        if (m.flag("sea")) {
-            val s = step(t, 300)
-            for (x in 1..11) if ((x + s) % 4 != 0) c.light(x, 11)
-        }
-        c.light(6, 7, m.shade(60))
+        if (m.flag("sea")) c.part(m) { x, y -> y == 12 && x in 4..8 && (x + step(t, 300)) % 2 == 0 }
     }
 
     private val LANTERN = art("""
@@ -187,13 +188,15 @@ internal object DeviceLooksSmall {
     }
 
     fun floodlight(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        // Rings of whole widths, a fixed number of LEDs apart, each step one LED further out.
-        val apart = 6 - m.num("rings", 3f).toInt().coerceAtMost(4)
-        val s = step(t, 200) % apart
-        c.light(6, 6)
-        for (r in 1..6) if (r % apart == s) if (r == 1) c.ball(3) else c.circle(2 * r + 1)
+        val reach = POOL_REACH[m.num("rings", 4f).toInt() - 2]
+        val r2 = POOL[(reach * breathe(t, 3000)).roundToInt()]
+        c.where(MAX_BRIGHTNESS) { x, y -> (x - 6) * (x - 6) + (y - 6) * (y - 6) <= r2 }
         c.where(m.shade(40)) { _, _ -> true }
     }
+
+    /** The pool's discs (radius squared), the round ones, each only a little bigger so none flashes on. */
+    private val POOL = intArrayOf(2, 5, 10, 13, 20, 26, 29, 34, 37, 42)
+    private val POOL_REACH = intArrayOf(2, 4, 6, 9)
 
     fun campfire(c: MatrixCanvas, t: Long, m: MomentFrame) {
         // Two logs, one on the other, and the fire over them: its two poses, then the same mirrored.
@@ -316,31 +319,19 @@ internal object DeviceLooksSmall {
         }
     }
 
+    // Half widths of the jelly's rows, from row 2 down to row 8 (-1 = none).
+    private val JELLY = intArrayOf(-1, 2, 3, 4, 4, 4, 4)
+    private val JELLY_WIDE = intArrayOf(-1, -1, 4, 5, 5, 5, 5)
+    private val JELLY_TALL = intArrayOf(2, 2, 2, 3, 3, 3, 4)
+
+    /** A solid jelly on its plate, squashed wide and stretched tall in turns: Wobble is how many times. */
     fun jelly(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        val k = 5 * m.num("wobble", 0.25f) * shaking(t)
-        // Squashed wide, at rest or stretched tall, its top swaying while its foot stays put.
-        val squash = (k * sin(t * 0.021)).roundToInt().coerceIn(-1, 1)
-        val half = 4 + squash
-        val top = 3 + 2 * squash
-        val sway = k * 1.2 * sin(t * 0.013)
-        fun shift(y: Int) = (sway * (10 - y) / 8).roundToInt().coerceIn(-1, 1).let { if (half == 5) 0 else it }
-        for (y in top..10) {
-            val x = 6 + shift(y)
-            if (y == top || y == 10) c.row(x - half + 2..x + half - 2, y)
-            else (if (y == top + 1 || y == 9) half - 1 else half).let { w -> c.light(x - w, y); c.light(x + w, y) }
-            c.row(x - half + 1..x + half - 1, y, m.shade(60))
-        }
-        if (m.flag("face")) {
-            // Smiling; surprised (a round mouth) when squashed, its eyes closer when stretched thin.
-            val eyes = if (squash < 0) 4 else top + 2
-            val apart = if (squash < 0) 1 else 2
-            for (side in listOf(-apart, apart)) {
-                c.light(6 + shift(eyes) + side, eyes)
-                if (squash == 0) c.light(6 + shift(7) + side, 7)
-            }
-            val mouth = if (squash > 0) 0 else 1
-            c.row(6 + shift(8) - mouth..6 + shift(8) + mouth, 8)
-        }
+        val wobbles = (m.num("wobble", 0.25f) * 8).roundToInt()
+        val pose = if (t < 300) 0 else step(t - 300, 140) + 1
+        val rows = if (pose == 0 || pose > 2 * wobbles) JELLY else if (pose % 2 == 1) JELLY_WIDE else JELLY_TALL
+        for (i in rows.indices) c.row(6 - rows[i]..6 + rows[i], 2 + i)
+        c.row(2..10, 9, m.shade(60))
+        c.row(1..11, 10)
     }
 
     fun maraca(c: MatrixCanvas, t: Long, m: MomentFrame) {
@@ -386,28 +377,30 @@ internal object DeviceLooksSmall {
 
     private val BOTTLE = art("""
         ..###..
-        ..#.#..
-        ..#.#..
-        .#...#.
-        #.....#
-        #.....#
-        #.....#
-        #.....#
-        #.....#
+        ..###..
+        ..###..
+        .#####.
+        #######
+        #######
+        .......
+        .......
+        #######
         .#####.""")
 
+    /** Where the foam sprays, the first ones first, from ([mid], 0). */
+    private val SPRAY = listOf(-2 to 1, 2 to 1, 0 to 1, -4 to 2, 4 to 2, 0 to 0, -2 to 0, 2 to 0, -3 to 3, 3 to 3, -4 to 4, 4 to 4)
+
+    /** A solid bottle, shaken, then foaming over: Bubbles is how far it sprays. */
     fun soda(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        val shake = if (t < 700) (1.2 * sin(t * 0.025)).roundToInt() else 0
-        c.icon(BOTTLE, 6 + shake, 7)
-        val n = (m.num("bubbles", 8f) / 2 + 1).toInt()
-        val fizz = window(t, 100, 1700)
-        if (fizz < 1) for (i in 0 until n) {
-            val y = (10 - 11.9 * wrap(fizz * (1.2 + hash01(i, 12)) * 1.6 + i.toDouble() / n, 1.0)).roundToInt()
-            // Up its own column, together through the neck, then apart as spray.
-            val lane = (i * 2) % 3 - 1
-            c.light(6 + shake + (if (y > 5) lane else if (y > 1) 0 else lane * (2 - y)), y)
-        }
-        c.where(m.shade(50)) { x, y -> abs(x - 6 - shake) <= 2 && y in 6..10 }
+        val shake = if (t < 800) (if (t / 100 % 2 == 0L) -1 else 1) else 0
+        c.sprite(BOTTLE, 3 + shake, 3)
+        c.part(m) { x, y -> y in 9..10 && abs(x - 6 - shake) <= 3 } // the label
+        if (t < 800) return c.part(m) { x, y -> y == 2 && abs(x - 6 - shake) <= 1 }
+        val at = (t - 800) % 600
+        if (t > 2100) return
+        c.row(5..7, 2)
+        if (at in 120 until 270) for (s in listOf(-1, 1)) c.light(6 + 2 * s, 1)
+        if (at >= 270) for ((dx, y) in SPRAY.take(m.num("bubbles", 8f).toInt() - 2)) c.light(6 + dx, y)
     }
 
     fun jingle(c: MatrixCanvas, t: Long, m: MomentFrame) {
@@ -423,18 +416,17 @@ internal object DeviceLooksSmall {
         c.rim(m.shade(60))
     }
 
+    /** Where the ball's pieces are: until when (ms), and how far out. */
+    private val SCATTER = listOf(400L to 0.0, 500L to 2.5, 620L to 4.0, 920L to 5.6, 1040L to 4.0, 1140L to 2.5, 1540L to 0.0)
+
+    /** A ball bursts into dots that fly out to the edge, spring back into it, and go out as one last dot. */
     fun scatter(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        val n = m.num("dots", 12f).toInt().let { if (it <= 10) 8 else if (it <= 15) 12 else 16 }
-        val s = shaking(t)
-        for (i in 0 until n) {
-            // The ring is the matrix's edge: a shaken dot flies in and round, and back out.
-            val push = s * abs(sin(t * 0.009 + i * 1.3))
-            val (x, y) = c.pointAt(6 - (2 + 3.5 * hash01(i, 21)) * push, i.toDouble() / n + 0.12 * push * (2 * hash01(i, 22) - 1))
-            c.light(x.roundToInt(), y.roundToInt())
-        }
-        if (t > 1300) c.light(6, 6)
-        if (t > 1450) for ((x, y) in listOf(5 to 6, 7 to 6, 6 to 5, 6 to 7)) c.light(x, y)
-        c.where(m.shade(60)) { x, y -> hypot(x - 6.0, y - 6.0) < 4 }
+        val n = m.num("dots", 12f).toInt().let { if (it <= 10) 6 else if (it <= 15) 8 else 12 }
+        c.rim(m.shade(60))
+        val out = SCATTER.firstOrNull { t < it.first }?.second
+        if (out == null) { if (t < 1740) c.light(6, 6) }
+        else if (out == 0.0) c.ball(5)
+        else for (k in 0 until n) c.pointAt(out, (k + 0.5) / n).let { (x, y) -> c.light(x.roundToInt(), y.roundToInt()) }
     }
 
     fun spring(c: MatrixCanvas, t: Long, m: MomentFrame) {

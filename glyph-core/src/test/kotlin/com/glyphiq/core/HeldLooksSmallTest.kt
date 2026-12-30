@@ -25,7 +25,7 @@ class HeldLooksSmallTest {
         val bad = mutableListOf<String>()
         for ((e, look) in looks) {
             val base = play(e, look, look.defaults())
-            for (p in look.params) if (p.key != "plays") for (v in listOf(p.min, p.max)) {
+            for (p in look.params) if (p.key !in setOf("plays", "during_s")) for (v in listOf(p.min, p.max)) {
                 val frames = play(e, look, look.defaults().with(p.key, v))
                 val name = "${look.id} ${p.key}=$v"
                 if (v != p.default && frames == base) bad += "$name does nothing"

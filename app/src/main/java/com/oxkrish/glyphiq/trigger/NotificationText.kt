@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.Person
 import android.os.Bundle
 import android.os.Parcelable
+import com.glyphiq.core.input.hasWords
 
 /*
  * Reading a notification for the lights: what kind it is and who it's from. Everything here is
@@ -50,13 +51,13 @@ internal fun Notification.names(): List<String> {
 
 /**
  * The first of [people] this notification is from or in (sender, chat or group name), as the
- * user typed it; null if none. Messaging apps put the chat in the conversation title and each
+ * user typed it, as whole words; null if none. Messaging apps put the chat in the conversation title and each
  * message's sender in the messages; others put the sender in the title.
  */
 internal fun Notification.matchPerson(people: List<String>): String? {
     if (people.isEmpty()) return null
     val names = names()
-    return people.firstOrNull { p -> names.any { it.contains(p, ignoreCase = true) } }
+    return people.firstOrNull { p -> names.any { it.hasWords(p) } }
 }
 
 internal fun Notification.matchesKeyword(keywords: List<String>): Boolean {

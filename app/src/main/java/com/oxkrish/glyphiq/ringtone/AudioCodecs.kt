@@ -77,7 +77,7 @@ object AudioDecoder {
         uri: Uri,
         endUs: Long,
         onProgress: (Float) -> Unit,
-        sink: (tUs: Long, l: Float, r: Float, rate: Int) -> Unit,
+        sink: PcmSink,
     ) {
         val extractor = MediaExtractor()
         try {
@@ -92,6 +92,11 @@ object AudioDecoder {
         }
     }
 
+    /** Gets each decoded frame. Not a lambda type: that would box four numbers per frame, millions for a song. */
+    private fun interface PcmSink {
+        fun frame(tUs: Long, l: Float, r: Float, rate: Int)
+    }
+
     private fun pump(
         codec: MediaCodec,
         extractor: MediaExtractor,
@@ -99,7 +104,7 @@ object AudioDecoder {
         endUs: Long,
         spanUs: Long?,
         onProgress: (Float) -> Unit,
-        sink: (Long, Float, Float, Int) -> Unit,
+        sink: PcmSink,
     ) {
         var channels = input.intOr(MediaFormat.KEY_CHANNEL_COUNT, 2)
         var rate = input.intOr(MediaFormat.KEY_SAMPLE_RATE, 48_000)
@@ -107,7 +112,7 @@ object AudioDecoder {
         var frames = 0L
         codec.decode(
             extractor, "Audio decoder",
-            onInput = { t -> if (spanUs != null) onProgress((t.toFloat() / spanUs).coerceIn(0f, 1f)) },
+            onInput = { t -> onProgress(if (spanUs != null) (t.toFloat() / spanUs).coerceIn(0f, 1f) else 0f) }, // always: it also stops a cancelled job
             onFormat = { f ->
                 channels = f.intOr(MediaFormat.KEY_CHANNEL_COUNT, channels)
                 rate = f.intOr(MediaFormat.KEY_SAMPLE_RATE, rate)
@@ -123,7 +128,7 @@ object AudioDecoder {
             readPcm(buf, float, channels) { l, r ->
                 val tUs = frames * 1_000_000L / rate
                 frames++
-                if (tUs >= endUs) reachedEnd = true else sink(tUs, l, r, rate)
+                if (tUs >= endUs) reachedEnd = true else sink.frame(tUs, l, r, rate)
             }
             if (frames * 1_000_000L / rate > MAX_INPUT_US) throw TooLong(MAX_INPUT_SECONDS)
             reachedEnd

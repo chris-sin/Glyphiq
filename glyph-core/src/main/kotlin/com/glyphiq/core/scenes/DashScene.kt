@@ -195,7 +195,6 @@ class DashScene(private val autoplay: Boolean = false) : GameScene() {
 
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         track = SMALL
-        advance(timeMs)
         val since = runSeconds - overAt
         if (mode == Mode.OVER && since > CRASH_S) {
             drawSmallResult(canvas, since - CRASH_S)
@@ -223,7 +222,6 @@ class DashScene(private val autoplay: Boolean = false) : GameScene() {
     }
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
-        advance(timeMs)
         val n = canvas.surface.size
         val ground = floor(n * GROUND_FRACTION).toInt()
         // Ground: a dim line with brighter dots scrolling past, so the speed shows.

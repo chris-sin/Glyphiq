@@ -7,18 +7,17 @@ import com.glyphiq.core.render.Steady
 import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
+import com.glyphiq.core.ringtone.Festive.t
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
-import kotlin.math.tan
 
 /** The [MotionEffects] drawn for a small matrix (13×13): whole LEDs, clean poses, one dim level for second parts. */
 internal object MotionSmall {
@@ -29,7 +28,7 @@ internal object MotionSmall {
     private const val TURN = TAU / POSES
 
     /** A whole shape's brightness: always plain to see, full on a hit. */
-    private fun beat(m: MusicPulse) = 0.6 + 0.4 * m.pulse
+    private fun beat(m: MusicPulse) = 0.5 + 0.5 * m.pulse
 
     /** The step of pose [k] (0 = up, clockwise): straight, diagonal or a clean 2:1. */
     private fun step(k: Int): Pair<Double, Double> {
@@ -68,7 +67,7 @@ internal object MotionSmall {
                 }
             }
             kick *= 0.88
-            angle += (0.012 + 0.05 * m.energy) * v["speed"] * 2 + kick
+            angle += ((0.012 + 0.05 * m.energy) * v["speed"] * 2 + kick) * v.spinRate
             blips.step(DT)
             val at = pose.of(angle / TURN)
             for (arm in 0 until arms) {
@@ -84,92 +83,62 @@ internal object MotionSmall {
         }
     }
 
-    /** A sweeping line with the spectrum standing on its front as teeth, and dim echoes of it behind. */
+    /**
+     * A straight, whole line of light that crosses the matrix, with the spectrum hanging behind it as a dim curtain, bass in the
+     * middle. The line's front is never broken, and the curtain draws in as it nears the edge, so it can turn there.
+     */
     fun scanner(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val bounce = v.int("motion") == 1
         val thickness = v.int("thickness")
-        val echoes = (v["trail"] * 3).roundToInt()
         val mid = g.n / 2
         val turn = Steady()
         val place = Steady()
-        var phase = 0.0
-        var surge = 0.0 // extra speed from hits, dying away
-        var tilt = Math.toRadians(v["tilt"].toDouble())
-        var target = tilt
+        val travel = ScanTravel(v)
+        val hung = DoubleArray(mid + 1) // how far each part of the curtain hangs, eased so it swings rather than jumps
         return { m ->
-            if (m.hit) {
-                surge += 0.012 * v["push"]
-                if (v.flag("turn")) target += PI / 4
-            }
-            surge *= 0.9
-            tilt += (target - tilt) * 0.12
-            phase += (0.002 + 0.016 * m.energy) * v["speed"] + surge
-            val f = phase % 1.0
-            val (t, dir) = if (!bounce) f to 1 else if (f < 0.5) f * 2 to 1 else (2 - f * 2) to -1
+            travel.step(m)
+            val dir = travel.way
             // The way it travels; the line itself is one LED per column (or per row, when steep).
-            val (sx, sy) = STEPS[turn.of(tilt / TURN).mod(POSES)]
+            val (sx, sy) = STEPS[turn.of(travel.tilt / TURN).mod(POSES)]
             val dx = -sx
             val dy = -sy
             val steep = abs(dx) > abs(dy)
             val major = if (steep) dx else dy
             val lean = (if (steep) dy else dx) / major
             // Bouncing, it turns at the edge; sweeping, it leaves whole.
-            val reach = mid * (1 + 0.4 * abs(lean)) + if (bounce) 0 else thickness + echoes
-            val pos = place.of(-reach + t * 2 * reach)
+            val reach = mid * (1 + 0.4 * abs(lean)) + if (bounce) 0 else thickness + 3
+            val at = -reach + travel.at * 2 * reach
+            val pos = place.of(at)
             val rows = thickness + if (v["push"] * m.pulse > 0.3) 1 else 0
+            val room = if (bounce) reach - at * dir else 9.0
+            for (k in hung.indices) {
+                // Each part averages its neighbours too: one smooth hem, no teeth.
+                val loud = (-2..2).sumOf { bandAt(m.bands, abs(k + it).coerceAtMost(mid) / (mid + 1.0)) * (3 - abs(it)) } / 9
+                val long = v["trail"] * 3 + v["eq"] * 6 * loud
+                hung[k] += (minOf(long, room) - hung[k]) * 0.35
+            }
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 val across = if (steep) y - mid else x - mid
                 val along = (if (steep) x - mid else y - mid) + (across * lean).toInt()
-                val ahead = (along * sign(major).toInt() - pos) * dir
-                val band = bandAt(m.bands, 0.5 + across * (if (steep) -sign(major) else sign(major)) / (g.n - 1))
-                val tooth = if (across % 2 == 0) (v["eq"] * 5 * band).roundToInt() else 0
-                val behind = -ahead - rows + 1 // LEDs behind the line
-                when {
-                    ahead in 1 - rows..tooth -> put(x, y, beat(m))
-                    behind in 2..echoes * 2 && behind % 2 == 0 -> put(x, y, DIM)
-                }
+                val behind = (pos - along * sign(major).toInt()) * dir // LEDs behind the line's front
+                if (behind in 0 until rows) put(x, y, beat(m))
+                else if (behind >= rows && behind < rows + hung[abs(across)].roundToInt()) put(x, y, DIM)
             }
         }
     }
 
-    /** The edge, and inside it one or two more tracks with a dark ring between: spectrum, comets or ripples. */
+    /** The edge and nothing else (a second ring only at the widest): always there, and [HaloLight] running in it in three clean levels. */
     fun halo(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         val depth = MatrixSurface(g.n).depth
-        val width = v.int("width")
-        val comets = v.int("comets").coerceAtLeast(1)
-        val style = v.int("style")
-        val way = if (v["spin"] < 0) -1 else 1
-        class Ripple(val at: Double, var age: Double = 0.0)
-        val ripples = ArrayList<Ripple>()
-        var rot = 0.0
+        val rings = if (v.int("width") >= 3) 2 else 1
+        val light = HaloLight(v)
         return { m ->
-            rot += v["spin"] * (0.01 + 0.04 * m.energy) + (if (m.hit) 0.12 * v["spin"] else 0.0)
-            if (m.hit && style == 2) ripples += Ripple(rot + hash01(m.beats, 7) * TAU)
-            ripples.forEach { it.age += DT }
-            ripples.removeAll { it.age > 0.8 }
+            light.step(m)
+            val rest = (if (v.int("width") == 1) 0.0 else 0.3) + 0.35 * v["flash"] * m.pulse
             for (y in 0 until g.n) for (x in 0 until g.n) {
-                val dep = depth[y * g.n + x]
-                if (dep < 0 || dep % 2 != 0 || dep / 2 >= width) continue
-                val track = dep / 2
-                val a = g.angle(x, y)
-                val b = when (style) {
-                    0 -> { // bass at the bottom, treble at the top; the louder a band, the more of its tracks light
-                        val fromBottom = (abs(wrap(a - PI / 2 - rot + PI) - PI) / PI * 6).toInt() / 6.0 // in whole pieces
-                        if (bandAt(m.bands, fromBottom) > 0.35 + 0.2 * track) beat(m) else if (track == 0) DIM else 0.0
-                    }
-                    1 -> { // a solid head, a dim tail
-                        val sector = TAU / comets
-                        // The inner comets fill the outer ones' gaps, and have no tail.
-                        val behind = wrap((rot * 3 - a) * way + track * sector / 2, sector) / sector
-                        val tail = 0.4 + 0.35 * m.energy
-                        if (behind < tail * 0.55) beat(m) else if (behind < tail && track == 0) DIM else 0.0
-                    }
-                    else -> { // each beat runs both ways round and meets itself on the far side
-                        val lit = ripples.any { abs(abs(wrap(a - it.at + PI) - PI) - it.age * 4.4) < 0.3 }
-                        if (lit) 1.0 else if (track == 0) DIM else 0.0
-                    }
-                }
-                put(x, y, if (track == 0) max(b, v["flash"] * m.pulse * 1.2) else b * v["inner"] * 1.4)
+                if (depth[y * g.n + x] !in 0 until rings) continue
+                val b = light.at(g.angle(x, y))
+                put(x, y, max(rest, if (b > 0.42) beat(m) else if (b > 0.12) 0.55 else 0.0))
             }
         }
     }
@@ -180,13 +149,13 @@ internal object MotionSmall {
         var boost = 0.0
         var made = 0
         return { m ->
-            boost = boost * 0.92 + if (m.hit) 0.25 * v["jump"] else 0.0
+            boost = boost * 0.88 + if (m.hit) 0.45 * v["jump"] else 0.0
             while (stars.count() < stars.capacity) {
                 stars.spawn(0.5 + hash01(made, 42) * 2.5, 0.0, tag = made * 7) // neighbours far apart
                 made++
             }
-            val speed = 0.03 + 0.05 * m.energy + boost
-            val tail = (v["streak"] * (0.7 + 9 * boost)).roundToInt()
+            val speed = 0.02 + 0.03 * m.energy + boost
+            val tail = (v["streak"] * (0.7 + 5 * boost)).roundToInt()
             stars.forEach { i ->
                 val head = stars.x[i].toInt()
                 for (r in max(2, head - tail) until head) ray(stars.tag[i], r, DIM + 0.2 * m.pulse)
@@ -221,7 +190,7 @@ internal object MotionSmall {
         val comets = v.int("comets")
         return { m ->
             if (v.flag("outline")) for ((x, y) in path) put(x, y, DIM)
-            val head = floor((m.clock + m.phase.toDouble()) / 4 * path.size).toInt()
+            val head = floor(m.t / 4 * path.size).toInt()
             val length = 1 + (v["trail"] * (0.25 + 0.6 * m.energy) * path.size).roundToInt()
             for (c in 0 until comets) for (k in 0 until length) {
                 val (x, y) = path[(head + c * path.size / comets - k).mod(path.size)]
@@ -236,7 +205,7 @@ internal object MotionSmall {
         val period = (5 / v["density"]).roundToInt().coerceIn(3, 7)
         val mid = g.n / 2
         return { m ->
-            val beats = m.clock + m.phase.toDouble()
+            val beats = m.t
             val flow = (2 * (m.clock + easeOut(m.phase * 1.5))).toInt() // two LEDs on the beat, then it holds
             val bend = v["bend"] * m.bass
             for (y in 0 until g.n) for (x in 0 until g.n) {
@@ -248,7 +217,7 @@ internal object MotionSmall {
                     1 -> dx + ((1 + 1.5 * bend) * sin(dy * 0.45 + beats * PI / 4)).roundToInt() - flow
                     else -> hypot(dx.toDouble(), dy.toDouble()).roundToInt() - flow - (bend * 2).roundToInt()
                 }
-                if (at.mod(period) < period / 2) put(x, y, 0.65 + 0.35 * m.pulse)
+                if (at.mod(period) < period / 2) put(x, y, 0.5 + 0.5 * m.pulse)
             }
         }
     }
@@ -282,7 +251,7 @@ internal object MotionSmall {
                     dep == 0 -> true
                     hypot(px, py + down) < up -> true
                     hypot(px, py - up) < down -> false
-                    else -> px > 0.01
+                    else -> px * v.way < -0.01 // head first, whichever way they turn
                 }
                 if (light != (x to y in dots)) put(x, y, beat(m))
             }

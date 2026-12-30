@@ -2,6 +2,8 @@
 
 package com.oxkrish.glyphiq.ui
 
+import com.oxkrish.glyphiq.design.MyPicture
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +82,8 @@ fun AnimationsScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFram
     val notifyOk = rememberOnResume { context.notificationsAllowed() }
     val askNotifications = rememberNotificationsRequest()
 
-    val spec = remember(effect, values, rotate, rotateSeconds) { ShowSettings.spec(effect, values, rotate, rotateSeconds) }
+    val picture by MyPicture.cover.collectAsStateWithLifecycle()
+    val spec = remember(effect, values, rotate, rotateSeconds, picture) { ShowSettings.spec(effect, values, rotate, rotateSeconds) }
     val title = if (rotate) "Shuffle" else effect.title
 
     fun customised(next: EffectValues) {

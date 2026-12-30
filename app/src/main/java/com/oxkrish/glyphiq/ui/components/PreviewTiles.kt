@@ -13,7 +13,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,6 +26,7 @@ import com.glyphiq.core.ringtone.DemoGroove
 import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.GlyphTrack
 import com.glyphiq.core.ringtone.LiveLights
+import com.oxkrish.glyphiq.design.MyPicture
 import com.glyphiq.core.ringtone.RingtoneEffect
 import com.glyphiq.core.ringtone.Tunable
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +112,9 @@ internal object PreviewClips {
     const val SECONDS = 4.0
     const val WARM_UP_STEPS = 120
 
+    /** A loop [seconds] long after [warmUp] 60 Hz steps; [next] plays one 60 Hz step per call, in order. */
+    class Recording(val seconds: Double, val warmUp: Int, val next: (step: Long) -> IntArray)
+
     class Clip(private val data: ByteArray, private val channels: Int) {
         val frames = data.size / channels
 
@@ -133,14 +136,17 @@ internal object PreviewClips {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(2))
 
     /**
-     * The clip for [key], [seconds] long after [warmUp] 60 Hz steps, recording it with [next] (one
-     * 60 Hz step per call, in order) the first time.
+     * The clip for [key]: [record] says what to play. It is asked only the first time and in the background:
+     * building an effect for every tile that scrolls in would hold up the scroll.
      */
-    suspend fun get(key: String, channels: Int, seconds: Double = SECONDS, warmUp: Int = WARM_UP_STEPS, next: (step: Long) -> IntArray): Clip =
+    suspend fun get(key: String, channels: Int, record: () -> Recording): Clip =
         synchronized(clips) { clips.getOrPut(key) {
             scope.async {
+                val rec = record()
+                val next = rec.next
+                val warmUp = rec.warmUp
                 repeat(warmUp) { next(it.toLong()) }
-                val frames = (seconds * 30).toInt().coerceAtLeast(1)
+                val frames = (rec.seconds * 30).toInt().coerceAtLeast(1)
                 val data = ByteArray(frames * channels)
                 for (f in 0 until frames) {
                     next(warmUp + 2L * f)
@@ -190,9 +196,10 @@ interface TilePreviews<T : Tunable> {
 /** The music effects: on the demo beat, or live on the music playing. */
 object EffectTiles : TilePreviews<RingtoneEffect> {
     override val music = true
-    override fun key(item: RingtoneEffect, values: EffectValues) = "effect|${item.id}|${values.toMap()}|${values.text}"
+    override fun key(item: RingtoneEffect, values: EffectValues) = "effect|${item.id}|${values.toMap()}|${values.text}" +
+        if (item.ownPicture) "|${System.identityHashCode(MyPicture.cover.value)}" else ""
     override fun player(item: RingtoneEffect, values: EffectValues, surface: MatrixSurface): (AudioFeatures) -> IntArray =
-        LiveLights(surface, item, values)::next
+        LiveLights(surface, item, MyPicture.on(item, values))::next
 }
 
 /**
@@ -207,9 +214,11 @@ internal fun <T : Tunable> ItemPreview(hub: PreviewHub, previews: TilePreviews<T
         val key = previews.key(item, values)
         remember(key) { ClipTile() }.also { t ->
             LaunchedEffect(key) {
-                val play = previews.player(item, values, hub.surface)
                 // Per matrix size too: a simulated phone records its own clips.
-                t.clip = PreviewClips.get("${hub.surface.size}|$key", hub.surface.channelCount, previews.seconds(item, values), previews.warmUp) { play(DemoGroove.at(it)) }
+                t.clip = PreviewClips.get("${hub.surface.size}|$key", hub.surface.channelCount) {
+                    val play = previews.player(item, values, hub.surface)
+                    PreviewClips.Recording(previews.seconds(item, values), previews.warmUp) { play(DemoGroove.at(it)) }
+                }
             }
         }
     }
@@ -229,27 +238,18 @@ private fun HubTile(hub: PreviewHub, tile: PreviewTile, modifier: Modifier) {
             .graphicsLayer() // its own layer: a new frame re-records only this tile
             .drawWithCache {
                 val layout = dots.layout(size.width)
-                val gpu = dots.gpuDots(layout) // null if the shader can't be made: then circles, as before
+                val gpu = dots.gpuDots(layout)
                 onDrawBehind {
                     tile.version // read here, so a new frame invalidates only the drawing
                     drawPath(layout.face, Color.Black)
-                    val row = tile.row
-                    if (gpu != null) {
-                        dots.draw(gpu, drawContext.canvas.nativeCanvas, layout, row)
-                    } else {
-                        drawPath(layout.off, dots.offColor)
-                        if (row != null) for (i in layout.channels.indices) {
-                            val v = row[layout.channels[i]]
-                            if (v > 0) drawCircle(dots.colors[v], layout.radius, layout.centres[i])
-                        }
-                    }
+                    dots.draw(gpu, drawContext.canvas.nativeCanvas, layout, tile.row)
                 }
             },
     )
 }
 
 /**
- * What every tile shares: LED positions per drawn size, and LED colours by raw value. Tiles don't
+ * What every tile shares: its measures per drawn size, and LED colours by raw value. Tiles don't
  * use [com.oxkrish.glyphiq.ui.GlyphSurfacePreview]: they draw raw rows as they come, with no
  * [com.glyphiq.core.render.GlyphFrame] per frame.
  *
@@ -258,38 +258,23 @@ private fun HubTile(hub: PreviewHub, tile: PreviewTile, modifier: Modifier) {
  * made the sheet lag.
  */
 internal class DotLook(private val surface: MatrixSurface) {
-    /** Colour of each raw value 0..4095, through the shared [LedLook] curve. */
-    val colors: Array<Color> = Array(GlyphTrack.MAX_VALUE + 1) { raw ->
-        val g = LedLook.grey(GlyphBrightness.rawToCore(raw)) / 255f
-        Color(g, g, g)
-    }
-    val offColor: Color = Color(LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f, LedLook.OFF_GREY / 255f)
-
-    /** [MatrixDots] texel of each raw value. */
+    /** [MatrixDots] texel of each raw value 0..4095, through the shared [LedLook] curve. */
     private val texels = IntArray(GlyphTrack.MAX_VALUE + 1) { raw ->
         if (raw == 0) MatrixDots.OFF else MatrixDots.lit(LedLook.grey(GlyphBrightness.rawToCore(raw)))
     }
 
-    class Layout(
-        val width: Float, val face: Path, val off: Path, val channels: IntArray, val centres: Array<Offset>,
-        val radius: Float, val cell: Float,
-    )
+    class Layout(val width: Float, val face: Path, val radius: Float, val cell: Float)
 
     private val layouts = HashMap<Float, Layout>()
 
     fun layout(width: Float): Layout = layouts.getOrPut(width) {
-        val leds = surface.leds
         val cell = width / (surface.size + 2)
-        val radius = cell * 0.41f
-        val centres = Array(leds.size) { Offset((leds[it].x + 1.5f) * cell, (leds[it].y + 1.5f) * cell) }
-        val off = Path()
-        for (c in centres) off.addOval(Rect(c, radius))
         val face = Path().apply { addOval(Rect(0f, 0f, width, width)) }
-        Layout(width, face, off, IntArray(leds.size) { leds[it].channel }, centres, radius, cell)
+        Layout(width, face, radius = cell * 0.41f, cell)
     }
 
-    /** A tile's GPU drawing for [layout], or null where runtime shaders aren't available. */
-    fun gpuDots(layout: Layout): MatrixDots? = runCatching { MatrixDots(surface, layout.cell, layout.radius, layout.radius) }.getOrNull()
+    /** A tile's GPU drawing for [layout]. */
+    fun gpuDots(layout: Layout) = MatrixDots(surface, layout.cell, layout.radius, layout.radius)
 
     /** Draws [row] (raw 0..4095, null = all unlit) with [dots]. */
     fun draw(dots: MatrixDots, canvas: android.graphics.Canvas, layout: Layout, row: IntArray?) =

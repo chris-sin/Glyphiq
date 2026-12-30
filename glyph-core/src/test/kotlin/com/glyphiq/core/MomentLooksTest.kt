@@ -51,6 +51,11 @@ class MomentLooksTest(phone: String) : OnEveryPhone(phone) {
         }
         val look = MomentLooks.default(MomentKind.CALL)
         assertEquals("rings on without an end", MomentScene.MAX_MS, MomentScene(look, look.defaults(), moment(MomentKind.CALL), surface).durationMs)
+        val torch = MomentScene(look, look.defaults(), moment(MomentKind.CALL), surface, lasting = true)
+        val hour = 3_600_000L
+        assertTrue("still on after an hour", (0L..3_000 step 100).any { torch.render(surface, hour + it).litCount > 0 })
+        torch.onEvent(GlyphEvent.End(hour + 5_000))
+        assertEquals(0, torch.render(surface, torch.durationMs).litCount)
     }
 
     @Test

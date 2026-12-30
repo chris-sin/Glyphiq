@@ -258,26 +258,6 @@ internal object BatteryMoments {
         c.label(m, 18)
     }
 
-    val sleepy = battery(
-        "sleepy", "Sleepy face", "A tired face yawns while z's drift up", MomentSection.LOW,
-        NUMBER, LookParams.ZZZ, small = BatteryMomentsSmall::sleepy,
-    ) { c, t, m ->
-        val cy = 10.0 + drop(m)
-        val cx = 10.5
-        c.arcStroke(cx, cy, 6.5, 0.0, 1.0, FULL)
-        c.stroke(cx - 4, cy - 1.5, cx - 1.5, cy - 1.0, FULL)
-        c.stroke(cx + 1.5, cy - 1.0, cx + 4, cy - 1.5, FULL)
-        val yawn = sin(PI * window(t % 2400, 600, 1900))
-        val ry = 0.6 + 1.4 * yawn
-        c.outline(FULL) { u, v -> ((u - cx) / 1.5).pow(2) + ((v - cy - 2.8) / ry).pow(2) <= 1 }
-        c.dot(cx - 4, cy + 1.8, 0.9, m.shade(70)); c.dot(cx + 4, cy + 1.8, 0.9, m.shade(70))
-        if (m.flag("zzz")) for (i in 0 until 2) {
-            val q = ((t + i * 900) % 1800) / 1800.0
-            c.text("Z", (c.unit * (17.5 + 2 * q)).roundToInt(), (c.unit * (cy - 5 - 5 * q)).roundToInt(), (FULL * sin(PI * q)).roundToInt())
-        }
-        c.label(m, 18)
-    }
-
     val lastSand = battery(
         "last-sand", "Last sand", "An hourglass with only your level of sand left, still trickling", MomentSection.LOW,
         LookParams.GLASS, small = BatteryMomentsSmall::lastSand,
@@ -507,6 +487,6 @@ internal object BatteryMoments {
     private val STARS = STAR_SPOTS.take(6)
 
     val charging = listOf(plug, sprout, coil, tide)
-    val low = listOf(fuel, wilt, candle, dusk, heart, sleepy, lastSand, bulb, warning)
+    val low = listOf(fuel, wilt, candle, dusk, heart, lastSand, bulb, warning)
     val charged = listOf(moon, cup, rocket, check, bloom, noon, smile, starburst, trophy)
 }

@@ -1,12 +1,15 @@
 package com.glyphiq.core.ringtone
 
+import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.onHoop
+import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.EffectParam.Companion.count
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -214,17 +217,18 @@ object EyeEffects {
 
     /**
      * An eye: its own settings [own], then the parts every eye shares (rim, iris fill, pupil style,
-     * beat whirl when given, pupil reacts, blink and lids, nerves). [make]'s drawing runs with the
+     * beat whirl when given, pupil reacts, blink and lids, nerves). With [bareSmall] a small matrix
+     * draws it without rim and iris fill. [make]'s drawing runs with the
      * [Eye] already updated for the frame.
      */
     private fun eyeEffect(
         id: String, title: String, description: String, sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
-        rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null,
+        rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null, bareSmall: Boolean = false,
         small: SmallEyeDraw,
         make: (Grid, EffectValues, Eye) -> EffectDraw,
     ) = effect(
         id, title, description, sync, look,
-        *own, rim(rim), iris(iris), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
+        *own, rim(rim).copy(bigOnly = bareSmall), iris(iris).copy(bigOnly = bareSmall), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
         dilate(dilate), blink(blink), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES, small = SmallEye.field(small),
     ) { g, v ->
@@ -238,8 +242,8 @@ object EyeEffects {
         "tomoe", "Tomoe eye", "Comma marks circle the pupil and whirl forward on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
-        pct("orbit", "Orbit line", 0.35f, LOOK),
-        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f, small = SmallEyes::tomoe,
+        pct("orbit", "Orbit line", 0.35f, LOOK).onBigOnly(),
+        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f, bareSmall = true, small = SmallEyes::tomoe,
     ) { g, v, e ->
         val marks = v["marks"].toInt()
         val orbit = g.s(6.4)
@@ -254,7 +258,7 @@ object EyeEffects {
             // Head centres, then tail points along the orbit behind each, spiralling slightly outwards.
             for (k in 0 until marks) for (s in 0..samples) {
                 val t = s.toDouble() / samples
-                val ang = e.angle + 2 * PI * k / marks - t * tail * 1.6
+                val ang = e.angle + 2 * PI * k / marks - v.way * t * tail * 1.6 // the tail trails, whichever way it turns
                 val rad = orbit + t * g.s(1.2)
                 val i = k * (samples + 1) + s
                 px[i] = e.ex + rad * cos(ang)
@@ -312,7 +316,7 @@ object EyeEffects {
         rim = 0.5f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.5f, small = SmallEyes::pinwheel,
     ) { g, v, e ->
         val blades = v["blades"].toInt()
-        val curve = v["curve"].toDouble()
+        val curve = -v.way * v["curve"].toDouble() // the blades' tips trail
         val edge = v["edge"]
         EffectDraw { m, out ->
             val sharp = (1.5 + 5 * edge) * (1.25 - 0.75 * e.level) // lower = wider blades
@@ -409,5 +413,156 @@ object EyeEffects {
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(tomoe, ripple, pinwheel, slit, iris, spiral)
+    /** A camera's shutter: overlapping blades that open round the pupil with the music and snap shut between beats. */
+    val aperture = eyeEffect(
+        "aperture-eye", "Shutter eye", "A camera's shutter for an iris: its blades snap open on every beat and close again",
+        SyncDefaults(Follow.BEAT, fadeMs = 320f), LookDefaults(contrast = 1.2f),
+        count("blades", "Blades", 5, 8, 6), pct("open", "How far it opens", 0.6f), pupil(0.3f), gaze(0f),
+        pct("shade", "Blade shading", 0.6f, LOOK),
+        rim = 0.5f, iris = 0f, dilate = 0.3f, blink = 0f, small = SmallEyes::aperture,
+    ) { g, v, e ->
+        val blades = v.int("blades")
+        val hole = Spring(0.25, stiffness = 0.14, damping = 0.7);
+        EffectDraw { m, out ->
+            hole.target = 0.26 + 0.5 * v["open"] * max(e.flash, 0.4 * e.level)
+            val r = (hole.step() * g.r).coerceIn(e.pupilR + 1.2, g.r - 2.5)
+            val b = 0.35 + 0.65 * e.flash
+            e.paint(out) { x, y, de, _ ->
+                if (de < r) 0.0 else {
+                    // Each blade's edge is a straight line that just touches the hole.
+                    val across = wrap(atan2(y - e.ey, x - e.ex) - acos(r / de) + r * 0.12, TAU / blades) / (TAU / blades)
+                    val seam = across * TAU / blades * de // LEDs from the edge
+                    if (seam < 1.0) 0.0 else b * (1 - v["shade"] * 0.85 * across)
+                }
+            }
+        }
+    }
+
+    /** The sun behind the moon: a crescent creeping round a dark disc, and a corona that flares with the bands. */
+    val eclipse = eyeEffect(
+        "eclipse-eye", "Eclipse eye", "The moon covers the sun: a thin crescent creeps round it and the corona bursts out on every beat",
+        SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.15f),
+        count("rays", "Rays", 8, 24, 16), pct("cover", "How much is covered", 0.7f), spin(0.3f), pupil(0.2f), gaze(0f),
+        pct("corona", "Corona", 0.7f, MUSIC),
+        rim = 0f, iris = 0f, dilate = 0.5f, blink = 0f, whirl = 0.4f, small = SmallEyes::eclipse,
+    ) { g, v, e ->
+        val rays = v.int("rays")
+        val sun = g.r * 0.56
+        EffectDraw { m, out ->
+            val off = (1 - v["cover"]) * sun * 0.9 + 0.9
+            val mx = e.ex - cos(e.angle) * off; val my = e.ey - sin(e.angle) * off
+            val push = v["corona"] * (0.35 + 0.65 * e.flash)
+            e.paint(out) { x, y, de, _ ->
+                val disc = if (de <= sun && hypot(x - mx, y - my) > sun - 0.3) 0.5 + 0.5 * e.flash else 0.0
+                val at = wrap(atan2(y - e.ey, x - e.ex) - e.angle * 0.3 + TAU / rays / 2, TAU)
+                val ray = (at / TAU * rays).toInt() % rays
+                val side = abs(at - (ray + 0.5) * TAU / rays) * de // LEDs off the ray's middle
+                val mirrored = min(ray, rays - ray) / (rays / 2.0)
+                val long = sun + 1.6 + (g.r - sun) * push * (0.35 + 0.65 * bandAt(m.bands, mirrored)) * (if (ray % 2 == 0) 1.0 else 0.7)
+                val glow = if (de > sun + 1 && de <= long) soft(0.5, side, 0.5) * (0.4 + 0.6 * e.flash) else 0.0
+                max(max(disc, glow), ringAt(de, sun, 0.9) * (0.25 + 0.35 * e.flash))
+            }
+        }
+    }
+
+    /** A dragon's: a burning iris round a thin dark slit; flames lick out to the rim with the music. */
+    val dragon = eyeEffect(
+        "dragon-eye", "Dragon eye", "A burning iris round a thin dark slit: flames lick out with the music, and the slit snaps thin on the beat",
+        SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.25f),
+        EffectParam("slit", "Slit width", 0.2f, 1f, 0.5f), pct("flames", "Flames", 0.7f), gaze(0.5f),
+        rim = 0.3f, iris = 0f, dilate = 0.6f, blink = 0.4f, small = SmallEyes::dragon,
+    ) { g, v, e ->
+        val half = v["slit"] * g.s(4.0)
+        val tall = g.r * 0.72
+        EffectDraw { m, out ->
+            val w = (half * (1 - 0.65 * v["dilate"] * max(e.level, e.flash))).coerceAtLeast(0.7)
+            val slit = { x: Int, y: Int, _: Double ->
+                val d = hypot((x - e.ex) / w, (y - e.ey) / tall)
+                when (e.style) { 0 -> 0.0; 1 -> ringAt(d * w, w + 0.6, 0.9); else -> 0.0 }
+            }
+            e.paint(out, slit) { x, y, de, _ ->
+                val a = atan2(y - e.ey, x - e.ex)
+                val open = e.style != 2 && hypot((x - e.ex) / w, (y - e.ey) / tall) < 1
+                // Tongues of fire: two waves of them crossing as they climb.
+                val lick = 0.5 + 0.3 * sin(a * 7 + m.frame * 0.09) + 0.2 * sin(a * 11 - m.frame * 0.13)
+                val reach = g.r * (0.55 + v["flames"] * (0.1 + 0.4 * e.flash) * lick + 0.05 * e.level)
+                if (open || de > reach) 0.0 else (0.5 + 0.5 * max(e.flash, 0.4 * e.level)) * (1 - 0.6 * (de / reach).pow(3)) * (0.75 + 0.25 * sin(a * 18))
+            }
+        }
+    }
+
+    /** A whole eye, lids and lashes: it looks the other way on the beat and widens when the music gets loud. */
+    val watching = eyeEffect(
+        "watching-eye", "Watching eye", "A whole eye with lids and lashes: it darts from side to side on the beat, widens with the music and blinks",
+        SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.1f),
+        pct("dart", "Dart on beats", 0.7f), pct("wide", "Wide open", 0.6f), pupil(0.4f), gaze(0f),
+        EffectParam.toggle("lashes", "Lashes", true, LOOK),
+        rim = 0f, iris = 0f, dilate = 0.5f, blink = 0.4f, small = SmallEyes::watching,
+    ) { g, v, e ->
+        val dart = Darts(v["dart"] * g.s(5.5))
+        val lift = Spring(0.0, stiffness = 0.12, damping = 0.72)
+        EffectDraw { m, out ->
+            lift.target = v["wide"] * (0.35 + 0.65 * e.level) + 0.25 * e.flash
+            val h = g.s(4.2) + g.s(4.0) * lift.step().coerceIn(0.0, 1.2)
+            val ix = dart.step(m)
+            val ball = g.s(4.3)
+            e.paint(out, pupil = { x, y, _ -> if (abs(y - g.c) < h * (1 - ((x - g.c) / g.r).pow(2)) - 0.5) e.pupilAt(hypot(x - e.ex - ix, y - e.ey), e.pupilR * 0.8) else 0.0 }) { x, y, _, p ->
+                val u = (x - g.c) / (g.r - 0.8)
+                val lid = h * (1 - u * u) // the almond: this far above and below the middle
+                val dy = y - g.c
+                val b = 0.45 + 0.55 * e.flash
+                val iris = hypot(x - e.ex - ix, y - e.ey)
+                val lash = v.flag("lashes") && dy < 0 && lashAt(x - g.c, -dy - lid, g.s(3.2) * (0.5 + 0.5 * e.flash))
+                when {
+                    abs(u) > 1 -> 0.0
+                    abs(abs(dy) - lid) < 0.75 -> b
+                    lash -> 0.7 * b
+                    abs(dy) > lid -> 0.0
+                    p <= 0.0 && iris < e.pupilR * 0.8 + 1.0 -> 0.0
+                    iris < ball -> (0.3 + 0.35 * e.level) * (0.7 + 0.3 * cos(10 * atan2(y - e.ey, x - e.ex - ix)))
+                    else -> 0.0
+                }
+            }
+        }
+    }
+
+    /** Whether an LED [dx] from the middle and [up] above the lid is on one of five lashes [long] LEDs long, fanning out. */
+    private fun lashAt(dx: Double, up: Double, long: Double): Boolean =
+        up > 1.2 && up <= long + 1.2 && (-2..2).any { k -> abs(dx - k * 3.6 - k * 0.35 * up) < 0.5 }
+
+    /** Where a darting eye looks, in LEDs: over to the other side every second beat, in one quick move, now and then to the middle. */
+    internal class Darts(private val reach: Double) {
+        private val at = Spring(0.0, stiffness = 0.2, damping = 0.62)
+        fun step(m: MusicPulse): Double {
+            if (m.hit && m.beats % 2 == 0) at.target = reach * intArrayOf(1, -1, 0, -1, 1, 0)[(m.beats / 2).mod(6)]
+            return at.step()
+        }
+    }
+
+    /** A gunsight that locks on: broken rings turning against each other, closing in on every beat. */
+    val lockOn = eyeEffect(
+        "lock-on-eye", "Lock-on eye", "A robot's eye taking aim: broken rings turn against each other and close in on the pupil with every beat",
+        SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.2f),
+        count("rings", "Rings", 1, 3, 2), pct("gap", "Gaps", 0.4f), spin(0.4f), pupil(0.3f), gaze(0.3f),
+        EffectParam.toggle("cross", "Crosshair", true, LOOK),
+        rim = 0.3f, iris = 0f, dilate = 0.5f, blink = 0f, whirl = 0.6f, small = SmallEyes::lockOn,
+    ) { g, v, e ->
+        val rings = v.int("rings")
+        EffectDraw { _, out ->
+            e.paint(out) { x, y, de, _ ->
+                val a = atan2(y - e.ey, x - e.ex)
+                var b = 0.0
+                for (k in 0 until rings) {
+                    val r = g.r - 2.2 - k * g.s(2.9) - g.s(1.6) * e.flash
+                    val pieces = 3 + k
+                    val part = wrap(a - e.angle * (if (k % 2 == 0) 1 else -1), TAU / pieces) / (TAU / pieces)
+                    if (part > v["gap"] * 0.8 + 0.05) b = max(b, ringAt(de, r, 1.1) * (0.45 + 0.55 * e.flash))
+                }
+                if (v.flag("cross") && min(abs(x - e.ex), abs(y - e.ey)) < 0.5 && de > e.pupilR + 1.3 && de < e.pupilR + 1.3 + g.s(2.0) + g.s(3.0) * e.flash) b = max(b, 0.35 + 0.5 * e.flash)
+                b
+            }
+        }
+    }
+
+    val all: List<RingtoneEffect> = listOf(tomoe, ripple, pinwheel, slit, iris, spiral, watching, dragon, eclipse, aperture, lockOn)
 }

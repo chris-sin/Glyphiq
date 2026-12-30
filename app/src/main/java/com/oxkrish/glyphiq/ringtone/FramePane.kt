@@ -64,6 +64,8 @@ internal fun FramePane(composer: RingtoneComposer) = StepColumn {
             value = step.stillMs.toFloat(),
             onValueChange = { composer.loadStill(it.toDouble()) },
             valueRange = range.startMs.toFloat()..range.endMs.toFloat().coerceAtLeast(range.startMs.toFloat() + 1f),
+            label = "Still",
+            valueText = RingtoneComposer.fmt(step.stillMs),
         )
     }
     GroupPanel { MirrorRow(composer) }

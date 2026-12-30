@@ -2,6 +2,7 @@ package com.oxkrish.glyphiq.ui.designs
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import com.oxkrish.glyphiq.ui.components.ModalAction
 import com.oxkrish.glyphiq.ui.components.NoteText
 import com.oxkrish.glyphiq.ui.components.startSafely
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /** The picked design: who made it, how long it runs, and edit, share, rename, delete. [onDeleted] runs after a delete. */
 @Composable
@@ -51,7 +53,7 @@ fun DesignActions(saved: SavedDesign, onEdit: () -> Unit, onDeleted: () -> Unit)
             if (meta.url.isNotEmpty()) TextButton(onClick = { context.startSafely(Intent(Intent.ACTION_VIEW, meta.url.toUri())) }) { Text("See the original") }
             Button(onClick = onEdit, Modifier.fillMaxWidth()) { Text("Edit") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { share(context, saved) }, Modifier.weight(1f)) { Text("Share") }
+                OutlinedButton(onClick = { scope.launch { share(context, saved) } }, Modifier.weight(1f)) { Text("Share") }
                 OutlinedButton(onClick = { renaming = true }, Modifier.weight(1f)) { Text("Rename") }
                 OutlinedButton(onClick = { deleting = true }, Modifier.weight(1f)) { Text("Delete") }
             }
@@ -60,7 +62,7 @@ fun DesignActions(saved: SavedDesign, onEdit: () -> Unit, onDeleted: () -> Unit)
 
     if (renaming) RenameModal(meta.title, onDismiss = { renaming = false }) { title ->
         renaming = false
-        scope.launch { Designs.save(context, saved.design.copy(meta = meta.copy(title = title)), saved.id) }
+        scope.launch { context.orSay("Couldn't save the design. Is the storage full?") { Designs.save(context, saved.design.copy(meta = meta.copy(title = title)), saved.id) } }
     }
     if (deleting) ChoiceModal(
         "Delete “${saved.title}”?", "It's removed from this phone. Files you shared stay where you sent them.",
@@ -73,6 +75,14 @@ fun DesignActions(saved: SavedDesign, onEdit: () -> Unit, onDeleted: () -> Unit)
         },
         onDismiss = { deleting = false },
     )
+}
+
+/** Runs [block]; when a file can't be written, shows [problem] and gives null. */
+internal suspend fun <T : Any> Context.orSay(problem: String, block: suspend () -> T): T? = try {
+    block()
+} catch (e: IOException) {
+    Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
+    null
 }
 
 /** "12 frames · 1.2 s", or "Still". */
@@ -99,8 +109,9 @@ internal fun DesignNameField(title: String, onChange: (String) -> Unit, modifier
 )
 
 /** Sends the design's file (the open format, so other Glyph apps can open it) to an app the user picks. */
-private fun share(context: Context, saved: SavedDesign) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", Designs.shareable(context, saved))
+private suspend fun share(context: Context, saved: SavedDesign) {
+    val file = context.orSay("Couldn't share the design.") { Designs.shareable(context, saved) } ?: return
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND)
         .setType(DesignFormat.MIME)
         .putExtra(Intent.EXTRA_STREAM, uri)

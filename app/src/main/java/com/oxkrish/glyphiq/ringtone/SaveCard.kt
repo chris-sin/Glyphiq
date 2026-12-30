@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -96,6 +97,7 @@ private fun FolderChoice(composer: RingtoneComposer) {
 /** Where it was saved and the "Set as" buttons, what the user set out to make first. */
 @Composable
 private fun SavedPanel(composer: RingtoneComposer) {
+    val context = LocalContext.current
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -119,9 +121,9 @@ private fun SavedPanel(composer: RingtoneComposer) {
                     Text(use.action)
                 }
                 if (i == 0) {
-                    Button({ composer.setAs(use) }, Modifier.fillMaxWidth(), enabled = !composer.busy, content = content)
+                    Button({ composer.setAs(context, use) }, Modifier.fillMaxWidth(), enabled = !composer.busy, content = content)
                 } else {
-                    FilledTonalButton({ composer.setAs(use) }, Modifier.fillMaxWidth(), enabled = !composer.busy, content = content)
+                    FilledTonalButton({ composer.setAs(context, use) }, Modifier.fillMaxWidth(), enabled = !composer.busy, content = content)
                 }
             }
             Text(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,7 +29,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.glyphiq.core.design.DesignFormat
 import com.glyphiq.core.design.DesignEdits.duplicated
 import com.glyphiq.core.design.DesignEdits.moved
 import com.glyphiq.core.design.DesignEdits.timed
@@ -57,23 +62,25 @@ fun FrameStrip(editor: DesignEditor) {
                 GlyphFrame(surface, f.leds),
                 Modifier.size(THUMB).clip(CircleShape)
                     .pickedBorder(picked, CircleShape)
-                    .clickable(onClickLabel = "Frame ${i + 1}") {
+                    .selectable(picked, role = Role.RadioButton) {
                         editor.playing = false
                         editor.frame = i
-                    },
+                    }
+                    .semantics { contentDescription = "Frame ${i + 1}" },
             )
         }
         item {
             Box(
                 Modifier.size(THUMB).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                    .clickable(onClickLabel = "Add a frame") { addFrame(editor) },
+                    .clickable { addFrame(editor) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Add, null) }
+            ) { Icon(Icons.Filled.Add, "Add a frame") }
         }
     }
 }
 
 private fun addFrame(editor: DesignEditor) {
+    if (editor.design.frames.size >= DesignFormat.MAX_FRAMES) return
     editor.playing = false
     editor.edit { it.duplicated(editor.frame) }
     editor.frame++
@@ -92,7 +99,7 @@ fun FrameControls(editor: DesignEditor) {
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (d.animated) TextButton(onClick = { editor.playing = !editor.playing }) { Text(if (editor.playing) "Stop" else "Play") }
-                TextButton(onClick = { addFrame(editor) }) { Text("Copy") }
+                TextButton(onClick = { addFrame(editor) }, enabled = d.frames.size < DesignFormat.MAX_FRAMES) { Text("Copy") }
                 TextButton(onClick = { editor.edit { it.without(i) } }, enabled = d.animated) { Text("Delete") }
                 TextButton(onClick = { editor.edit { it.moved(i, i - 1) }; editor.frame = i - 1 }, enabled = i > 0) { Text("‹ Move") }
                 TextButton(onClick = { editor.edit { it.moved(i, i + 1) }; editor.frame = i + 1 }, enabled = i < d.frames.lastIndex) { Text("Move ›") }

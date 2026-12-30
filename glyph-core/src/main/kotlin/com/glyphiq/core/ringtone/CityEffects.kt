@@ -1,10 +1,8 @@
 package com.glyphiq.core.ringtone
 
-import com.glyphiq.core.render.PathShape
 import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.ringtone.EffectCategory.CITY
-import com.glyphiq.core.ringtone.EffectParam.Companion.choice
 import com.glyphiq.core.ringtone.EffectParam.Companion.count
 import com.glyphiq.core.ringtone.EffectParam.Companion.toggle
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -118,20 +116,20 @@ object CityEffects {
         { m ->
             val horizon = g.s(10.0)
             val depth = g.n - horizon
-            city.draw(this, m, horizon, g.s(7.0), 0.7, 0.16, 0.45 + 0.45 * m.pulse, 0.4)
+            city.draw(this, m, horizon, g.s(7.0), 0.7, 0.16, 0.25 + 0.65 * m.pulse, 0.2 + 0.4 * m.pulse)
             z += speed * (0.015 + 0.03 * m.energy + 0.08 * m.pulse)
-            line(g.c - 1, horizon + 1, -g.s(3.0), g.n.toDouble(), 0.3)
-            line(g.c + 1, horizon + 1, g.last + g.s(3.0), g.n.toDouble(), 0.3)
+            line(g.c - 1, horizon + 1, -g.s(3.0), g.n.toDouble(), 0.2 + 0.3 * m.pulse)
+            line(g.c + 1, horizon + 1, g.last + g.s(3.0), g.n.toDouble(), 0.2 + 0.3 * m.pulse)
             for (k in 0 until 5) {
                 val d = ((k + z) % 5) / 5.0 // 0 far .. 1 near
                 val y0 = horizon + depth * d * d
                 val y1 = horizon + depth * min(1.0, d + 0.09).let { it * it }
-                line(g.c, y0, g.c, y1, 0.3 + 0.6 * d, 0.6 + 1.3 * d)
+                line(g.c, y0, g.c, y1, (0.4 + 0.6 * d) * (0.45 + 0.55 * m.pulse), 0.6 + 1.3 * d)
             }
             if (lamps) for (k in 0 until 3) {
                 val d = ((k + z * 0.6) % 3) / 3.0
                 val y = horizon + depth * d * d - g.s(5.0) * d
-                for (side in listOf(-1, 1)) dot(g.c + side * (1 + g.s(12.0) * d * d), y, 0.3 + 1.1 * d, 0.3 + 0.6 * d)
+                for (side in listOf(-1, 1)) dot(g.c + side * (1 + g.s(12.0) * d * d), y, 0.4 + 1.1 * d, (0.4 + 0.6 * d) * (0.5 + 0.5 * m.pulse))
             }
             if (car) for (side in listOf(-1, 1)) dot(g.c + side * g.s(1.8), horizon + g.s(4.5), 0.7, 0.35 + 0.65 * max(m.bass, m.pulse))
         }
@@ -157,13 +155,13 @@ object CityEffects {
             travel += speed * (0.15 + 0.35 * m.energy + 0.8 * m.pulse)
             if (m.hit) rock.kick(0.7 * rockOn)
             val dy = rock.step()
-            far.draw(this, m, g.s(17.0) + dy, g.s(10.0), 0.8, 0.15, 0.45 + 0.5 * m.pulse, 0.45, offset = travel * 0.3)
+            far.draw(this, m, g.s(17.0) + dy, g.s(10.0), 0.8, 0.15, 0.25 + 0.7 * m.pulse, 0.2 + 0.5 * m.pulse, offset = travel * 0.3)
             line(0.0, g.s(18.5) + dy, g.last.toDouble(), g.s(18.5) + dy, 0.25)
             val gap = g.s(10.0)
             val shift = (travel * 1.5) % gap
             for (k in 0..3) {
                 val x = k * gap - shift
-                line(x, g.s(5.0) + dy, x, g.s(21.0) + dy, 0.2 + 0.35 * m.pulse, 0.8)
+                line(x, g.s(5.0) + dy, x, g.s(21.0) + dy, 0.25 + 0.55 * m.pulse, 1.1)
                 line(x, g.s(7.0) + dy, x + g.s(2.5) * speed, g.s(7.0) + dy, 0.25)
             }
             if (window) {
@@ -226,11 +224,11 @@ object CityEffects {
         val along = DoubleArray(cars) { hash01(it, 3, 5) * g.n };
         { m ->
             for (s in streets) {
-                line(s, 0.0, s, g.last.toDouble(), 0.15, 2.0)
-                line(0.0, s, g.last.toDouble(), s, 0.15, 2.0)
+                line(s, 0.0, s, g.last.toDouble(), 0.12 + 0.06 * m.pulse, 2.0)
+                line(0.0, s, g.last.toDouble(), s, 0.12 + 0.06 * m.pulse, 2.0)
             }
             val greenAcross = (m.beats / 2) % 2 == 0
-            for (sx in streets) for (sy in streets) dot(sx, sy, 0.7, 0.15 + 0.6 * m.pulse)
+            for (sx in streets) for (sy in streets) dot(sx, sy, 1.0, 0.15 + 0.7 * m.pulse)
             val speed = 0.06 + 0.15 * m.energy + 0.45 * m.pulse
             for (c in 0 until cars) {
                 val red = (across[c] == 0) != greenAcross
@@ -241,10 +239,10 @@ object CityEffects {
                 if (along[c] > g.c + reach) along[c] = g.c - reach
                 if (along[c] < g.c - reach) along[c] = g.c + reach
                 val (x, y) = if (across[c] == 0) along[c] to lane else lane to along[c]
-                dot(x, y, 0.45, 1.0)
+                dot(x, y, 0.8, 0.45 + 0.55 * m.pulse)
                 if (trails) {
                     val (tx, ty) = if (across[c] == 0) x - 1.5 * dir[c] to y else x to y - 1.5 * dir[c]
-                    dot(tx, ty, 0.3, 0.45)
+                    dot(tx, ty, 0.5, 0.2 + 0.4 * m.pulse)
                 }
             }
         }
@@ -322,32 +320,5 @@ object CityEffects {
         }
     }
 
-    /** A buzzing neon tube that flickers in the quiet and blazes on the beat; a second tube follows the bass. */
-    val neonSign = fieldEffect(
-        "neon-sign", "Neon sign", "A buzzing neon tube that flickers in the quiet and blazes on the beat; a second tube inside it follows the bass",
-        CITY, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(contrast = 1.1f),
-        choice("shape", "Shape", listOf("Heart", "Star", "Circle", "Infinity"), 0),
-        pct("flicker", "Flicker", 0.5f),
-        toggle("inner", "Inner tube", true, LOOK),
-        small = CitySmall::neonSign,
-    ) { g, v ->
-        val shape = listOf(PathShape.HEART, PathShape.STAR, PathShape.CIRCLE, PathShape.INFINITY)[v.int("shape")]
-        val flicker = v["flicker"].toDouble()
-        val inner = v.flag("inner")
-        fun Field.tube(scale: Double, v: Double, dark: (segment: Int) -> Boolean) {
-            var last = shape.at(0.0)
-            for (k in 1..120) {
-                val now = shape.at(k / 120.0)
-                if (!dark(k / 10)) line(g.c + last.first * scale, g.c + last.second * scale, g.c + now.first * scale, g.c + now.second * scale, v, 1.1)
-                last = now
-            }
-        };
-        { m ->
-            val quiet = (1 - m.energy) * flicker
-            tube(g.s(10.0), 0.4 + 0.6 * m.pulse) { s -> hash01(s, m.frame / 4, 21) < quiet * 0.45 }
-            if (inner) tube(g.s(5.5) * (0.85 + 0.25 * m.bass), 0.2 + 0.6 * m.bass) { false }
-        }
-    }
-
-    val all: List<RingtoneEffect> = listOf(nightCity, nightCity2, nightDrive, lateTrain, searchlights, traffic, apartments, radioTower, neonSign)
+    val all: List<RingtoneEffect> = listOf(nightCity, nightCity2, nightDrive, lateTrain, searchlights, traffic, apartments, radioTower, NeonSign.effect)
 }

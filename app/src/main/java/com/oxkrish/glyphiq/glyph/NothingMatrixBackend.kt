@@ -11,9 +11,7 @@ import java.util.concurrent.atomic.AtomicReference
 import com.glyphiq.core.device.DeviceProfile
 import com.glyphiq.core.device.GlyphBrightness
 import com.glyphiq.core.device.MatrixSurface
-import com.glyphiq.core.render.GlyphFrame
 import com.nothing.ketchum.GlyphMatrixFrame
-import com.nothing.ketchum.GlyphMatrixManager
 import com.nothing.ketchum.GlyphMatrixObject
 
 /**
@@ -39,31 +37,31 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     override var profile: DeviceProfile? = null
         private set
 
-    /** Set from the detected profile, then by the calibration slider (`GlyphController.applyFullScale`, which keeps it in range). */
-    override var fullScale: Int = DeviceProfile.MAX_BRIGHTNESS
+    /** Main thread, as the connection's callbacks. */
+    private val main = Handler(Looper.getMainLooper())
+    private val retry = Backoff()
 
     override fun connect(onReady: (DeviceProfile) -> Unit, onError: (String) -> Unit) {
         connection?.close(turnOff = false)
         connection = MatrixConnection(
             context, owner = "app",
             onReady = { _, detected ->
-                fullScale = detected.hardwareMaxBrightness
                 profile = detected
+                retry.reset()
                 logSdkFullScale(context, detected)
                 onReady(detected)
             },
             onError = { message ->
                 profile = null
                 onError(message)
+                if (codenameProfile() == null) return@MatrixConnection // no matrix we know: it won't come
+                val lost = connection
+                main.postDelayed({ if (connection != null && connection === lost) connect(onReady, onError) }, retry.next())
             },
         ).also { it.open() }
     }
 
-    override fun show(frame: GlyphFrame) = send(frame.toHardware(fullScale))
-
-    override fun showRaw(values: IntArray) = send(values)
-
-    private fun send(values: IntArray) {
+    override fun showRaw(values: IntArray) {
         if (MatrixOwners.appBlocked) return
         val p = profile ?: return
         if (p.matrixFit(values) == null) {
@@ -77,6 +75,7 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     private fun sendNow(values: IntArray) {
         if (MatrixOwners.appBlocked) return
         val gm = connection?.manager ?: return
+        appClaims.hold(this)
         try {
             gm.showApp(profile, values)
         } catch (e: Exception) {
@@ -85,21 +84,11 @@ class NothingMatrixBackend(private val context: Context) : GlyphBackend {
     }
 
     override fun clear() {
-        // A background mode shares our app's matrix: closing it here would blank it.
-        if (MatrixOwners.appBlocked) return
-        val gm = connection?.manager ?: return
         pending.set(null)
+        val gm = connection?.manager
+        val p = profile
         // On the sender thread, so it lands after any frame still on its way.
-        Sender.handler.post { closeNow(gm) }
-    }
-
-    private fun closeNow(gm: GlyphMatrixManager) {
-        if (MatrixOwners.appBlocked) return
-        try {
-            gm.closeApp(profile)
-        } catch (e: Exception) {
-            Log.w(GLYPH_TAG, "closeAppMatrix failed", e)
-        }
+        Sender.handler.post { gm.letGoApp(this, p) }
     }
 
     override fun release() {

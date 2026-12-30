@@ -1,7 +1,6 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.render.PathShape
-import com.glyphiq.core.render.PixelFont
 import com.glyphiq.core.render.Solid
 import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.hash01
@@ -19,10 +18,20 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/** The Wireframe's turn in radians, from [yaw] on: faster with the music, knocked on by hits. */
+internal class Knocked(private val v: EffectValues, private var yaw: Double = 0.0) {
+    private val knock = Spring(stiffness = 0.0, damping = 0.9)
+    fun step(m: MusicPulse): Double {
+        if (m.hit) knock.kick(0.12 * v["knock"] * v.way)
+        knock.step()
+        yaw += v["spin"] * (0.01 + 0.03 * m.energy) + knock.speed
+        return yaw
+    }
+}
 
 /**
  * The Retro section: old hi-fi, tape, screens and neon, each played by the music rather than
@@ -38,7 +47,7 @@ object RetroEffects {
         toggle("rim", "Outline", true, LOOK),
         toggle("grooves", "Grooves follow the music", true, MUSIC),
         RecordSpin.SCRATCH,
-        small = RetroSmall::turntable,
+        small = RetroSmall::turntable, turn = Turn.ITSELF,
     ) { _, v ->
         val spin = RecordSpin(v)
         val follow = v.flag("grooves")
@@ -63,7 +72,7 @@ object RetroEffects {
 
     /** A cassette: reels turn with the energy, tape winds from one to the other, a beat wobbles the shell. */
     val mixtape = fieldEffect(
-        "mixtape", "Mixtape", "A cassette: the reels turn with the music, the tape winds across and the tape turns over from side A to B",
+        "mixtape", "Mixtape", "A cassette: the reels turn with the music, the tape winds across and it hops on the beat",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
         p("speed", "Reel speed", 0.2f, 2f, 1f),
         count("spokes", "Spokes", 2, 6, 3),
@@ -85,9 +94,8 @@ object RetroEffects {
                 val ex = max(abs(x - g.c) - (w - 2), 0.0); val ey = max(abs(y - cy) - (h - 2), 0.0)
                 0.55 * beat * ringAt(hypot(ex, ey), 2.0, 0.9)
             }
-            // Tape left on each reel: winds from left to right over 40 s, then the tape turns over.
+            // Tape left on each reel: winds from left to right over 40 s, then starts again.
             val wound = (m.frame / (40.0 * FPS)) % 1.0
-            val label = if ((m.frame / (40 * FPS)) % 2 == 0) "A" else "B"
             for ((side, full) in listOf(-1 to 1 - wound, 1 to wound)) {
                 val rx = g.c + side * g.s(4.2); val ry = cy + g.s(1.0)
                 val r = g.s(1.6) + g.s(1.4) * full
@@ -97,9 +105,9 @@ object RetroEffects {
                     line(rx, ry, rx + cos(a) * g.s(1.3), ry + sin(a) * g.s(1.3), 0.7 * beat)
                 }
             }
-            // The tape between the reels, and the label with the words.
+            // The tape between the reels, and the line on the label.
             line(g.c - g.s(4.2), cy + g.s(3.4), g.c + g.s(4.2), cy + g.s(3.4), 0.3 + 0.4 * m.energy)
-            canvas { text(label, ((size - PixelFont.width(label)) / 2.0).toInt(), (cy - g.s(4.6)).toInt(), (120 + 120 * beat).toInt()) }
+            line(g.c - g.s(6.0), cy - g.s(3.8), g.c + g.s(6.0), cy - g.s(3.8), 0.7 * beat, 0.8)
         }
     }
 
@@ -122,11 +130,11 @@ object RetroEffects {
                 val a = -PI / 2 - sweep / 2 + sweep * k / 10
                 val hot = k >= 7
                 val near = if (level > (k - 0.5) / 10) 1.0 else 0.0
-                dot(cx + cos(a) * r, cy + sin(a) * r, 0.35, (if (hot) 0.25 + 0.6 * near else 0.3) * (0.6 + 0.4 * m.pulse), 0.7)
+                dot(cx + cos(a) * r, cy + sin(a) * r, 0.35, (if (hot) 0.25 + 0.6 * near else 0.3) * (0.4 + 0.6 * m.pulse), 0.8)
             }
             val a = -PI / 2 - sweep / 2 + sweep * level.coerceIn(-0.05, 1.08)
-            line(cx, cy, cx + cos(a) * (r - 1.2), cy + sin(a) * (r - 1.2), 0.9, 1.1)
-            dot(cx, cy, 0.9, 0.7)
+            line(cx, cy, cx + cos(a) * (r - 1.2), cy + sin(a) * (r - 1.2), 0.55 + 0.45 * m.pulse, 1.5)
+            dot(cx, cy, 1.4, 0.45 + 0.55 * m.pulse)
         };
         { m ->
             val levels = if (pair) listOf(m.bass, m.treble) else listOf(max(m.energy, m.drive))
@@ -215,7 +223,7 @@ object RetroEffects {
         "disco-ball", "Disco ball", "A turning mirror ball lit from where the music is loudest; tiles sparkle with the treble and specks race round on hits",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 260f), LookDefaults(),
         count("tiles", "Tile size", 1, 3, 2),
-        p("spin", "Spin", 0f, 1f, 0.4f),
+        p("spin", "Spin", -1f, 1f, 0.4f),
         toggle("beams", "Specks round the edge", true, LOOK),
         pct("sparkle", "Sparkle", 0.6f, MUSIC),
         small = RetroSmall::discoBall,
@@ -240,13 +248,13 @@ object RetroEffects {
                 val fx = floor(lon * 4 / tile).toInt(); val fy = floor(lat * 4 / tile).toInt()
                 val grout = if (((lon * 4 / tile) % 1.0 + 1) % 1.0 < 0.18 || ((lat * 4 / tile) % 1.0 + 1) % 1.0 < 0.18) 0.5 else 1.0
                 val spark = if (hash01(fx * 31 + fy, m.beats) > 1 - 0.25 * v["sparkle"] * (0.3 + m.treble)) m.pulse.toDouble() else 0.0
-                ((0.2 + 0.75 * shade) * grout * (0.65 + 0.35 * m.pulse) + spark).coerceAtMost(1.0)
+                ((0.2 + 0.75 * shade) * grout * (0.4 + 0.6 * m.pulse) + spark).coerceAtMost(1.0)
             }
             line(g.c, 0.0, g.c, cy - r, 0.25) // the chain
             if (v.flag("beams")) {
                 if (m.hit) specks[m.beats % specks.size] = hash01(m.beats, 11) * TAU
                 for (k in specks.indices) if (specks[k] >= 0) {
-                    specks[k] += 0.06
+                    specks[k] += 0.06 * v.way
                     val a = specks[k]
                     dot(g.c + cos(a) * g.s(11.0), g.c + sin(a) * g.s(11.0), 0.7, 0.5 + 0.5 * m.pulse)
                 }
@@ -301,19 +309,16 @@ object RetroEffects {
         "wireframe", "Wireframe", "A glowing 3D shape turning in space: beats knock it into a spin and bass makes it grow",
         RETRO, SyncDefaults(Follow.BEAT, fadeMs = 240f), LookDefaults(contrast = 1.1f),
         choice("shape", "Shape", listOf("Cube", "Pyramid", "Diamond", "Coin"), 0),
-        p("spin", "Spin", 0f, 1.5f, 0.6f),
+        p("spin", "Spin", -1f, 1f, 0.6f),
         p("width", "Edge width", 0.8f, 2f, 1.1f),
         pct("knock", "Knock on beats", 0.6f, MUSIC),
         small = RetroSmall::wireframe,
     ) { g, v ->
         val solid = listOf(Solid.cube, Solid.pyramid, Solid.diamond, Solid.coin()).getOrElse(v.int("shape")) { Solid.cube }
-        val knock = Spring(stiffness = 0.0, damping = 0.9)
-        var yaw = 0.0
+        val turning = Knocked(v)
         var pitch = 0.4;
         { m ->
-            if (m.hit) knock.kick(0.12 * v["knock"])
-            knock.step()
-            yaw += v["spin"] * (0.01 + 0.03 * m.energy) + knock.speed
+            val yaw = turning.step(m)
             pitch = 0.4 + 0.25 * sin(yaw * 0.37)
             val scale = g.s(6.3) * (1 + 0.15 * m.bass + 0.08 * m.pulse)
             wireframe(solid, yaw, pitch, 0.1 * sin(yaw * 0.21), scale, 0.5 + 0.5 * m.pulse, v["width"].toDouble())
@@ -453,10 +458,10 @@ object RetroEffects {
             }
             if (m.frame % 3 == 0) { past.addFirst(x to y); while (past.size > trail) past.removeLast() }
             past.forEachIndexed { i, (px, py) -> shape(px, py, 0.4 * (1 - (i + 1.0) / (trail + 1))) }
-            shape(x, y, 0.5 + 0.5 * max(m.pulse.toDouble(), flash))
+            shape(x, y, 0.35 + 0.65 * max(m.pulse.toDouble(), flash))
             flash *= 0.85
         }
     }
 
-    val all: List<RingtoneEffect> = listOf(turntable, mixtape, vuMeter, synthwave, sunsetDrive, lavaLamp, discoBall, oscilloscope, wireframe, boombox, channelSurf, screensaver)
+    val all: List<RingtoneEffect> = listOf(turntable, mixtape, vuMeter, synthwave, sunsetDrive, lavaLamp, discoBall, oscilloscope, wireframe, boombox, channelSurf, screensaver, NoveltyEffects.corners, NoveltyEffects.plasma)
 }

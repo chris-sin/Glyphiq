@@ -4,7 +4,6 @@ import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.SmallSprites
 import com.glyphiq.core.render.art
 import com.glyphiq.core.render.ball
-import com.glyphiq.core.render.breathe
 import com.glyphiq.core.render.circle
 import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.cut
@@ -14,6 +13,7 @@ import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.pointOn
 import com.glyphiq.core.render.smooth
 import com.glyphiq.core.render.turnsOf
+import com.glyphiq.core.render.waveAt
 import com.glyphiq.core.render.window
 import com.glyphiq.core.render.wrap
 import kotlin.math.PI
@@ -165,22 +165,20 @@ internal object AlarmLooksSmall {
     fun kitchenTimer(c: MatrixCanvas, t: Long, m: MomentFrame) {
         val n = m.num("steps", 8f).toInt()
         val step = (t % 2400 * n / 2400).toInt()
-        c.rimDots(n) { if (it <= step) FULL else m.shade(80) }
-        c.ball(7)
-        val notch = MatrixCanvas(c.surface).also { it.hand(step.toDouble() / n, 3) }
-        for (y in 0 until c.size) for (x in 0 until c.size) if (notch.get(x, y) > 0) c.set(x, y, m.shade(60))
+        c.circle(11, cy = 7)
+        c.rect(5, 0, 3, 1); c.light(6, 1, FULL)
+        fun hand(k: Int, brightness: Int) {
+            val (x, y) = pointOn(6.0, 7.0, if (n > 8) 4.0 else 3.0, k.toDouble() / n)
+            c.line(6, 7, x.roundToInt(), y.roundToInt(), brightness)
+        }
+        // Where the hand just was stays in a shade for a moment.
+        if (t > 150 && t % 2400 - step * 2400L / n < 100) hand(step - 1, m.shade(110))
+        hand(step, FULL)
     }
 
     fun edgePulse(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        for (k in 0 until m.num("rings", 2f).toInt()) {
-            val b = breathe(t - k * 120L, 500)
-            when (k) {
-                0 -> c.rim(m.fade(0.35 + 0.65 * b))
-                else -> c.circle(if (k == 1) 9 else 5, m.fade(b))
-            }
-        }
-        // Where the echoes land.
-        c.light(c.mid, c.mid)
+        val steps = 2 * (m.num("rings", 3f).toInt() - 1)
+        c.circle(13 - 2 * (steps * ScreenLooks.inward(t)).roundToInt(), (FULL * ScreenLooks.edgeGlow(t)).roundToInt())
     }
 
     /** Spelled out in big letters, each hopping once, then the whole word at a glance. */
@@ -199,14 +197,11 @@ internal object AlarmLooksSmall {
         c.rect(0, 12, c.size, 1, m.shade(70))
     }
 
-    /** A burst of waves runs outward from the bell, then a rest. */
+    /** Waves run outward from the bell, one after another. */
     fun soundWaves(c: MatrixCanvas, t: Long, m: MomentFrame) {
         c.icon(SLIM_BELL, cy = c.mid + 1)
-        val step = (t % 1200 / 100).toInt()
-        for (k in 0 until m.num("waves", 3f).toInt()) {
-            val r = 4 + step - 2 * k
-            if (r in 4..6) for (side in listOf(-1, 1)) c.soundArc(r, side)
-        }
+        val r = 4 + (4 * waveAt(t, ScreenLooks.WAVES_MS / m.num("waves", 3f).toInt(), 0, 1)).toInt()
+        if (r <= 6) for (side in listOf(-1, 1)) c.soundArc(r, side)
         c.rim(m.shade(60))
     }
 

@@ -300,6 +300,7 @@ private fun ToyPreview(glyph: GlyphController, toy: GlyphiqToys, scene: ToyScene
             elapsed[0] = t
             now = t
             frame = scene.render(surface, t)
+            if (scene.best < bestSeen) bestSeen = scene.best // reset
             if (played[0] && scene.scored && scene.best > bestSeen) {
                 bestSeen = scene.best
                 ToyPrefs(context).offerBest(toy.sceneId, bestSeen)

@@ -112,4 +112,16 @@ class ClockFacesTest {
             }
         }
     }
+
+    @Test fun `an alarm after a clock change shows its own local time`() = onEvery {
+        val hour = 3_600_000
+        // Asked in winter time (UTC+1) for 07:00 in summer time (UTC+2), i.e. 05:00 UTC: as an alarm at 06:00 UTC without the change.
+        fun shown(at: Long, offset: Int?) = face("face-alarm").run {
+            reset()
+            onEvent(GlyphEvent.Clock(0, 20L * hour, hour))
+            onEvent(GlyphEvent.NextAlarm(0, at, offset))
+            alarmForTest()
+        }
+        assertEquals(shown(day + 6L * hour, null), shown(day + 5L * hour, 2 * hour))
+    }
 }

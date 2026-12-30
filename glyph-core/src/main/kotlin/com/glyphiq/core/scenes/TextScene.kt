@@ -27,7 +27,7 @@ enum class TextStyle(val label: String, val summary: String) {
  * ([SmallText]): a typeface shrunk to 13 LEDs blurs.
  */
 class TextScene(
-    text: String,
+    typed: String,
     private val style: TextStyle,
     speed: Int = 5,
     private val font: TextFont = TextFont.PIXEL,
@@ -35,7 +35,7 @@ class TextScene(
     override val id = "text"
     override val title = "Text"
     /** As typed: real fonts keep lower case, the Pixel font draws capitals only. */
-    private val text = text.ifBlank { " " }
+    private val text = typed.ifBlank { " " }
     private val s = speed.coerceIn(1, 10)
     private val raster = TextRasterizers.forFont(font)
     private val pixel = raster === PixelRasterizer

@@ -85,17 +85,13 @@ enum class AppIdentity(
         /** Switches the launcher entry. May stop the app's process (see the class comment). */
         fun apply(context: Context, identity: AppIdentity) {
             setPending(context, null)
-            val pm = context.packageManager
-            // Enable the new entry first, so there is never a moment without a launcher entry.
-            pm.setComponentEnabledSetting(
-                identity.component(context), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP,
+            // All in one call: if the process is stopped, there is still exactly one launcher entry.
+            context.packageManager.setComponentEnabledSettings(
+                entries.map {
+                    val state = if (it == identity) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                    PackageManager.ComponentEnabledSetting(it.component(context), state, PackageManager.DONT_KILL_APP)
+                },
             )
-            for (other in entries) {
-                if (other == identity) continue
-                pm.setComponentEnabledSetting(
-                    other.component(context), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
-                )
-            }
             Log.i(TAG, "Launcher identity is now ${identity.name}")
         }
 

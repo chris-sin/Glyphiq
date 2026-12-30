@@ -79,7 +79,7 @@ abstract class GameScene : ToyScene() {
     }
 
     /** Runs every step due by [timeMs], applying each event before the first step at or after it. */
-    protected fun advance(timeMs: Long) {
+    final override fun update(timeMs: Long) {
         while ((steps + 1) * 1000 / FPS <= timeMs) {
             val now = steps * 1000 / FPS
             while (pending.isNotEmpty() && pending.first().timeMs <= now) apply(pending.removeFirst())

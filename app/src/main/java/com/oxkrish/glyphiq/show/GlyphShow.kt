@@ -13,6 +13,7 @@ import com.oxkrish.glyphiq.prefs.int
 import com.oxkrish.glyphiq.prefs.long
 import com.oxkrish.glyphiq.prefs.string
 import com.oxkrish.glyphiq.design.Designs
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.live.LiveSettings
 import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.glyphiq.core.ringtone.DemoGroove
@@ -158,6 +159,6 @@ class ShowSettings(context: Context) {
         /** The animation for these choices (the screen previews unsaved ones): [effect] on the demo beat, or Shuffle. */
         fun spec(effect: RingtoneEffect, values: EffectValues, rotate: Boolean, rotateSeconds: Int): ShowSpec =
             if (rotate) ShowSpec.Cycle(ShowPresets.rotation.map { it.spec() }, rotateSeconds.coerceAtLeast(2))
-            else ShowSpec.Effect(effect, values)
+            else ShowSpec.Effect(effect, MyPicture.on(effect, values))
     }
 }

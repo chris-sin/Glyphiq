@@ -31,7 +31,7 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
 
     @Test
     fun `every event but volume has ten looks of its own, with unique ids`() {
-        for (e in PhoneEvent.entries - PhoneEvent.VOLUME) assertTrue("${e.id} has ${e.own.size}", e.own.size >= 10)
+        for (e in PhoneEvent.entries.filter { it.defaultLook != null }) assertTrue("${e.id} has ${e.own.size}", e.own.size >= 10)
         val ids = own.map { it.second.id } + MomentLooks.all.map { it.id }
         assertEquals("ids are unique", ids.size, ids.toSet().size)
         for ((_, look) in own) assertEquals(look, MomentLooks.byId(look.id))
@@ -55,7 +55,7 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
         val bad = mutableListOf<String>()
         for ((e, look) in own) {
             val base = play(e, look, look.defaults()).second
-            for (p in look.params) if (p.key !in Ignored && base == play(e, look, look.defaults().with(p.key, other(p))).second) bad += "${e.id} ${look.id}: ${p.key}"
+            for (p in look.params) if (p.key !in Ignored && p.fits(surface) && base == play(e, look, look.defaults().with(p.key, other(p))).second) bad += "${e.id} ${look.id}: ${p.key}"
         }
         assertTrue("settings that do nothing:\n" + bad.joinToString("\n"), bad.isEmpty())
     }
@@ -66,6 +66,6 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
         assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
 
-    /** Plays only lengthens a notification: events play once (a held one rings until let go). */
-    private val Ignored = setOf("plays")
+    /** How often During repeats needs a During ([SettingsAuditTest] tries it with one). Plays only lengthens a notification: events play once (a held one rings until let go). */
+    private val Ignored = setOf("plays", "during_s")
 }

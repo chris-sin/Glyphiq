@@ -164,7 +164,6 @@ class DodgeScene : GameScene() {
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         size = canvas.surface.size
         small = true
-        advance(timeMs)
         if (mode == Mode.OVER && clock > CRASH_S) {
             drawSmallResult(canvas, clock - CRASH_S)
             return true
@@ -179,7 +178,6 @@ class DodgeScene : GameScene() {
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         size = canvas.surface.size
-        advance(timeMs)
         for (b in blocks) {
             val y = b.y.roundToInt()
             for (dx in 0 until b.w) canvas.set(b.x + dx, y, 200)

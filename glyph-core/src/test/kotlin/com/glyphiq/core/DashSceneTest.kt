@@ -67,4 +67,20 @@ class DashSceneTest {
         val b = play(15_000, ev)
         for (i in a.indices) for (c in 0 until surface.channelCount) assertEquals(a[i][c], b[i][c])
     }
+
+    @Test
+    fun `a first nod during the instructions starts the game at once`() {
+        for (p in DeviceProfiles.all) {
+            val scene = DashScene()
+            val player = ScenePlayer(scene, p.surface) { }
+            player.restart()
+            for (t in 0L..2099L step 33) player.tick(t)
+            player.send(GlyphEvent.Press(2100))
+            player.tick(2150)
+            assertTrue("${p.id}: not playing", scene.playing)
+            val shown = ScenePlayer.record(DashScene(), p.surface, 2300, 33, listOf(GlyphEvent.Press(2100)))
+            val waiting = ScenePlayer.record(DashScene(), p.surface, 2300, 33, emptyList())
+            assertTrue("${p.id}: still the instructions", (0 until p.surface.channelCount).any { shown.last()[it] != waiting.last()[it] })
+        }
+    }
 }

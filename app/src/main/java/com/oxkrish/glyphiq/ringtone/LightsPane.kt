@@ -7,7 +7,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.ui.GlyphSurfacePreview
 import com.oxkrish.glyphiq.ui.components.EffectPickerCard
 import com.oxkrish.glyphiq.ui.components.EffectSettingsCard
@@ -62,6 +69,12 @@ internal fun LightsPane(composer: RingtoneComposer) {
                 VideoLookCard(composer.frameStep)
             }
             else -> {
+                val picture by MyPicture.cover.collectAsStateWithLifecycle()
+                var made by remember { mutableStateOf(picture) } // the one the lights were made with
+                LaunchedEffect(picture) {
+                    if (picture !== made) composer.pictureChanged()
+                    made = picture
+                }
                 EffectPickerCard(
                     composer.effect, composer.values, composer::heardNow, composer.surface,
                     Modifier.settingsTarget(pane), composer::selectEffect,

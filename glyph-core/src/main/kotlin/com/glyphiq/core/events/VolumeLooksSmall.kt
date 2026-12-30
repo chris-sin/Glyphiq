@@ -1,5 +1,6 @@
 package com.glyphiq.core.events
 
+import com.glyphiq.core.events.VolumeLook.Companion.has
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.SlimDigits
 import com.glyphiq.core.render.SmallSprites
@@ -8,10 +9,15 @@ import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.icon
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.ringtone.EffectValues
+import com.glyphiq.core.scenes.SmallToys
 import com.glyphiq.core.scenes.crestAt
 import com.glyphiq.core.scenes.fillByArea
 import com.glyphiq.core.scenes.levelNumber
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /** The volume looks for a small matrix: the level in whole LEDs, at least 15 steps each, so every press shows. */
 @Suppress("UNUSED_PARAMETER") // all share VolumeLook's drawing signature
@@ -19,19 +25,15 @@ internal object VolumeLooksSmall {
     private fun percent(level: Double) = (level * 100).roundToInt()
 
     private fun MatrixCanvas.speaker(v: EffectValues) {
-        if (v.flag("speaker")) icon(SmallSprites.MID_SPEAKER)
+        if (v.has(VolumeLook.SPEAKER)) icon(SmallSprites.MID_SPEAKER)
     }
 
     fun ring(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
-        c.along(c.circlePath(), level, track = dim)
-        c.speaker(v)
+        c.speaker(v) // the edge is the halo
     }
 
     /** The edge from 7:30 over the top to 4:30, the number inside. */
     fun dial(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
-        val edge = c.circlePath()
-        val open = edge.size / 8
-        c.along(edge.drop(edge.size / 2 + open) + edge.take(edge.size / 2 - open + 1), level, track = dim)
         if (v.flag("number")) c.levelNumber(percent(level))
     }
 
@@ -45,6 +47,7 @@ internal object VolumeLooksSmall {
     fun fill(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
         c.fillByArea(level, crestAt(t), 200, 255)
         if (dim > 0) c.fill(dim)
+        if (v.flag("number")) SmallToys.onTop(c, SmallToys.digits(c, percent(level).toString(), 3, tall = true), 255)
     }
 
     /** Every other LED of the edge: 18 dots. */
@@ -90,15 +93,27 @@ internal object VolumeLooksSmall {
     }
 
     /** The edge is the groove being played, lit up to the level round a record whose gap turns. */
+    /** A whole record: a shade of grooves, a glint turning on them, a bright label with its hole; the edge is the level. */
     fun vinyl(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {
         c.along(c.circlePath(), level, track = dim * 2)
-        val record = c.circlePath(7)
-        val gap = (t * 0.6 * record.size / 1000).toInt()
-        record.forEachIndexed { i, (x, y) -> if ((i - gap).mod(record.size) > 1) c.light(x, y) }
-        c.icon(LABEL)
+        val label = c.circlePath(3)
+        for ((x, y) in label) c.light(x, y)
+        val a = (t * 0.6 * 8 / 1000).toInt() * PI / 4
+        for (s in listOf(-1, 1)) for (r in 3..4) c.second(c.mid + (s * r * cos(a)).roundToInt(), c.mid + (s * r * sin(a)).roundToInt(), GLINT)
+        for (y in 2..10) for (x in 2..10) if ((x != c.mid || y != c.mid) && hypot(x - c.center, y - c.center) <= 4.5) c.second(x, y, GROOVES)
     }
 
-    private val LABEL = listOf(".#.", "###", ".#.")
+    private const val GROOVES = 95
+    private const val GLINT = 175
+
+    /** A download: its arrow, in a shade, fills from the top; the tray waits below. */
+    fun download(c: MatrixCanvas, level: Double, dim: Int) {
+        val lit = (level * ARROW.size).roundToInt()
+        ARROW.forEachIndexed { y, row -> row.forEachIndexed { x, ch -> if (ch == '#') if (y < lit) c.light(2 + x, y) else c.second(2 + x, y, GROOVES + dim) } }
+        c.rect(2, 11, 9, 1)
+    }
+
+    private val ARROW = listOf("...###...", "...###...", "...###...", "...###...", "...###...", "#########", ".#######.", "..#####..", "...###...", "....#....")
 
     /** The knob has 11 places; the marks beside it lengthen as it passes, halfway between two, so 15 steps all show. */
     fun fader(c: MatrixCanvas, level: Double, t: Long, v: EffectValues, dim: Int) {

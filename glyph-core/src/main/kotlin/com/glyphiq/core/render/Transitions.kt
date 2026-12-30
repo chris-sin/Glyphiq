@@ -8,13 +8,16 @@ import com.glyphiq.core.ringtone.ParamGroup
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * How a light comes on (In) or goes off (Out), applied on top of any finished frame: every light
- * with a settings card shares these ("In and out"). Each works both ways: [Transitions.frame]
+ * with a settings card shares these ("In, during and out"). Each works both ways: [Transitions.frame]
  * takes how much is shown (0 = nothing, 1 = all) and whether it is coming or going.
  * Saved as an index: only ever add at the end, never reorder or remove.
  */
@@ -54,7 +57,32 @@ enum class Transition(val label: String, internal val moves: Boolean = false) {
 }
 
 /**
- * The In and out settings ([params]) and the stage that applies them to a frame. Times are in
+ * What a light keeps doing on top of its own animation, from the end of its In to its Out ("During"): the same
+ * for every light, and always soft enough that it never counts as a flash.
+ * Saved as an index: only ever add at the end, never reorder or remove.
+ */
+enum class During(val label: String) {
+    NONE("None"),
+    /** Goes dark and comes back once a turn. */
+    BLINK("Blink"),
+    /** Slowly dimmer and brighter. */
+    BREATHE("Breathe"),
+    /** Two quick beats, then a rest. */
+    HEARTBEAT("Heartbeat"),
+    /** LEDs here and there dim and come back. */
+    TWINKLE("Twinkle"),
+    /** A band of light crosses the picture. */
+    SHINE("Shine"),
+    /** A ring of light runs out from the middle. */
+    RADIATE("Radiate"),
+    /** The picture rocks from side to side by whole LEDs. */
+    SWAY("Sway"),
+    /** The picture bobs up and down by whole LEDs. */
+    BOB("Bob"),
+}
+
+/**
+ * The In, during and out settings ([params]) and the stage that applies them to a frame. Times are in
  * seconds. Every light keeps its own defaults (a moment light fades, a ringtone starts as it is).
  */
 object Transitions {
@@ -63,11 +91,16 @@ object Transitions {
     const val OUT = "outro"
     const val OUT_TIME = "outro_s"
 
+    const val DURING = "during"
+    const val DURING_TIME = "during_s"
+
     private val labels = Transition.entries.map { it.label }
 
     fun params(inDefault: Transition = Transition.NONE, inS: Float = 0.4f, outDefault: Transition = Transition.NONE, outS: Float = 0.6f) = listOf(
         EffectParam.choice(IN, "In", labels, inDefault.ordinal, ParamGroup.TRANSITION),
         EffectParam(IN_TIME, "In time", 0.15f, 2f, inS, 0.05f, group = ParamGroup.TRANSITION, unit = " s").needing(IN),
+        EffectParam.choice(DURING, "During", During.entries.map { it.label }, 0, ParamGroup.TRANSITION),
+        EffectParam(DURING_TIME, "Repeats every", 0.8f, 4f, 1.5f, 0.1f, group = ParamGroup.TRANSITION, unit = " s").needing(DURING),
         EffectParam.choice(OUT, "Out", labels, outDefault.ordinal, ParamGroup.TRANSITION),
         EffectParam(OUT_TIME, "Out time", 0.15f, 2f, outS, 0.05f, group = ParamGroup.TRANSITION, unit = " s").needing(OUT),
     )
@@ -83,6 +116,12 @@ object Transitions {
         val inMs: Long = ms(enter, read(IN_TIME))
         val outMs: Long = ms(leave, read(OUT_TIME))
 
+        val during: During = During.entries.getOrElse(read(DURING)?.toInt() ?: 0) { During.NONE }
+        private val everyMs: Double = (read(DURING_TIME) ?: 1.5f).coerceAtLeast(0.8f) * 1000.0
+
+        /** False for a light that is shown just as it is drawn, from start to end. */
+        val active: Boolean get() = inMs > 0 || outMs > 0 || during != During.NONE
+
         private fun pick(v: Float?) = Transition.entries.getOrElse(v?.toInt() ?: 0) { Transition.NONE }
         private fun ms(t: Transition, s: Float?): Long = if (t == Transition.NONE) 0L else maxOf(minMs(t), ((s ?: 0.4f) * 1000).toLong())
 
@@ -97,6 +136,7 @@ object Transitions {
             val outMs = if (surface.compact && outMs > 0) maxOf(outMs, 2 * minMs(leave)) else outMs
             val a = if (inMs > 0 && sinceStart < inMs) (sinceStart.toDouble() / inMs).coerceIn(0.0, 1.0) else 1.0
             val b = if (untilEnd != null && outMs > 0) (untilEnd.toDouble() / outMs).coerceIn(0.0, 1.0) else if (untilEnd != null && untilEnd <= 0) 0.0 else 1.0
+            if (during != During.NONE && sinceStart > inMs) during(px, surface, max, during, (sinceStart - inMs) / everyMs)
             when {
                 a < 1 && b < 1 -> {
                     frame(px, surface, max, enter, a, entering = true, gain, inMs)
@@ -115,9 +155,66 @@ object Transitions {
      */
     fun Spec.track(rows: List<IntArray>, surface: MatrixSurface) {
         val last = rows.size - 1
-        if (inMs == 0L && outMs == 0L) return
+        if (!active) return
         rows.forEachIndexed { r, row ->
             apply(row, surface, GlyphTrack.MAX_VALUE, (r * GlyphTrack.FRAME_MS).toLong(), ((last - r) * GlyphTrack.FRAME_MS).toLong())
+        }
+    }
+
+    /** Plays [d] over [px], [turns] turns in; every turn starts with the picture as it is. */
+    fun during(px: IntArray, surface: MatrixSurface, max: Int, d: During, turns: Double) {
+        val n = surface.size
+        val c = (n - 1) / 2.0
+        val u = turns - floor(turns)
+        /** A dip in the light round [at], [wide] of a turn each way: 1 at its deepest. */
+        fun dip(at: Double, wide: Double) = smooth(1 - abs(u - at) / wide)
+        when (d) {
+            During.NONE -> return
+            During.SWAY, During.BOB -> {
+                val far = if (surface.compact) 1.0 else 2.0
+                val off = sin(u * 2 * PI) * far * (if (d == During.BOB) -1 else 1)
+                val from = floor(off).toInt()
+                // It stands on whole LEDs and glides over between them, so nothing pops.
+                val t = smooth((off - from - 0.2) / 0.6)
+                if (from == 0 && t == 0.0) return
+                val src = px.copyOf()
+                for (y in 0 until n) for (x in 0 until n) {
+                    if (!surface.isLed(y * n + x)) continue
+                    fun at(o: Int): Int {
+                        val sx = if (d == During.SWAY) x - o else x
+                        val sy = if (d == During.BOB) y - o else y
+                        return if (sx in 0 until n && sy in 0 until n && surface.isLed(sy * n + sx)) src[sy * n + sx] else 0
+                    }
+                    px[y * n + x] = (at(from) * (1 - t) + at(from + 1) * t).roundToInt().coerceIn(0, max)
+                }
+                return
+            }
+            else -> Unit
+        }
+        for (i in px.indices) {
+            if (px[i] == 0) continue
+            val x = i % n; val y = i / n
+            val keep = when (d) {
+                During.BLINK -> 1 - dip(0.5, 0.42)
+                During.BREATHE -> 0.65 + 0.35 * cos(u * 2 * PI)
+                During.HEARTBEAT -> 0.35 + 0.65 * maxOf(1 - smooth(u / 0.3), 0.85 * dip(0.4, 0.25), smooth((u - 0.7) / 0.3))
+                During.TWINKLE -> {
+                    val own = turns + hash01(x, y, 0x51a2)
+                    val dark = hash01(i, floor(own).toInt(), 0x77e1) < 0.45
+                    if (dark && turns >= 1 - hash01(x, y, 0x51a2)) 1 - 0.85 * smooth(1 - abs(own - floor(own) - 0.5) / 0.5) else 1.0
+                }
+                During.SHINE -> {
+                    val across = (x + y) / (2 * (n - 1.0)) // 0..1 along the diagonal
+                    val rest = smooth(u / 0.3) * smooth((1 - u) / 0.3) // dims for the band and comes back after it
+                    1 - 0.6 * rest * smooth(abs(across - (u * 1.3 - 0.15)) / 0.2)
+                }
+                else -> { // RADIATE
+                    val out = hypot(x - c, y - c) / (n / 2.0)
+                    val rest = smooth(u / 0.3) * smooth((1 - u) / 0.3)
+                    1 - 0.6 * rest * smooth(abs(out - (u * 1.4 - 0.2)) / 0.3)
+                }
+            }
+            px[i] = (px[i] * keep).roundToInt().coerceIn(0, max)
         }
     }
 
@@ -229,12 +326,6 @@ object Transitions {
         return if (t == null) v else maxOf(v, minMs(Transition.entries.getOrElse(t.toInt()) { Transition.NONE }) / 1000f)
     }
 
-    /** Settings with nothing to set: a time whose transition is None. */
-    fun unused(values: EffectValues): Set<String> = buildSet {
-        if (values.getOrNull(IN)?.toInt() == 0) add(IN_TIME)
-        if (values.getOrNull(OUT)?.toInt() == 0) add(OUT_TIME)
-    }
-
     /**
      * In and out of a light that runs until it's stopped (the Music visualizer, Live animation),
      * on rows of 0..[max]: [enter] when it starts, [leave] when it stops, then it is [done] once
@@ -244,7 +335,7 @@ object Transitions {
         private var startAt = 0L
         private var endAt: Long? = null
 
-        val active: Boolean get() = spec.inMs > 0 || spec.outMs > 0
+        val active: Boolean get() = spec.active
         val outMs: Long get() = spec.outMs
 
         fun enter(ms: Long) {

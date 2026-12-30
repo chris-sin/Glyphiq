@@ -6,17 +6,35 @@
 
 <p align="center">
   <b>The back of your phone, made yours.</b><br>
-  Glyph Matrix lights for the Nothing Phone (3), and the Phone (4a) Pro in beta: music, calls, clocks, games and ringtones.<br>
+  Glyph Matrix lights for the Nothing Phone (3), and the Phone (4a) Pro in beta: music, calls, timers, clocks, games and ringtones.<br>
   See every light on screen first.
 </p>
 
 <p align="center">
-  <img src="web/img/matrix/night-city.webp" width="240" alt="A city at night on the Glyph Matrix">
+  <img src="web/img/matrix/night-city.webp" width="200" alt="Night city">
+  &nbsp;
+  <img src="web/img/matrix/t-rex.webp" width="200" alt="T. rex">
+  &nbsp;
+  <img src="web/img/matrix/progress.webp" width="200" alt="A timer counting down">
 </p>
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq"><b>Get it on Google Play</b></a><br>
-  <i>No ads, no account, no internet permission.</i>
+  <a href="https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq"><img src="web/img/get-google-play.svg" height="48" alt="Get it on Google Play"></a>
+  &nbsp;
+  <a href="https://github.com/chris-sin/Glyphiq/releases/latest"><img src="web/img/get-github.svg" height="48" alt="Download from GitHub"></a>
+</p>
+
+<p align="center">
+  <sub>The two are signed differently, so one can't update the other. <a href="#google-play-or-github">To switch, uninstall first</a>.</sub>
+</p>
+
+<p align="center">
+  <i>No ads, no account, no internet permission.</i><br>
+  <a href="CHANGELOG.md">What's new in 1.2</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/chris-sin/Glyphiq/actions/workflows/ci.yml"><img src="https://github.com/chris-sin/Glyphiq/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and lint status"></a>
 </p>
 
 ---
@@ -28,7 +46,7 @@
 The matrix moves to whatever your phone plays, from any music or video app. It keeps going with the screen off
 and rests when nothing plays.
 
-- More than 80 light effects, from a night city to a disco ball and your album art
+- More than 200 light effects, from a night city to a disco ball and your album art
 - Tune each one: shape, look and how it follows the beat
 
 <p>
@@ -37,14 +55,30 @@ and rests when nothing plays.
   <img src="web/img/matrix/visualizer.webp" width="300" alt="The music visualizer on the matrix">
 </p>
 
-### Your words, looping
+### Your festival, your flag
 
-Your name, your words or a light loop, playing on the back until you stop it. No music needed.
+Holidays from around the world, festivals of India, and flags that wave to the music.
 
-- Set the tempo and shuffle through looks
+<table>
+  <tr>
+    <td align="center"><img src="web/img/matrix/christmas-tree.webp" width="200" alt=""><br>Christmas</td>
+    <td align="center"><img src="web/img/matrix/diya.webp" width="200" alt=""><br>Diwali</td>
+    <td align="center"><img src="web/img/matrix/flag-india.webp" width="200" alt=""><br>India</td>
+  </tr>
+</table>
+
+### No music needed
+
+Your name, your own words or any light, looping on the back until you stop it.
+
+- Set the tempo and shuffle through your favourites
 - A sleep timer stops it for you
 
-<img src="web/img/matrix/marquee.webp" width="300" alt="Scrolling words on the matrix">
+<p>
+  <img src="web/img/screens/live.webp" height="420" alt="Live animation">
+  &nbsp;
+  <img src="web/img/matrix/marquee.webp" width="300" alt="Scrolling words on the matrix">
+</p>
 
 ### Draw your own
 
@@ -56,22 +90,39 @@ Draw dot by dot and watch it appear on the back as you go. Animate it frame by f
   <img src="web/img/screens/editor.webp" height="420" alt="The design editor">
 </p>
 
-### Know who's calling
+### A light for every moment
 
 Short lights on the back when something happens, so you know without turning the phone over.
 
-- **Call lights** show the caller's name while it rings
-- **Notification lights** for the apps, people and words you choose, each with its own look
+- **Call lights** show the caller's name while it rings, for phone calls and calls in your chat apps, and can stay on
+  during the call
+- **Notification lights** for the apps, people and words you choose, each with its own look, with quiet hours and a
+  reminder for what you missed
 - **Battery lights** for plugging in, low battery and charged
 - **Unlock, lock, alarms, volume, torch and shake** each have a light too
 
 <table>
   <tr>
-    <td align="center"><img src="web/img/matrix/call.webp" width="200" alt="Call light"><br>Call</td>
-    <td align="center"><img src="web/img/matrix/notify.webp" width="200" alt="Notification light"><br>Notification</td>
-    <td align="center"><img src="web/img/matrix/charging.webp" width="200" alt="Charging light"><br>Charging</td>
+    <td align="center"><img src="web/img/matrix/call.webp" width="200" alt=""><br>Call</td>
+    <td align="center"><img src="web/img/matrix/notify.webp" width="200" alt=""><br>Notification</td>
+    <td align="center"><img src="web/img/matrix/charging.webp" width="200" alt=""><br>Charging</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="web/img/matrix/unlock.webp" width="200" alt=""><br>Unlock</td>
+    <td align="center"><img src="web/img/matrix/torch.webp" width="200" alt=""><br>Torch</td>
+    <td align="center"><img src="web/img/matrix/progress.webp" width="200" alt=""><br>Timer</td>
   </tr>
 </table>
+
+### Timers and turns, at a glance
+
+Progress indicators read an app's own progress notification and draw it on the back: the time left on a timer, your next
+turn and how far it is, or a download's percentage. A halo fills as it goes and ends with a tick.
+
+- Choose which apps may use it, and give an app its own light effect
+- Something that stops moving turns off by itself
+
+<img src="web/img/screens/progress.webp" height="420" alt="Progress indicators">
 
 ### A ringtone from any song
 
@@ -113,9 +164,18 @@ games by nodding or tilting your phone. Each toy has its own looks, and the game
 
 ## Private by design
 
-Glyphiq has no internet permission, so nothing it sees can leave your phone. Notification text is checked on the
+Glyphiq has no internet permission, so it can't send anything it sees anywhere. Notification text is checked on the
 phone and never stored. Sound is only read to drive the lights; it is never recorded or saved. See the
 [privacy policy](web/privacy.html).
+
+## Google Play or GitHub?
+
+It's the same app. Google Play updates it for you; from GitHub, you download each new
+[release](https://github.com/chris-sin/Glyphiq/releases) yourself and install it over the old one.
+
+Each has its own signing key, and Android only accepts an update signed with the same key. To switch from one to the
+other, uninstall Glyphiq, then install the other version. **Uninstalling removes your Glyphiq settings and designs.**
+Ringtones and sounds you saved to the phone stay.
 
 ## FAQ
 
@@ -198,7 +258,8 @@ Point it at Android Studio's:
 |---|---|
 | Build the app | `./gradlew :app:assembleDebug` (release: `:app:assembleRelease`) |
 | Core tests | `./gradlew :glyph-core:test` (snapshots in `glyph-core/src/test/snapshots`; accept intended changes with `-Psnapshot.record`) |
-| End-to-end test on a Phone (3) | `./scripts/e2e.py` (release build, every feature checked on the real matrix; wipes the app's data on the phone) |
+| App unit tests | `./gradlew :app:testDebugUnitTest` |
+| End-to-end test on a Phone (3) | `./scripts/e2e.py` (release build, every feature checked on the real matrix; wipes the app's data on the phone). `--phone 4a-pro` runs it as a simulated Phone (4a) Pro, `--stop` pauses a run and `--resume` goes on where it stopped |
 | Desktop previewer | `./gradlew :glyph-preview:run` (Space = press, L = long press, A = AOD tick, R = restart) |
 | GIF / PNG of every scene | `./gradlew exportGlyphPreviews` → `build/glyph-previews/<device>/<scene>.{gif,png}` |
 | Every light on every phone, on one page | `./scripts/light-gallery.sh [file]` → `tmp/light-gallery.html` |
@@ -217,7 +278,7 @@ scripts/device.sh screen    # mirror the phone's screen (brew install scrcpy)
 
 `web/` is a static site: open `web/index.html` in a browser, or serve the folder with any static host. All its
 text lives in `web/main.js`. Its lights are real frames, packed by `scripts/make-web-lights.py` (after
-`./gradlew exportGlyphPreviews`) and drawn by `web/lights.js`.
+`./gradlew exportGlyphPreviews`) and drawn by `web/lights.js`; `web/phone.js` turns the phone they play on.
 
 ## Contributing
 
@@ -226,18 +287,14 @@ add a light, a toy or a phone.
 
 ## Licence and credits
 
-The code and light designs are free to use, change and share for anything noncommercial, as long as you credit Glyphiq.
-Selling them, or using them in a paid or otherwise commercial product, isn't allowed. The terms are the
-[PolyForm Noncommercial License 1.0.0](LICENSE.md).
-
-To give credit, keep the `Required Notice` line from [NOTICE](NOTICE) and a link to the licence with whatever you share.
-If you publish an app, a mention with a link on its About screen or store page is appreciated too. Have something
-commercial in mind? Open an issue and ask.
+Glyphiq is free software: you can use, study, change and share the code and light designs under the
+[GNU General Public License](LICENSE), version 3 or later. If you share a changed version, share its source under the
+same licence and keep the copyright notices. [NOTICE](NOTICE) adds a permission to combine it with Nothing's SDK.
 
 Glyphiq runs on Nothing's
 [Glyph Matrix SDK](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit), which isn't included here
 and has [its own licence](https://github.com/Nothing-Developer-Programme/GlyphMatrix-Developer-Kit/blob/main/LICENSE.md).
-It also needs Nothing's written permission for commercial use.
+The SDK is closed source, and needs Nothing's written permission for commercial use.
 
 Glyphiq is an independent app. It is not made by, endorsed by or affiliated with Nothing Technology Limited. Nothing,
 Phone (3), Phone (4a) Pro and Glyph are trademarks of their respective owners.

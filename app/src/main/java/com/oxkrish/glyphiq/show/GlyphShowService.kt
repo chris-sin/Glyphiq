@@ -6,11 +6,14 @@ import android.content.SharedPreferences
 import android.os.SystemClock
 import android.util.Log
 import com.oxkrish.glyphiq.MainActivity
+import com.oxkrish.glyphiq.design.MyPicture
 import com.oxkrish.glyphiq.glyph.BACKGROUND_START_REFUSED
 import com.oxkrish.glyphiq.glyph.ForegroundChannel
 import com.oxkrish.glyphiq.glyph.MatrixModeService
 import com.oxkrish.glyphiq.glyph.foregroundNotification
 import com.oxkrish.glyphiq.glyph.setIfWatched
+import com.oxkrish.glyphiq.glyph.WakeAlarm
+import com.oxkrish.glyphiq.live.LiveVisualizer
 import com.oxkrish.glyphiq.show.GlyphShow.TAG
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.show.ShowPlayer
@@ -54,24 +57,38 @@ class GlyphShowService : MatrixModeService("glyph-show", "show", NOTIFICATION_ID
     override fun onRunning(running: Boolean) {
         if (running) GlyphShow._problem.value = null
         GlyphShow.setRunning(running)
+        armSleepAlarm(running)
+    }
+
+    /** A newly picked picture shows at once. */
+    private val onPicture: () -> Unit = { handler.post { if (started && settings.effect.ownPicture) rebuild() } }
+
+    /** The timer's end with the phone asleep, when [tick] stands still. Main thread only. */
+    private val sleepAlarm by lazy { WakeAlarm(this, "sleep") { handler.post(::sleepIfDone) } }
+
+    private fun armSleepAlarm(running: Boolean = true) {
+        val stopAt = settings.stopAt
+        if (running && stopAt > 0L) sleepAlarm.set(stopAt - System.currentTimeMillis()) else sleepAlarm.cancel()
     }
 
     override fun onBegin() {
+        MyPicture.listeners += onPicture
         handler.post(tick)
         Log.i(TAG, "Started")
     }
 
     override fun onEnd() {
+        MyPicture.listeners -= onPicture
         playOut()
-        GlyphShow.frames.value = null
+        if (isLatest) GlyphShow.frames.value = null
     }
 
-    /** The animation's Out, if it has one, played to the end before the matrix is let go (at most 2 s). */
+    /** The animation's Out, if it has one, played to the end before the matrix is let go (at most 2 s), unless another mode wants it. */
     private fun playOut() {
         val p = player ?: return
         handler.removeCallbacks(tick)
         p.leave()
-        while (!p.done) {
+        while (!p.done && isLatest && !LiveVisualizer.ownsMatrix) {
             feed.send(perTick { p.next() })
             SystemClock.sleep(TICK_MS)
         }
@@ -81,12 +98,7 @@ class GlyphShowService : MatrixModeService("glyph-show", "show", NOTIFICATION_ID
         override fun run() {
             if (!started) return
             val now = SystemClock.uptimeMillis()
-            if (++ticks % TICKS_PER_SECOND == 0 && sleepTimerDone()) {
-                Log.i(TAG, "Sleep timer ended")
-                settings.enabled = false
-                stopSelf()
-                return
-            }
+            if (++ticks % TICKS_PER_SECOND == 0 && sleepIfDone()) return
             player?.let { p ->
                 val row = perTick { p.next() }
                 feed.send(row)
@@ -117,10 +129,22 @@ class GlyphShowService : MatrixModeService("glyph-show", "show", NOTIFICATION_ID
         if (key in settings.specKeys) handler.post {
             rebuild()
             notifyChanged()
-        } else if (key == ShowSettings.KEY_STOP_AT) handler.post(::notifyChanged)
+        } else if (key == ShowSettings.KEY_STOP_AT) {
+            armSleepAlarm()
+            handler.post(::notifyChanged)
+        }
     }
 
     private fun sleepTimerDone(): Boolean = settings.stopAt.let { it > 0L && System.currentTimeMillis() >= it }
+
+    /** Handler thread: stops when the sleep timer is over; true if it did. */
+    private fun sleepIfDone(): Boolean {
+        if (!started || !sleepTimerDone()) return false
+        Log.i(TAG, "Sleep timer ended")
+        settings.enabled = false
+        stopSelf()
+        return true
+    }
 
     private fun notifyChanged() {
         if (started) updateNotification(notification())

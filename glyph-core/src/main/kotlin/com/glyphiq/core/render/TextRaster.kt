@@ -2,7 +2,7 @@ package com.glyphiq.core.render
 
 import kotlin.math.max
 
-/** Typefaces for text on the matrix. [PIXEL] is built in; the others need a platform [TextRasterizer]. */
+/** Typefaces for text on the matrix. [PIXEL] and [SPACE] are built in; the others need a platform [TextRasterizer]. Saved by position: only add at the end. */
 enum class TextFont(val label: String) {
     PIXEL("Pixel"),
     SANS("Sans"),
@@ -12,6 +12,7 @@ enum class TextFont(val label: String) {
     CASUAL("Casual"),
     NTYPE("NType"),
     NDOT("Ndot"),
+    SPACE("Space saga"),
 }
 
 /** Text as LED coverage: [width] x [height], each 0..1 (soft edges for anti-aliased fonts). */
@@ -41,7 +42,11 @@ object TextRasterizers {
     var platform: TextRasterizer? = null
 
     fun forFont(font: TextFont): TextRasterizer =
-        if (font == TextFont.PIXEL) PixelRasterizer else platform ?: PixelRasterizer
+        when (font) {
+            TextFont.PIXEL -> PixelRasterizer
+            TextFont.SPACE -> SpaceLetters
+            else -> platform ?: PixelRasterizer
+        }
 }
 
 /** The built-in 3x5 [PixelFont], scaled by whole numbers to the height asked for. */
@@ -49,7 +54,7 @@ object PixelRasterizer : TextRasterizer {
     override fun render(text: String, font: TextFont, height: Int, maxWidth: Int?): TextBitmap {
         if (text.isEmpty()) return TextBitmap.EMPTY
         val scale = max(1, height / PixelFont.HEIGHT)
-        val glyphs = text.uppercase().map(PixelFont::glyph)
+        val glyphs = PixelFont.plain(text).map(PixelFont::glyph)
         val width = (glyphs.sumOf { it[0].length + PixelFont.TRACKING } - PixelFont.TRACKING) * scale
         val h = PixelFont.HEIGHT * scale
         val out = FloatArray(width * h)

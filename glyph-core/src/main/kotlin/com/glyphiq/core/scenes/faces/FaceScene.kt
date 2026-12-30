@@ -63,6 +63,7 @@ abstract class FaceScene : ToyScene() {
 
     /** The next alarm (epoch ms), or null when none is set. */
     private var alarmAt: Long? = START_ALARM
+    private var alarmZoneMs: Long? = null
 
     final override fun onEvent(event: GlyphEvent) {
         when (event) {
@@ -75,7 +76,10 @@ abstract class FaceScene : ToyScene() {
                 battery = event.level.coerceIn(0, 100)
                 charging = event.charging
             }
-            is GlyphEvent.NextAlarm -> alarmAt = event.atMs
+            is GlyphEvent.NextAlarm -> {
+                alarmAt = event.atMs
+                alarmZoneMs = event.zoneOffsetMs?.toLong()
+            }
             else -> onFaceEvent(event)
         }
     }
@@ -90,13 +94,17 @@ abstract class FaceScene : ToyScene() {
         battery = START_BATTERY
         charging = false
         alarmAt = START_ALARM
+        alarmZoneMs = null
     }
 
     /** The local time at scene time [timeMs]. */
     protected fun now(timeMs: Long) = WallTime(anchorLocal + (timeMs - anchorT))
 
     /** The next alarm in local time, or null. */
-    protected fun alarm(): WallTime? = alarmAt?.let { WallTime(it + zoneMs) }
+    protected fun alarm(): WallTime? = alarmAt?.let { WallTime(it + (alarmZoneMs ?: zoneMs)) }
+
+    // For tests.
+    internal fun alarmForTest() = alarm()?.let { it.hour to it.minute }
 
     /** Milliseconds from [timeMs] to the next alarm, or null. */
     protected fun untilAlarm(timeMs: Long): Long? = alarmAt?.let { it + zoneMs - (anchorLocal + (timeMs - anchorT)) }

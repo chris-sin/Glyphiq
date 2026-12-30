@@ -4,43 +4,61 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Glyphiq: Glyph Matrix lights for Nothing phones</title>
-  <meta name="description" content="Lights for the Glyph Matrix on the back of your Nothing phone: music, calls, clock faces, games and ringtones. No internet access, so nothing leaves your phone.">
+  <meta name="description" content="Lights for the Glyph Matrix on the back of your Nothing phone: music, calls, notifications, timers, clock faces, games and ringtones. No internet access, so nothing leaves your phone.">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="img/icon.svg">
   <link rel="stylesheet" href="style.css">
   <script src="lights.js" defer></script>
+  <script src="phone.js" defer></script>
   <script src="main.js" defer></script>
 </head>
 <body class="home">
   <header></header>
   <main>
     <section class="hero">
-      <canvas class="backdrop" data-bare data-light="tomoe spiral night-city warp-2 kaleidoscope fireworks-2 iris-eye" data-at="30" aria-hidden="true"></canvas>
       <div class="wrap">
         <h1>The back of your phone, made yours.</h1>
-        <p class="lead">Lights for the Glyph Matrix that follow your music, show who's calling, keep the time and play games.</p>
+        <p class="lead">Lights for the Glyph Matrix that follow your music, show who's calling, count down your timer and play games.</p>
         <div class="play"></div>
         <p class="note">For Nothing Phone (3). Phone (4a) Pro support is in beta.</p>
       </div>
+      <div class="scene" role="img" aria-label="The back of a Phone (3), its Glyph Matrix playing a light"><div class="phone" data-light="tomoe night-city trend-rocket disco-ball cool-face" data-at="24" data-screens="home"></div></div>
     </section>
 
-    <section id="effects">
-      <div class="wrap head">
-        <h2>More than 80 light effects</h2>
-        <p>Every one drawn for the matrix, and yours to tune. These are the real lights, dot for dot.</p>
+    <section id="effects" class="wrap">
+      <div class="head">
+        <h2>More than 200 light effects</h2>
+        <p>Every one drawn for the matrix, and yours to tune. Press one to play it.</p>
       </div>
-      <div id="wall" aria-hidden="true"></div>
+      <div class="picker">
+        <div id="closeup"><div class="phone" data-light="tomoe"></div><p aria-live="polite">Tomoe eye</p></div>
+        <div id="effect-list" role="group" aria-label="Light effects"></div>
+      </div>
     </section>
 
-    <section id="features" class="wrap"><div id="feature-list"></div></section>
+    <section id="features" class="wrap">
+      <ol id="steps"></ol>
+      <div id="stage" aria-hidden="true">
+        <div class="phone" data-light="spectrum"></div>
+        <div class="phone" data-light="spectrum" data-screens="visualizer call notify progress live editor lights"></div>
+      </div>
+    </section>
 
-    <section id="moments" class="wrap">
+    <section id="festivals" class="wrap">
+      <div class="head">
+        <h2>Your festival, your flag</h2>
+        <p>Holidays from around the world, festivals of India, and flags that wave to the music.</p>
+      </div>
+      <div id="festival-list" class="grid"></div>
+    </section>
+
+    <section id="moments"><div class="wrap">
       <div class="head">
         <h2>A light for every moment</h2>
         <p>Know what happened without turning the phone over.</p>
       </div>
-      <div id="moment-list" class="grid" style="--min: 200px"></div>
-    </section>
+      <div id="moment-list" class="grid"></div>
+    </div></section>
 
     <section id="toys">
       <div class="wrap">
@@ -48,8 +66,17 @@
           <h2>Twenty Glyph Toys</h2>
           <p>Ten clock faces that can stay on all day, and ten little apps, from a focus timer to games you play with a nod.</p>
         </div>
-        <div id="toy-list" class="grid" style="--min: 150px"></div>
+        <div id="toy-list" class="grid"></div>
       </div>
+    </section>
+
+    <section id="phones" class="wrap split">
+      <div>
+        <h2>Drawn twice</h2>
+        <p>Phone (3) has 489 lights, Phone (4a) Pro has 137. Shrinking a picture would turn it to mush, so every light is drawn again for the smaller matrix.</p>
+        <p>Phone (4a) Pro support is in beta: some lights may not work yet.</p>
+      </div>
+      <img src="img/phone/both.webp" alt="The same rocket on the backs of Phone (3) and Phone (4a) Pro" width="1520" height="1000" loading="lazy">
     </section>
 
     <section class="wrap">
@@ -71,7 +98,7 @@
     </section>
 
     <section class="closing">
-      <canvas class="backdrop" data-bare data-light="fireworks-3 halo sunburst" data-at="40" aria-hidden="true"></canvas>
+      <div class="scene" aria-hidden="true"><div class="phone" data-light="fireworks-3 halo sunburst" data-at="40"></div></div>
       <div class="wrap"><h2>Turn it over.</h2><div class="play"></div></div>
     </section>
   </main>

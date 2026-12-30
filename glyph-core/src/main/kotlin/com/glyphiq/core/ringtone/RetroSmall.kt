@@ -14,6 +14,8 @@ import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.render.record
 import com.glyphiq.core.render.wrap
+import com.glyphiq.core.ringtone.Festive.beat
+import com.glyphiq.core.ringtone.Festive.lv
 import kotlin.math.atan2
 import kotlin.math.PI
 import kotlin.math.abs
@@ -31,12 +33,6 @@ import kotlin.math.sqrt
  */
 internal object RetroSmall {
     private const val MID = 105
-
-    /** A level 0..1 as a canvas brightness. */
-    private fun lv(v: Double) = (255 * v.coerceIn(0.0, 1.0)).roundToInt()
-
-    /** The brightness of a whole object: [rest] between beats, full on them. */
-    private fun beat(m: MusicPulse, rest: Double = 0.55) = lv(rest + (1 - rest) * m.pulse)
 
     /** The eight LEDs round a 3×3 square, clockwise from the top. */
     private val AROUND = listOf(0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1)
@@ -71,7 +67,6 @@ internal object RetroSmall {
                 val shell = beat(m, 0.5)
                 rect(1, top, 11, 9, shell, filled = false)
                 rect(3, top + 2, 7, 1, shell)
-                if ((m.frame / (40 * FPS)) % 2 == 1) cut(6, top + 2)
                 val turn = floor(spin).toInt()
                 for (x in intArrayOf(4, 8)) for ((k, at) in AROUND.withIndex()) {
                     // Two spokes are a turning bar; more, a ring with a notch for each further one.
@@ -199,18 +194,18 @@ internal object RetroSmall {
                     for (x in -w..w) {
                         val u = x + 60 + shift
                         // The joints: a dark LED where four mirrors meet.
-                        val joint = u % (tile + 1) == tile
+                        val joint = u.mod(tile + 1) == tile
                         if (joint && y % (tile + 1) == tile) continue
-                        val col = u / (tile + 1)
+                        val col = u.floorDiv(tile + 1)
                         val spark = hash01(col * 31 + row, m.beats) < 0.35 * v["sparkle"] * (0.4 + 0.6 * m.treble)
-                        val near = row == bright && col == (57 + shift) / (tile + 1)
+                        val near = row == bright && col == (57 + shift).floorDiv(tile + 1)
                         light(mid + x, 3 + y, if ((spark || near) && !joint && y % (tile + 1) < tile) beat(m, 0.5) else MID)
                     }
                 }
                 if (beams) {
                     if (m.hit) { specks.addFirst(hash01(m.beats, 11)); if (specks.size > 4) specks.removeLast() }
                     for (i in specks.indices) {
-                        specks[i] += 0.006
+                        specks[i] += 0.006 * v.way
                         val a = floor(specks[i] * 32) / 32 * TAU
                         light((mid + 6 * cos(a)).roundToInt(), (mid + 6 * sin(a)).roundToInt(), beat(m, 0.4))
                     }
@@ -290,15 +285,11 @@ internal object RetroSmall {
         val faces = solid?.let { s -> normals(s) }.orEmpty()
         val borders = solid?.edges?.map { e -> faces.filter { n -> val d = solid.points.maxOf { dot(n, it) }; e.all { dot(n, solid.points[it]) > d - 1e-6 } } }.orEmpty()
         val width = v["width"]
-        val knock = Spring(stiffness = 0.0, damping = 0.9)
+        val turning = Knocked(v, yaw = 0.2)
         val size = Steady()
         val pitch = if (shape == 2) -0.3 else -0.5
-        var yaw = 0.2
         return { m ->
-            if (m.hit) knock.kick(0.12 * v["knock"])
-            knock.step()
-            yaw += v["spin"] * (0.01 + 0.03 * m.energy) + knock.speed
-            val pose = floor(yaw / TAU * 16) / 16 * TAU
+            val pose = floor(turning.step(m) / TAU * 16) / 16 * TAU
             val scale = (if (shape == 0) 4.9 else 5.3) + 0.35 * size.of(1.8 * max(m.bass, m.pulse))
             canvas {
                 val level = beat(m)
@@ -430,7 +421,7 @@ internal object RetroSmall {
             val last = past.firstOrNull()
             if (last == null || max(abs(cx - last.first), abs(cy - last.second)) >= 2) { past.addFirst(cx to cy); while (past.size > 8) past.removeLast() }
             canvas {
-                val level = lv(0.6 + 0.4 * max(m.pulse.toDouble(), flash))
+                val level = lv(0.45 + 0.55 * max(m.pulse.toDouble(), flash))
                 past.take(trail).zipWithNext { (ax, ay), (bx, by) -> line(ax, ay, bx, by, MID) }
                 cut(cx - 3, cy - 3, 7, 7) // the trail stays clear of the shape
                 when (shape) {

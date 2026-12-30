@@ -3,24 +3,20 @@ package com.oxkrish.glyphiq.glyph
 import android.content.Context
 import android.os.Build
 import com.glyphiq.core.device.DeviceProfile
-import com.glyphiq.core.scene.GlyphOutput
 
 /**
  * The phone's real Glyph hardware, as seen from our foreground app. One implementation per Nothing
  * SDK family: [NothingMatrixBackend] for matrix phones today; a strip backend (GlyphManager) can be
  * added for Phone (3a) without touching scenes or UI.
  */
-interface GlyphBackend : GlyphOutput {
+interface GlyphBackend {
     /** Profile of the connected phone, or null while connecting / when unavailable. */
     val profile: DeviceProfile?
-
-    /** Raw SDK value sent for full brightness (core 255). Starts at the profile's value; the calibration slider changes it. */
-    var fullScale: Int
 
     /** Connects to the system Glyph service. [onReady] runs on the main thread. */
     fun connect(onReady: (DeviceProfile) -> Unit, onError: (String) -> Unit)
 
-    /** Sends raw SDK values with no scaling. Calibration only. */
+    /** Sends raw SDK values with no scaling. */
     fun showRaw(values: IntArray)
 
     /** Stops showing app content on the Glyph surface. */

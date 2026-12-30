@@ -47,7 +47,7 @@ object RainEffects {
                 for (c in 0 until rain.columns) {
                     val d = (if (spectrumColumns) bandAt(m.bands, rain.position(c)) else m.drive.toDouble()).coerceIn(0.0, 1.0)
                     fall[c] += (speed * (0.3 + 1.2 * d) + burst * m.pulse * 0.8) * scale
-                    level[c] = if (!m.reacting) 1.0 else if (grid.compact) 0.55 + 0.15 * d + 0.3 * m.pulse else 0.25 + 0.45 * d + 0.3 * m.pulse
+                    level[c] = if (!m.reacting) 1.0 else if (grid.compact) 0.4 + 0.15 * d + 0.45 * m.pulse else 0.2 + 0.35 * d + 0.45 * m.pulse
                 }
                 rain.draw(out, { fall[it] }, { level[it] })
             }

@@ -298,23 +298,6 @@ internal object BatteryMomentsSmall {
         }
     }
 
-    fun sleepy(c: MatrixCanvas, t: Long, m: MomentFrame) = turns(c, t, m) {
-        c.rim()
-        c.dots(2 to 7, 3 to 7, 9 to 7, 10 to 7)
-        c.dots(2 to 9, 10 to 9, b = m.shade(80))
-        if (t % 2200 in 700..1700) c.sprite(YAWN, 5, 8) else c.line(5, 9, 7, 9)
-        if (m.flag("zzz")) {
-            // They drift out over the top right of the face, whose outline makes room.
-            c.cut(6, 0, 7, 6)
-            val p = t % 1100
-            val q = sin(PI * window(p, 0, 1100))
-            if (p < 450) c.sprite(SMALL_Z, 7, 1, (FULL * minOf(1.0, 3 * q)).roundToInt()) else c.text("Z", 8, 1, (FULL * minOf(1.0, 3 * q)).roundToInt())
-        }
-    }
-
-    private val YAWN = listOf("###", "#.#", "###")
-    private val SMALL_Z = listOf("##", ".#", "#.", "##")
-
     private val GLASS = art("""
         .#########.
         #.........#

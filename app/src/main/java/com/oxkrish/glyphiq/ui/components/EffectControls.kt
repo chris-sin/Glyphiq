@@ -5,9 +5,11 @@ package com.oxkrish.glyphiq.ui.components
 import com.oxkrish.glyphiq.ui.LocalMatrix
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +22,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -47,8 +53,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Typeface as AndroidTypeface
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.glyphiq.core.device.DeviceProfiles
 import com.glyphiq.core.device.MatrixSurface
 import com.glyphiq.core.render.TextFont
 import com.glyphiq.core.render.Transitions
@@ -81,8 +87,7 @@ fun EffectPickerCard(
 
 /**
  * The picker card for any list of [Tunable]s (music effects, moment looks): the current one with
- * ‹ › to flip through them, and a sheet previewing all of them at once. [title] heads the card,
- * [sheetTitle] the sheet; [noun] counts them ("See all 19 looks").
+ * ‹ › to flip through them, and a sheet previewing all of them at once. [title] heads the card.
  */
 @Composable
 fun <T : Tunable> TunablePickerCard(
@@ -94,8 +99,6 @@ fun <T : Tunable> TunablePickerCard(
     surface: MatrixSurface = LocalMatrix.current,
     modifier: Modifier = Modifier,
     title: String = "Light effect",
-    sheetTitle: String = "Light effects",
-    noun: String = "effects",
     /** Each item's own saved settings for its tile (else its defaults). */
     saved: ((T) -> EffectValues)? = null,
     /** The light effects library, listed below [all] (‹ › flip through both). */
@@ -133,18 +136,18 @@ fun <T : Tunable> TunablePickerCard(
             }
         }
         OutlinedButton(onClick = { browsing = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("See all ${all.size} $noun")
+            Text("See all ${all.size} effects")
         }
     }
     if (browsing) {
-        EffectBrowserSheet(effect, values, surface, heard, own, previews, sheetTitle, onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, library = more)
+        EffectBrowserSheet(effect, values, surface, heard, own, previews, "Light effects", onSelect = onSelect, onDismiss = { browsing = false }, saved = saved, library = more)
     }
 }
 
 /**
  * An effect's settings, in the same cards on every screen ([BaseSettings.Card]): its own
  * settings ("Iris settings"), then the ones every effect shares: Look (Brightness, Contrast),
- * Music sync, Timing (Speed, Plays) and In and out. Only settings that act right now show
+ * Music sync, Timing (Speed, Plays) and In, during and out. Only settings that act right now show
  * ([com.glyphiq.core.ringtone.Tunable.shown]): no music settings while "React to music" is off,
  * no time while a transition is None. [hide] leaves groups out (Animations has no music, so no
  * Music sync) and [hideKeys] single settings; [perLight] says under Look that the shared
@@ -164,8 +167,10 @@ fun EffectSettingsCard(
     perLight: Boolean = false,
 ) {
     if (effect.defaultText != null) TextCard(values.text, onText, textFocus)
+    if (effect is RingtoneEffect && effect.ownPicture) PictureCard(effect, values)
     // "React to music" itself always shows, so it can be switched back on.
-    val shown = effect.params.filter { p -> p.key == MusicSync.REACT.key || p in effect.shown(values) }
+    val surface = LocalMatrix.current
+    val shown = effect.params.filter { p -> p.fits(surface) && (p.key == MusicSync.REACT.key || p in effect.shown(values)) }
     val byCard = shown.filter { it.group !in hide && it.key !in hideKeys }.groupBy(BaseSettings::cardOf)
     var first = true
     for (card in BaseSettings.Card.entries) {
@@ -192,7 +197,7 @@ fun EffectSettingsCard(
                 }
                 else -> params.forEach { Param(it, values, onParam) }
             }
-            if (card == BaseSettings.Card.LOOK && perLight) NoteText("Brightness, speed and in and out stay the same when you pick another effect.")
+            if (card == BaseSettings.Card.LOOK && perLight) NoteText("Brightness, speed, and in, during and out stay the same when you pick another effect.")
         }
     }
 }
@@ -263,23 +268,60 @@ private fun TextCard(text: String, onText: (String) -> Unit, focus: FocusRequest
     }
 }
 
-/** A choice setting as chips. Font choices show each name in its own font. */
+/** A choice setting: chips for a few options, a [ChoiceStepper] for many (In, during and out always use one, so they match). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParamChoice(p: EffectParam, selected: Int, onChange: (Int) -> Unit) {
     val options = p.options ?: return
+    fun family(i: Int) = if (p.key == TextEffects.FONT.key) fontFamily(TextFont.entries[i]) else null
+    if (options.size > MAX_CHIPS || p.group == ParamGroup.TRANSITION) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (p.summary.isNotEmpty()) NoteText(p.summary)
+            ChoiceStepper(p.label, options, selected, ::family, onChange)
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(p.label, style = MaterialTheme.typography.bodyMedium)
         if (p.summary.isNotEmpty()) NoteText(p.summary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEachIndexed { i, label ->
-                val family = if (p.key == TextEffects.FONT.key) fontFamily(TextFont.entries[i]) else null
-                FilterChip(
-                    selected = i == selected,
-                    onClick = { onChange(i) },
-                    label = { Text(label, fontFamily = family) },
-                )
+                FilterChip(selected = i == selected, onClick = { onChange(i) }, label = { Text(label, fontFamily = family(i)) })
             }
+        }
+    }
+}
+
+/** More options than this and chips would fill the screen. */
+private const val MAX_CHIPS = 6
+
+/** One line for a long choice: its [label], then ‹ the current option › to step through them (round and round); a tap on the option lists them all. */
+@Composable
+private fun ChoiceStepper(label: String, options: List<String>, selected: Int, family: (Int) -> FontFamily?, onChange: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = selected.coerceIn(options.indices)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        IconButton(onClick = { onChange((current - 1 + options.size) % options.size) }) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "$label: previous")
+        }
+        Box {
+            OutlinedButton(onClick = { open = true }, modifier = Modifier.width(148.dp), contentPadding = PaddingValues(start = 16.dp, end = 8.dp)) {
+                Text(options[current], Modifier.weight(1f), fontFamily = family(current), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Filled.ArrowDropDown, "Show all")
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEachIndexed { i, option ->
+                    DropdownMenuItem(
+                        text = { Text(option, fontFamily = family(i)) },
+                        trailingIcon = if (i == current) ({ Icon(Icons.Filled.Check, "Selected") }) else null,
+                        onClick = { open = false; onChange(i) },
+                    )
+                }
+            }
+        }
+        IconButton(onClick = { onChange((current + 1) % options.size) }) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "$label: next")
         }
     }
 }

@@ -31,7 +31,7 @@ class LetterRain(
     enum class Size(val label: String) { LETTERS("Letters"), DOTS("Dots") }
 
     /** The text it rains: letters and digits the font has, single spaces between words ("01" if none). */
-    val letters: String = text.uppercase().filter { (it.isLetterOrDigit() && PixelFont.has(it)) || it.isWhitespace() }
+    val letters: String = PixelFont.plain(text).filter { (it.isLetterOrDigit() && PixelFont.has(it)) || it.isWhitespace() }
         .trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { "01" }
 
     /** What a random pick chooses from: the letters without spaces. */

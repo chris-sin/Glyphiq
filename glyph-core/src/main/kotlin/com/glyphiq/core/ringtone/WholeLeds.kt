@@ -1,6 +1,5 @@
 package com.glyphiq.core.ringtone
 
-import com.glyphiq.core.device.DeviceProfile.Companion.MAX_BRIGHTNESS
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.Steady
@@ -11,9 +10,11 @@ import com.glyphiq.core.render.easeOut
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.render.wrap
+import com.glyphiq.core.ringtone.Festive.beat
+import com.glyphiq.core.ringtone.Festive.lv
+import com.glyphiq.core.ringtone.Festive.t
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -22,8 +23,8 @@ import kotlin.math.sin
 /** An effect with one drawing, on whole LEDs, for every matrix ([WholeLeds]). */
 internal fun wholeEffect(
     id: String, title: String, description: String, category: EffectCategory,
-    sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam, draw: FieldDraw,
-) = fieldEffect(id, title, description, category, sync, look, *own, small = draw, make = draw)
+    sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam, turn: Turn = Turn.STILL, draw: FieldDraw,
+) = fieldEffect(id, title, description, category, sync, look, *own, small = draw, turn = turn, make = draw)
 
 /**
  * Drawings that serve every matrix as they are: whole LEDs, dark LEDs between the parts, [MID] as the
@@ -31,11 +32,6 @@ internal fun wholeEffect(
  */
 internal object WholeLeds {
     private const val MID = 100
-
-    private fun lv(v: Double) = (MAX_BRIGHTNESS * v.coerceIn(0.0, 1.0)).roundToInt()
-
-    /** A whole shape's brightness: always plain to see, full on a hit. */
-    private fun beat(m: MusicPulse) = lv(0.7 + 0.3 * m.pulse)
 
     // ------------------------------------------------------------------ the sun
 
@@ -162,7 +158,7 @@ internal object WholeLeds {
                 widths.forEachIndexed { b, w ->
                     val tall = (TALL[b] * if (compact) 7 else 14).roundToInt()
                     val top = floor - tall + 1
-                    rect(x, top, w, tall, MID)
+                    rect(x, top, w, tall, lv(0.3 + 0.2 * m.pulse))
                     if (TALL[b] == 1.0) rect(x + w / 2, top - 2, 1, 2, lv(0.4 + 0.6 * m.pulse))
                     val floors = tall / 2
                     val lit = steady[b].of(floors * bandAt(m.bands, b / (widths.size - 1.0)).toDouble()).coerceIn(1, floors)
@@ -233,37 +229,51 @@ internal object WholeLeds {
             val n = m.beats * 5 + i
             val a = n * 2.4 // the golden angle: never where the last one was
             val r = g.r * (0.35 + 0.35 * hash01(n, 8))
-            Shell(g.c + cos(a) * r, g.c + sin(a) * r, if (g.compact) 3.0 else 4.5 + 2.5 * hash01(n, 9), 8, if (g.compact) 0.0 else TAU / 16 * (n % 2), n, -2 * i, 26)
+            Shell(g.c + cos(a) * r, g.c + sin(a) * r, if (g.compact) 3.0 else 5.0 + 2.5 * hash01(n, 9), if (g.compact) 8 else 12, if (g.compact) 0.0 else TAU / 24 * (n % 2), n, -2 * i, 30)
         }
     }
 
     // ------------------------------------------------------------------ warp
 
-    /** The whole sky streaming past: streaks on every ray, longer and brighter further out, wound up by [swirl]. */
+    /**
+     * The whole sky rushing past, a wave of streaks on every beat: every other ray sets off on the
+     * beat, fast, long and bright, the rest follow half a beat later, short and dim. [swirl] winds
+     * the rays round, and they turn.
+     */
     fun hyperspace(swirl: Boolean): FieldDraw = { g, v ->
-        val rays = v.int("rays").let { if (g.compact) it / 2 else it }
-        val turn = if (swirl) (0.4 + 1.6 * v["swirl"]) else 0.0
-        var travel = 0.0
-        var boost = 0.0;
+        val rays = v.int("rays").let { if (g.compact) it / 2 else it } / 2 * 2
+        val wind = if (swirl) 0.5 + 1.9 * v["swirl"] else 0.0
+        val far = g.r + 0.6
+        val jump = v["jump"]
+        var turned = 0.0;
         { m ->
-            boost = boost * 0.92 + if (m.hit) 0.035 * v["jump"] else 0.0
-            travel += 0.006 + 0.012 * m.energy + boost
-            val long = (0.2 + 0.5 * v["streak"] + 3 * boost).coerceAtMost(0.85)
+            if (swirl) turned += v.spinRate * (0.004 + 0.012 * m.energy + 0.03 * m.pulse * jump)
+            val beat = m.t
             canvas {
                 for (k in 0 until rays) {
-                    val a = TAU * k / rays
-                    // Every other ray starts further out, where there is room for it.
-                    var r = max(1.5, rays / TAU * if (k % 2 == 0) 0.75 else 1.5)
-                    val from = travel * (0.8 + 0.4 * hash01(k, 3)) - hash01(k, 4)
-                    while (r <= g.r + 0.5) {
-                        val behind = wrap(from - ln(r) * 0.8, 1.0) // 0 at a streak's head
-                        if (behind < long) {
-                            val at = a + turn * r / g.r
-                            light((mid + cos(at) * r).roundToInt(), (mid + sin(at) * r).roundToInt(), lv((1 - 0.75 * behind / long) * (0.45 + 0.55 * r / g.r) * (0.75 + 0.25 * m.pulse)))
-                        }
-                        r += 0.5
+                    val main = k % 2 == 0
+                    // How far through its flight this ray's streak is; no two set off quite together.
+                    val t = beat - (if (main) 0.0 else 0.5) - 0.1 * hash01(k, 3)
+                    val flight = wrap(t, 1.0)
+                    val n = floor(t).toInt()
+                    if (!main && hash01(k, n) < 0.35) continue
+                    val from = far * (0.18 + 0.2 * hash01(k, 4 + n))
+                    val long = far * (0.25 + 0.7 * v["streak"]) * (if (main) 0.7 + 0.6 * jump else 0.55)
+                    // Off the mark at once, then coasting out of sight.
+                    val push = if (main) flight.pow(0.75 - 0.4 * jump) else flight
+                    val head = from + (far + long - from) * push
+                    val level = if (main) 0.35 + 0.65 * m.pulse else 0.3 + 0.2 * m.energy
+                    val a = turned + TAU * k / rays
+                    var r = max(from, head - long)
+                    while (r <= minOf(head, far)) {
+                        val at = a + wind * r / g.r
+                        val along = 1 - (head - r) / long // 0 at the tail, 1 at the head
+                        light((mid + cos(at) * r).roundToInt(), (mid + sin(at) * r).roundToInt(), lv(level * (0.35 + 0.65 * along)))
+                        r += 0.4
                     }
                 }
+                // The point it all comes from flares on the beat.
+                ball(if (m.pulse > 0.6f) 3 else 1, lv(0.3 + 0.7 * m.pulse))
             }
         }
     }

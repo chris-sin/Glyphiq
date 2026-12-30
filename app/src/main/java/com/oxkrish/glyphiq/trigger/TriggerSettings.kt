@@ -11,6 +11,7 @@ import com.oxkrish.glyphiq.prefs.saveLightValues
 import com.oxkrish.glyphiq.prefs.pref
 import com.oxkrish.glyphiq.prefs.stringSet
 import com.glyphiq.core.events.PhoneEvent
+import com.glyphiq.core.events.ProgressLooks
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.input.ShakeDetector
@@ -23,7 +24,6 @@ import com.glyphiq.core.ringtone.EffectValues
 import com.glyphiq.core.ringtone.Tunable
 import com.glyphiq.core.scene.OneShotScene
 import com.glyphiq.core.scenes.ChargingScene
-import java.util.Calendar
 
 /** What the triggers do. Prefs `triggers`; never holds notification content, only package names, and keywords and names the user typed. */
 class TriggerSettings(context: Context) {
@@ -121,26 +121,12 @@ class TriggerSettings(context: Context) {
 
     /** True when the schedule keeps lights dark now (people marked "always" aside). */
     fun inQuietHours(nowMs: Long = System.currentTimeMillis()): Boolean = when (scheduleMode) {
-        SCHEDULE_QUIET -> inWindow(nowMs)
-        SCHEDULE_ONLY -> !inWindow(nowMs)
+        SCHEDULE_QUIET -> scheduleWindow.contains(nowMs)
+        SCHEDULE_ONLY -> !scheduleWindow.contains(nowMs)
         else -> false
     }
 
-    /** Inside the schedule's window on one of its days. An overnight window belongs to the day it starts. */
-    private fun inWindow(nowMs: Long): Boolean {
-        val c = Calendar.getInstance().apply { timeInMillis = nowMs }
-        val m = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-        val today = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
-        val yesterday = (today + 6) % 7
-        fun on(day: Int) = scheduleDays and (1 shl day) != 0
-        return when {
-            quietFrom == quietTo -> on(today) // all day
-            quietFrom < quietTo -> on(today) && m in quietFrom until quietTo
-            m >= quietFrom -> on(today)
-            m < quietTo -> on(yesterday)
-            else -> false
-        }
-    }
+    private val scheduleWindow get() = ScheduleWindow(quietFrom, quietTo, scheduleDays)
 
     /** Apps whose notifications light up (with [allApps] off). */
     var apps by prefs.stringSet("apps")
@@ -233,6 +219,20 @@ class TriggerSettings(context: Context) {
     private fun eventFx(e: PhoneEvent, look: Tunable) = eventKey(e) + "_fx_" + look.id
     private fun eventKey(e: PhoneEvent) = "event_${e.id}"
 
+    // Progress indicators: switch, look and settings as an event's, plus which apps.
+    fun progressLook(): VolumeLook = ProgressLooks.byId(eventLookId(PhoneEvent.PROGRESS)) ?: ProgressLooks.digital
+    /** An app's own progress look (null = the page's). */
+    fun progressAppLook(pkg: String): VolumeLook? = ProgressLooks.byId(prefs.getString("progress_look_$pkg", null))
+    fun setProgressAppLook(pkg: String, look: VolumeLook?) = prefs.edit { if (look == null) remove("progress_look_$pkg") else putString("progress_look_$pkg", look.id) }
+    var progressApps by prefs.stringSet("progress_apps")
+    /** Every app, except [progressExcept] (the default: only a few apps ever show progress). */
+    var progressAllApps by prefs.boolean("progress_all_apps", true)
+    var progressExcept by prefs.stringSet("progress_apps_except")
+    var progressScreenOff by prefs.boolean("progress_screen_off")
+    /** Minutes a progress light may stand still before it goes ([PROGRESS_STILL]); it is back when it moves. */
+    var progressStillFor by prefs.int(KEY_PROGRESS_STILL, PROGRESS_STILL_DEFAULT)
+    fun progressFrom(pkg: String): Boolean = if (progressAllApps) pkg !in progressExcept else pkg in progressApps
+
     /** The Volume page's one-time note on when its light starts has been read. */
     var volumeNoteSeen by prefs.boolean("volume_note_seen")
 
@@ -298,12 +298,20 @@ class TriggerSettings(context: Context) {
     }
 
     val anyBattery: Boolean get() = charging || low || charged
-    val anyEvent: Boolean get() = PhoneEvent.entries.any(::lights)
+    val anyEvent: Boolean get() = (PhoneEvent.entries - PhoneEvent.PROGRESS).any(::lights) // progress needs the listener itself
 
     /** Whether something must listen for broadcasts (see [Triggers.sync]). */
     val needsHost: Boolean get() = anyBattery || anyEvent
 
     companion object {
+        /** What the prefs of Progress indicators start with. */
+        val PROGRESS_KEYS = Regex("(event_)?progress")
+
+        const val KEY_PROGRESS_STILL = "progress_still_min"
+        /** The choices for [progressStillFor], as Android's own screen timeout steps. */
+        val PROGRESS_STILL = listOf(2, 5, 10, 15, 30, 60, 120)
+        const val PROGRESS_STILL_DEFAULT = 15
+
         const val SHOW_WHO_APP = 0
         const val SHOW_WHO = 1
         const val SHOW_APP = 2

@@ -1,5 +1,7 @@
 package com.glyphiq.core
 
+import com.glyphiq.core.events.ProgressDemo
+import com.glyphiq.core.events.ProgressLooks
 import com.glyphiq.core.events.VolumeLook
 import com.glyphiq.core.events.VolumeLooks
 import com.glyphiq.core.events.VolumeScene
@@ -68,6 +70,9 @@ class SettingsAuditTest(phone: String) : OnEveryPhone(phone) {
 
     @Test fun batteryLooksSettingsAllAct() =
         audit(BatteryLight.entries.flatMap { it.own }) { l, v -> scene(BatteryLooks.scene(l, v, 50, surface)) }
+
+    @Test fun progressLooksSettingsAllAct() =
+        audit(ProgressLooks.all) { l, v -> ProgressDemo.Sample.entries.asSequence().flatMap { scene(ProgressDemo.sample(it, l as VolumeLook, v, icon)) } }
 
     @Test fun volumeLooksSettingsAllAct() =
         audit(VolumeLooks.all) { l, v -> scene(VolumeScene(0.5f, l as VolumeLook, v), 3500) }
@@ -161,7 +166,7 @@ class SettingsAuditTest(phone: String) : OnEveryPhone(phone) {
     private fun audit(looks: List<Tunable>, play: (Tunable, EffectValues) -> Sequence<Int>) {
         val only = System.getenv("AUDIT_ONLY")?.split(',')
         val dead = looks.filter { only == null || it.id in only }.parallelStream().flatMap { look ->
-            look.params.flatMap { p ->
+            look.params.filter { it.fits(surface) }.flatMap { p ->
                 val base = parentsOn(look, p)
                 others(p).map { v -> "${look.id}.${p.key}=${p.format(v)}" to v }
                     .filter { (name, v) -> name !in SAME_ON_THE_DEMO_BEAT && same(play(look, base), play(look, base.with(p.key, v))) }

@@ -10,6 +10,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.util.Log
 import com.glyphiq.core.device.MatrixSurface
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -35,6 +36,11 @@ abstract class MatrixModeService(
         private set
     protected lateinit var feed: MatrixFeed
         private set
+
+    private val number = latest.merge(threadName, 1, Int::plus)
+
+    /** No newer service of this mode runs: switched off and on again quickly, the old one still ends while the new one plays. */
+    protected val isLatest: Boolean get() = latest[threadName] == number
 
     /** Handler thread only: between [onBegin] and [onEnd]. */
     protected var started = false
@@ -137,6 +143,9 @@ abstract class MatrixModeService(
     }
 
     companion object {
+        /** How many services each mode has had, by thread name. */
+        private val latest = ConcurrentHashMap<String, Int>()
+
         /** 30 fps on the matrix; effects and animations still step at 60 Hz ([STEPS_PER_TICK] per tick). */
         const val TICK_MS = 33L
         const val STEPS_PER_TICK = 2

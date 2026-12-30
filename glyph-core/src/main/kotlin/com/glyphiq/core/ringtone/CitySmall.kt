@@ -4,9 +4,7 @@ import com.glyphiq.core.render.Spring
 import com.glyphiq.core.render.Steady
 import com.glyphiq.core.render.art
 import com.glyphiq.core.render.hash01
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
@@ -79,10 +77,10 @@ internal object CitySmall {
                 val slot = i % SLOTS
                 val h = rise.of(slot, 1.5 + 2 * hash01(slot, 1, 11) + 3.5 * bandAt(m.bands, hash01(slot, 2, 11))).coerceIn(1, 6)
                 block(i * 3 - far, 10 - h + dy, 2, h + 3, DIM)
-                block(i * 3 - far, 10 - h + dy, 2, 1, 0.7 + 0.3 * m.pulse)
+                block(i * 3 - far, 10 - h + dy, 2, 1, 0.45 + 0.55 * m.pulse)
             }
             val post = g.n - floor(travel * 0.4).toInt() % 18
-            for (y in 0..g.last) { dark(post - 1, y); dark(post + 1, y); put(post, y, 1.0) }
+            for (y in 0..g.last) { dark(post - 1, y); dark(post + 1, y); put(post, y, 0.5 + 0.5 * m.pulse) }
             if (window) {
                 for (y in 0..g.last) for (x in 0..g.last) if (x !in view || y !in view) dark(x, y)
                 block(2, 1, 9, 1, DIM); block(2, 11, 9, 1, DIM); block(1, 2, 1, 9, DIM); block(11, 2, 1, 9, DIM)
@@ -143,8 +141,8 @@ internal object CitySmall {
                 val stops = (c % 2 == 0) != greenAcross && place(next) in streets && place(along[c]) !in streets
                 val queued = (0 until cars).any { it != c && it % lanes == c % lanes && (along[it] - next).mod(ROUND) < 2.5 }
                 if (!stops && !queued) along[c] = next % ROUND
-                light(place(along[c]), 1.0)
-                if (trails) light(place(along[c]) + if (back) 1 else -1, 0.65)
+                light(place(along[c]), 0.55 + 0.45 * m.pulse)
+                if (trails) light(place(along[c]) + if (back) 1 else -1, 0.4 + 0.25 * m.pulse)
             }
         }
     }
@@ -207,22 +205,6 @@ internal object CitySmall {
         }
     }
 
-    /** One clean tube in the sign's shape, parts of it flickering, and a small one inside. */
-    fun neonSign(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
-        val (outer, inside) = SIGNS[v.int("shape")]
-        val flicker = v["flicker"].toDouble()
-        val inner = v.flag("inner")
-        return { m ->
-            val quiet = (1 - m.energy) * flicker
-            art(outer, 0.5 + 0.5 * m.pulse)
-            for (y in 0..g.last) for (x in 0..g.last) {
-                val part = ((atan2(y - g.c, x - g.c) / PI + 1) * 5).toInt()
-                if (hash01(part, m.frame / 5, 21) < quiet * 0.3) dark(x, y)
-            }
-            if (inner) art(inside, 0.3 + 0.7 * m.bass)
-        }
-    }
-
     private val SIDES = intArrayOf(-1, 1)
     private const val SLOTS = 32
 
@@ -234,93 +216,4 @@ internal object CitySmall {
         .###.
         #####
         #####""")
-
-    /** The signs: the outer tube on the whole matrix and the one inside it, in the order of the Shape setting. */
-    private val SIGNS = listOf(
-        art("""
-            .............
-            ..###...###..
-            .#...#.#...#.
-            .#....#....#.
-            .#.........#.
-            .#.........#.
-            .#.........#.
-            ..#.......#..
-            ...#.....#...
-            ....#...#....
-            .....#.#.....
-            ......#......""") to art("""
-            .............
-            .............
-            .............
-            .............
-            .............
-            ....##.##....
-            ....#####....
-            .....###.....
-            ......#......"""),
-        art("""
-            ......#......
-            .....#.#.....
-            .....#.#.....
-            ....#...#....
-            #####...#####
-            .#.........#.
-            ..#.......#..
-            ...#.....#...
-            ...#.....#...
-            ..#...#...#..
-            ..#.#...#.#..
-            ..##.....##..""") to art("""
-            .............
-            .............
-            .............
-            .............
-            .............
-            ......#......
-            .....###.....
-            ......#......"""),
-        art("""
-            ....#####....
-            ..##.....##..
-            .#.........#.
-            .#.........#.
-            #...........#
-            #...........#
-            #...........#
-            #...........#
-            #...........#
-            .#.........#.
-            .#.........#.
-            ..##.....##..
-            ....#####....""") to art("""
-            .............
-            .............
-            .............
-            .....###.....
-            ....#...#....
-            ...#.....#...
-            ...#.....#...
-            ...#.....#...
-            ....#...#....
-            .....###....."""),
-        art("""
-            .............
-            .............
-            .............
-            ..##.....##..
-            .#..#...#..#.
-            #....#.#....#
-            #.....#.....#
-            #....#.#....#
-            .#..#...#..#.
-            ..##.....##..""") to art("""
-            .............
-            .............
-            .............
-            .............
-            .............
-            .............
-            ..##.....##.."""),
-    )
 }

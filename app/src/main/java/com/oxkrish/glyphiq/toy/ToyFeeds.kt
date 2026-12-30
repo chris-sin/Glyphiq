@@ -59,7 +59,7 @@ fun alarmFeed(context: Context, send: SendEvent): ToyFeed {
     val alarms = app.getSystemService(AlarmManager::class.java)
     fun push() {
         val at = alarms?.nextAlarmClock?.triggerTime
-        send { t -> GlyphEvent.NextAlarm(t, at) }
+        send { t -> GlyphEvent.NextAlarm(t, at, at?.let(TimeZone.getDefault()::getOffset)) }
     }
     val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) = push()
@@ -121,7 +121,7 @@ object BatteryInfo {
 /**
  * What's playing, from Android's media sessions. Reading them needs notification access (the
  * same access as notification lights); without it the scene shows nothing playing. Titles are
- * shown on the matrix only, never logged.
+ * shown on the matrix only, never logged. Made and stopped on any thread; it works on the main one.
  */
 class MediaFeed(
     context: Context,
@@ -134,12 +134,30 @@ class MediaFeed(
     private val sessions = app.getSystemService(MediaSessionManager::class.java)
     private val listener = ComponentName(app, GlyphNotificationListener::class.java)
     private var controller: MediaController? = null
+
+    /**
+     * What [controller] last reported. Kept, because asking it again is a binder call that brings a new
+     * copy of the cover each time: [tick] would then report a "new" cover every second.
+     */
+    private var state: PlaybackState? = null
+    private var metadata: MediaMetadata? = null
+
+    @Volatile
+    private var stopped = false
     private val changed = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
     /** Changes arrive as callbacks; the clock ticks once a second only while something plays. */
     private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) = push()
-        override fun onMetadataChanged(metadata: MediaMetadata?) = push()
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            this@MediaFeed.state = state
+            push()
+        }
+
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            this@MediaFeed.metadata = metadata
+            push()
+        }
+
         override fun onSessionDestroyed() = pick(runCatching { sessions?.getActiveSessions(listener) }.getOrNull())
     }
     private val tick = Runnable { push() }
@@ -147,6 +165,15 @@ class MediaFeed(
     private var artSent = false
 
     init {
+        onMain(::start)
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block)
+    }
+
+    private fun start() {
+        if (stopped) return
         try {
             sessions?.addOnActiveSessionsChangedListener(changed, listener, handler)
             pick(sessions?.getActiveSessions(listener))
@@ -157,17 +184,20 @@ class MediaFeed(
     }
 
     private fun pick(list: List<MediaController>?) {
+        if (stopped) return // a change that was already on its way
         controller?.unregisterCallback(callback)
         controller = (list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list?.firstOrNull())
             ?.also { it.registerCallback(callback, handler) }
+        state = controller?.playbackState
+        metadata = controller?.metadata
         push()
     }
 
     private fun push() {
         handler.removeCallbacks(tick)
-        val c = controller
-        val state = c?.playbackState
-        if (c == null || state == null || state.state == PlaybackState.STATE_NONE || state.state == PlaybackState.STATE_STOPPED) {
+        if (stopped) return
+        val state = state
+        if (state == null || state.state == PlaybackState.STATE_NONE || state.state == PlaybackState.STATE_STOPPED) {
             send { t -> GlyphEvent.Media(t, 0, 0, playing = false, active = false) }
             sendArt(null)
             return
@@ -178,7 +208,7 @@ class MediaFeed(
         if (playing && state.lastPositionUpdateTime > 0) {
             pos += ((SystemClock.elapsedRealtime() - state.lastPositionUpdateTime) * state.playbackSpeed).toLong()
         }
-        val meta = c.metadata
+        val meta = metadata
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         send { t -> GlyphEvent.Media(t, pos.coerceAtLeast(0), duration.coerceAtLeast(0), playing, title) }
@@ -199,10 +229,13 @@ class MediaFeed(
     }
 
     override fun stop() {
-        handler.removeCallbacks(tick)
-        runCatching { sessions?.removeOnActiveSessionsChangedListener(changed) }
-        controller?.unregisterCallback(callback)
-        controller = null
+        stopped = true
+        onMain {
+            handler.removeCallbacks(tick)
+            runCatching { sessions?.removeOnActiveSessionsChangedListener(changed) }
+            controller?.unregisterCallback(callback)
+            controller = null
+        }
     }
 
     private companion object {

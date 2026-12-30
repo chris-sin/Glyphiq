@@ -18,13 +18,18 @@ LEDS = [(y + 1) * CELLS + x + 1 for y in range(25) for x in range(25) if hypot(x
 
 EFFECTS = """spectrum spiral kaleidoscope slime trace apartments searchlights sunburst mirror-bars equalizer night-city night-city-2 fireworks-2 fireworks-3 warp warp-2 synthwave
 sunset-drive turntable mixtape vu-meter lava-lamp disco-ball oscilloscope wireframe boombox tomoe iris-eye slit-eye
-pinwheel-eye ripple-eye spiral-eye radar scanner halo rain letter-rain pixel-pet emoji-face heartbreak bubbles
-cover-spin late-train neon-sign op-art starfield text-big-scroll ripple""".split()
-SCENES = """pulse charging battery clock focus now-playing dash-demo dice coin
+pinwheel-eye ripple-eye spiral-eye radar scanner halo rain letter-rain pixel-pet heartbreak bubbles
+cover-spin late-train neon-sign op-art starfield text-big-scroll ripple
+cool-face dance-pair dragon-eye plasma-ball sound-circle wheel-turbine trend-duck trend-frog trend-planet trend-rocket trend-t-rex trend-ufo
+christmas-tree diwali-diya easter-bunny eid-lantern halloween-pumpkin hanukkah-menorah holi-splash lunar-new-year-lion mid-autumn-rabbit
+new-year-cheers new-year-countdown sankranti-kites valentine-rose
+flag-india flag-usa flag-uk flag-japan flag-canada flag-sweden""".split()
+SCENES = """pulse notify charging battery clock focus now-playing dash-demo dice coin
 face-bold face-slim face-dial face-flip face-sweep face-date face-battery face-calendar face-alarm face-glance
 call-orbit call-iris call-heartbeat call-card call-ripple call-vinyl
 unlock-unlock-padlock unlock-sunrise lock-goodnight alarm-bell-swing volume-ring volume-vinyl torch-torch-bulb torch-campfire
-shake-snow-globe in_call-call-voice""".split()
+shake-snow-globe in_call-call-voice
+progress-digital progress-digital-minutes progress-digital-turn progress-download progress-end-tick""".split()
 
 
 DESIGNS = ROOT / "store/assets/media"  # our own designs, in the app's design format

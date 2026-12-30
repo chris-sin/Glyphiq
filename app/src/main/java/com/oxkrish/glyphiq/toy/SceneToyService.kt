@@ -155,7 +155,9 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
         return messenger.binder
     }
 
+    /** Also called again when the Glyph service comes back after a disconnect. */
     private fun start(gm: GlyphMatrixManager, profile: DeviceProfile) {
+        end()
         val scene = try {
             createScene()
         } catch (e: Exception) {
@@ -163,7 +165,6 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
             return
         }
         val drops = FrameDropLog("toy $sceneId")
-        runner?.stop()
         val game = (scene as? ToyScene)?.takeIf { it.scored }
         savedBest = game?.best ?: 0
         // A simulated phone's size applies at once (an always-on toy may stay open for hours); a game
@@ -206,7 +207,8 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
         }
     }
 
-    override fun onUnbind(intent: Intent?): Boolean {
+    /** Stops what [start] started, keeping what the scene should remember. */
+    private fun end() {
         if (listening) toyPrefs.prefs.unregisterOnSharedPreferenceChangeListener(optionsChanged)
         listening = false
         sensors?.unregisterListener(gravity)
@@ -216,6 +218,10 @@ abstract class SceneToyService(private val sceneId: String) : Service() {
         runner?.let { onClosing(it.scene) }
         runner?.stop()
         runner = null
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        end()
         connection?.close(turnOff = true)
         connection = null
         Log.i(TAG, "$sceneId stopped")

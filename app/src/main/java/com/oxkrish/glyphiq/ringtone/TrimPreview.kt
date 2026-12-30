@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
  */
 internal class TrimPreview(
     private val scope: CoroutineScope,
+    private val focus: PreviewFocus,
     private val range: () -> TrimRange,
     private val onError: (String) -> Unit,
 ) {
@@ -44,10 +45,18 @@ internal class TrimPreview(
         player = p
         p?.setOnErrorListener { _, what, extra ->
             Log.e(TAG, "Preview player error what=$what extra=$extra")
-            playing = false
-            ticker?.cancel()
+            stopped()
             onError("Preview playback failed. Trimming still works.")
             true
+        }
+        // A selection up to the end of the file: the player is done before the ticker sees the end.
+        p?.setOnCompletionListener {
+            if (playing && loop) {
+                seek(range().startMs)
+                guarded("restart") { it.start() }
+            } else if (playing) {
+                stop()
+            }
         }
         positionMs = range().startMs
     }
@@ -58,6 +67,7 @@ internal class TrimPreview(
         val p = player ?: return
         val r = range()
         if (positionMs < r.startMs || positionMs >= r.endMs) seek(r.startMs)
+        if (!focus.take(::pause)) return onError(BUSY_AUDIO)
         if (!guarded("start") { p.start() }) return
         playing = true
         ticker?.cancel()
@@ -88,8 +98,13 @@ internal class TrimPreview(
 
     fun pause() {
         player?.let { p -> guarded("pause") { if (p.isPlaying) p.pause() } }
+        stopped()
+    }
+
+    private fun stopped() {
         playing = false
         ticker?.cancel()
+        focus.letGo()
     }
 
     /** Moves there, kept inside the selection. */
@@ -119,7 +134,7 @@ internal class TrimPreview(
     } catch (e: IllegalStateException) {
         Log.w(TAG, "Preview $what failed", e)
         onError("Playback is not available right now.")
-        playing = false
+        stopped()
         false
     }
 

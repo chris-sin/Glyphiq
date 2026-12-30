@@ -51,7 +51,7 @@ fun ShowControls(
         running = playing,
         supported = glyph.offBack() == null && ready,
         onStart = {
-            glyph.setMirroring(false)
+            glyph.clearGlyphs()
             GlyphShow.start(context, design = mode == ShowMode.DESIGN)
             onStarted()
         },

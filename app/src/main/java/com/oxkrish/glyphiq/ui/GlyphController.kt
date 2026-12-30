@@ -15,6 +15,7 @@ import com.glyphiq.core.scene.GlyphOutput
 import com.glyphiq.core.scenes.Scenes
 import com.oxkrish.glyphiq.glyph.GlyphBackend
 import com.oxkrish.glyphiq.glyph.GlyphBackends
+import com.oxkrish.glyphiq.glyph.MatrixOwners
 import com.oxkrish.glyphiq.glyph.SceneRunner
 import com.oxkrish.glyphiq.glyph.ThisPhone
 
@@ -37,8 +38,7 @@ sealed interface DeviceStatus {
 
 /**
  * Connects to the Glyph Matrix, plays the home screen's idle animation ([HERO_SCENE]) into the
- * on-screen preview, and lets screens drive the matrix ([handOver]/[showRaw]). When mirroring, the
- * preview's frames go to the hardware too.
+ * on-screen preview, and lets screens drive the matrix ([handOver]/[showRaw]).
  */
 class GlyphController(context: Context) {
 
@@ -68,10 +68,13 @@ class GlyphController(context: Context) {
 
     var frame by mutableStateOf(GlyphFrame.blank(profile.surface))
         private set
-    var mirror by mutableStateOf(false)
-        private set
 
-    /** Raw value sent to the SDK for full brightness; see [applyFullScale]. */
+    /** Whether an app screen now draws on the back, for the lights that make room for it. */
+    private fun claim() {
+        MatrixOwners.screen = active && handedOver
+    }
+
+    /** The raw value test patterns take for full brightness; see [applyFullScale]. */
     var fullScale by mutableStateOf(DeviceProfiles.default.hardwareMaxBrightness)
         private set
 
@@ -102,10 +105,15 @@ class GlyphController(context: Context) {
     /** True while another screen (the ringtone composer) drives the Glyphs: scenes stay stopped. */
     private var handedOver = false
 
-    private val output = GlyphOutput { f ->
-        frame = f
-        if (mirror) backend?.show(f)
-    }
+    /** Whether the home screen's matrix is in view: its animation rests while a page covers it. */
+    var heroShown = true
+        set(shown) {
+            if (field == shown) return
+            field = shown
+            restart()
+        }
+
+    private val output = GlyphOutput { frame = it }
 
     init {
         backend?.connect(
@@ -121,24 +129,18 @@ class GlyphController(context: Context) {
 
     fun onLiveVisualizer(running: Boolean) {
         liveOwnsMatrix = running
-        if (running) mirror = false
+        if (running) backend?.clear()
     }
 
-    fun setMirroring(on: Boolean) {
-        mirror = on && canMirror
-        if (mirror) backend?.show(frame) else backend?.clear()
-    }
-
-    /** Calibration: change what "full brightness" means in raw SDK units and resend the current frame. */
+    /** Calibration: change what "full brightness" means in raw SDK units. */
     fun applyFullScale(value: Int) {
         fullScale = value.coerceIn(1, GlyphBrightness.CALIBRATION_MAX)
-        backend?.fullScale = fullScale
-        if (mirror) backend?.show(frame)
     }
 
     /** Stops scenes so another screen can drive the Glyphs with [showRaw]. */
     fun handOver() {
         handedOver = true
+        claim()
         runner?.stop()
         backend?.clear()
     }
@@ -146,13 +148,18 @@ class GlyphController(context: Context) {
     /** Ends [handOver] and resumes the selected scene. */
     fun takeBack() {
         handedOver = false
+        claim()
         backend?.clear()
         restart()
     }
 
-    /** Raw SDK values (0..4095 = ringtone scale), no scaling. Ignored when no matrix is connected. */
+    /**
+     * Raw SDK values (0..4095 = ringtone scale), no scaling. Only between [handOver] and [takeBack], and
+     * ignored when no matrix is connected or once we left the screen: a page still sliding away, its loop
+     * or a job that ends later would take the matrix again and keep it from the phone's own lights.
+     */
     fun showRaw(values: IntArray) {
-        if (canMirror) backend?.showRaw(values)
+        if (active && handedOver && canMirror) backend?.showRaw(values)
     }
 
     fun clearGlyphs() {
@@ -161,12 +168,14 @@ class GlyphController(context: Context) {
 
     fun onStart() {
         active = true
+        claim()
         restart()
     }
 
     /** Nothing only allows foreground apps to drive the Glyphs: stop when we leave the screen. */
     fun onStop() {
         active = false
+        claim()
         runner?.stop()
         backend?.clear()
     }
@@ -178,7 +187,7 @@ class GlyphController(context: Context) {
 
     private fun restart() {
         runner?.stop()
-        if (!active || handedOver) return
+        if (!active || handedOver || !heroShown) return
         runner = SceneRunner(Scenes.create(HERO_SCENE), { profile.surface }, output).also { it.start() }
     }
 

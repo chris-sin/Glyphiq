@@ -331,11 +331,11 @@ class MusicSync(v: EffectValues) {
 internal fun fadeKeep(ms: Float): Double = exp(-1.0 / (ms / 1000.0 * FPS))
 
 /** The shared look stage after every effect: Contrast (as a curve, [BaseSettings.curve]), background glow, Brightness, then the [FlashGuard]. */
-internal class Look(v: EffectValues, grid: Grid) {
+internal class Look(v: EffectValues, grid: Grid, wholeFlash: Boolean = false) {
     private val brightness = v[MusicSync.BRIGHTNESS.key]
     private val gamma = BaseSettings.curve(v[MusicSync.CONTRAST.key])
     private val glow = v[MusicSync.GLOW.key]
-    private val guard = FlashGuard(grid.n)
+    private val guard = FlashGuard(grid.n, wholeFlash)
     private val compact = grid.compact
 
     fun apply(out: FloatArray) {
@@ -363,8 +363,10 @@ internal class Look(v: EffectValues, grid: Grid) {
  * 2.3.1); a flash that comes sooner is held back to just under the threshold. Used by every light
  * effect (through [Look]) and by video lights, so whatever the effect, settings or video, the
  * matrix can't strobe. Stateful: feed frames in order.
+ *
+ * After a flash's first frame the next two are held back too, which softens it; with [whole] they stay as bright (Strobe).
  */
-class FlashGuard(n: Int) {
+class FlashGuard(n: Int, private val whole: Boolean = false) {
     private val surface = MatrixSurface(n)
     private val ledCount = surface.leds.size.coerceAtLeast(1)
     private val means = FloatArray(3)
@@ -379,7 +381,7 @@ class FlashGuard(n: Int) {
         if (frames >= 3) {
             val before = min(means[0], min(means[1], means[2]))
             // A touch under the limit, so a rise right at it can't round into a flash once sent.
-            if (mean - before > FLASH_RISE * GUARD_MARGIN) {
+            if (mean - before > FLASH_RISE * GUARD_MARGIN && !(whole && sinceFlash <= 3)) {
                 if (sinceFlash < FLASH_GAP) {
                     val scale = (before + FLASH_RISE * GUARD_MARGIN * 0.95f) / mean
                     for (i in out.indices) out[i] *= scale

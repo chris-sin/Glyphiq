@@ -195,20 +195,18 @@ internal object FacesSmall {
         }
     }
 
-    /** The hours (by the half hour) as a slice, or as a ring with its hand, growing round; the minute as three LEDs on the edge. */
+    /** A thin rim with two plain hands and a light at the minute; as a ring, the rim is lit up to the hour instead. */
     fun sweep(c: MatrixCanvas, t: WallTime, slice: Boolean, marks: Boolean) {
-        val turns = (t.hour % 12 * 2 + t.minute / 30) / 24.0
-        for (y in 0 until c.size) for (x in 0 until c.size) {
-            val r = hypot(x - c.center, y - c.center)
-            if (r <= SWEEP_R && (slice || r > SWEEP_R - 1) && c.turnsAt(x, y) <= turns + SLACK) c.light(x, y)
-        }
-        if (slice) c.line(c.mid, c.mid, c.mid, c.mid - 4) else hand(c, turns, 24, 4.0)
-        if (marks) for (q in 0 until 12) edge(c, q / 12.0, MID)
-        edge(c, t.minute / 60.0, width = 3)
+        val hours = (t.hour % 12 + t.minute / 60.0) / 12
+        val rim = c.circlePath()
+        rim.forEachIndexed { i, (x, y) -> c.light(x, y, if (!slice && i < hours * rim.size) 255 else RIM) }
+        if (marks) for (q in 0 until 12) edge(c, q / 12.0, MARK)
+        // Always-on draws once a minute, so the light on the rim follows the minute: seconds would stand at 12.
+        if (slice) edge(c, t.minute / 60.0, width = 3)
+        hand(c, t.hour % 12 / 12.0, 12, 2.4)
+        hand(c, t.minute / 60.0, 24, 4.0)
     }
 
-    private const val SWEEP_R = 4.3
-
-    /** How far past the hour (in turns, 4°) an LED still counts, so each slice ends in a clean edge. */
-    private const val SLACK = 4 / 360.0
+    private const val RIM = 95
+    private const val MARK = 175
 }

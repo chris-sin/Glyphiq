@@ -1,7 +1,8 @@
 package com.oxkrish.glyphiq.ui.designs
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.glyphiq.core.design.GlyphDesign
@@ -17,10 +18,12 @@ import kotlinx.coroutines.launch
 fun CanvasScreen(glyph: GlyphController, onBack: () -> Unit, onSaved: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val editor = remember { DesignEditor(null, GlyphDesign.blank(glyph.matrix)) }
-    DesignEditorScreen(editor, glyph, step = false, onClose = onBack, onSave = {
+    // What was left unsaved, else a blank one.
+    val editor by produceState<DesignEditor?>(null) { value = DesignDraft.resume(context, glyph.matrix) ?: DesignEditor(null, GlyphDesign.blank(glyph.matrix)) }
+    val open = editor ?: return
+    DesignEditorScreen(open, glyph, step = false, onClose = onBack, onSave = {
         scope.launch {
-            ShowSettings(context).design = editor.save(context)
+            ShowSettings(context).design = open.save(context) ?: return@launch
             onSaved()
         }
     })

@@ -1,6 +1,8 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.device.GlyphSurface
+import com.glyphiq.core.render.ball
+import com.glyphiq.core.render.cut
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
@@ -25,6 +27,61 @@ private fun FloatArray.put(n: Int, x: Int, y: Int, v: Double) {
 
 private fun FloatArray.maxPut(n: Int, x: Int, y: Int, v: Double) {
     if (x in 0 until n && y in 0 until n) this[y * n + x] = max(this[y * n + x], v.toFloat())
+}
+
+/** Which squares of the Checkerboard are lit (0 or 1): they swap on hits, as often as "Swap on beats" says. */
+internal class SquareSwap(v: EffectValues) {
+    private val share = v["colorShift"]
+    private var parity = 0
+    private var since = 999
+    fun step(m: MusicPulse): Int {
+        since++
+        // At most 3 swaps a second: large-area flashing faster than that is unsafe (WCAG 2.3.1).
+        if (m.hit && since >= FlashGuard.FLASH_GAP && hash01(m.beats, 41) < share) { parity = 1 - parity; since = 0 }
+        return parity
+    }
+}
+
+/** The Strobe's flash: full on every 1st, 2nd or 4th hit, then it holds for [hold] frames and fades. */
+internal class Rally(v: EffectValues) {
+    /** The part of a beat the ball takes to cross; then it waits for the next one. */
+    private val crossing = 0.5 + 0.45 * v["smoothing"] / 0.95
+    private val reach = min(1f, v["movementSpeed"])
+    private var now = -1.0
+    private var beat = 0
+    private var phase = 0.0
+    /** The bat that hit last: -1 left, 1 right. */
+    var side = 1; private set
+
+    /** Where the ball is, -1 (left bat) .. 1 (right). It always gets to the other bat before it turns, also when the beat jumps. */
+    fun at(m: MusicPulse): Double {
+        if (m.clock != beat && now * -side >= 0.99) { side = -side; beat = m.clock }
+        // Just fast enough to be there in time; late for a beat, it hurries.
+        val left = crossing - m.phase
+        val step = if (m.clock != beat || left <= 0) FASTEST else (-side - now) * -side * (m.phase - phase).coerceAtLeast(0.0) / (left + m.phase - phase)
+        phase = m.phase.toDouble()
+        now = (now - side * step.coerceIn(0.0, FASTEST)).coerceIn(-1.0, 1.0)
+        return now * reach
+    }
+
+    private companion object {
+        /** The most it moves in a frame. */
+        const val FASTEST = 0.18
+    }
+}
+
+/** Strobe's flash: at once on a beat, then fading. */
+internal class StrobeFlash(v: EffectValues) {
+    private val keep = fadeKeep(v[MusicSync.FADE.key])
+    private val every = intArrayOf(1, 2, 4)[v["every"].toInt()]
+    private var count = 0
+    /** Frames since the last flash. */
+    private var since = 999
+    var level = 0.0; private set
+    fun step(m: MusicPulse) {
+        since++
+        if (m.hit && count++ % every == 0 && since >= FlashGuard.FLASH_GAP) { level = 1.0; since = 0 } else level *= keep
+    }
 }
 
 /**
@@ -82,7 +139,7 @@ object RingtoneEffects {
         p("ringThickness", "Ring width", 0.2f, 1f, 0.5f),
         pct("fadeIntensity", "Fade towards the rim", 0.5f, LOOK),
         pct("core", "Centre glow", 0.6f, LOOK),
-        small = ClassicSmall::pulse,
+        small = ClassicSmall::pulse, turn = Turn.NEVER,
     ) { g, v ->
         val radius = DoubleArray(8) { 99.0 }
         val strength = DoubleArray(8)
@@ -142,7 +199,7 @@ object RingtoneEffects {
         p("bladeLength", "Blade length", 0.3f, 1f, 1f),
         pct("centerBrightness", "Centre glow", 0.3f, LOOK),
         pct("kick", "Beat kick", 0.6f, MUSIC),
-        small = ClassicSmall::spinny,
+        small = ClassicSmall::spinny, turn = Turn.ANTICLOCKWISE,
     ) { g, v ->
         var angle = 0.0
         var kick = 0.0
@@ -150,7 +207,7 @@ object RingtoneEffects {
         EffectDraw { m, out ->
             if (m.hit) kick += 0.25 * v["kick"]
             kick *= 0.9
-            angle += (0.02 + 0.08 * m.drive) * v["rotationSpeed"] + kick
+            angle += ((0.02 + 0.08 * m.drive) * v["rotationSpeed"] + kick) * v.spinRate
             val reach = g.r * v["bladeLength"]
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 val d = g.dist(x, y)
@@ -198,7 +255,7 @@ object RingtoneEffects {
         p("spokeLength", "Spoke length", 0.3f, 1f, 0.95f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
         pct("kick", "Beat kick", 0.5f, MUSIC),
-        small = ClassicSmall::radialSpokes,
+        small = ClassicSmall::radialSpokes, turn = Turn.ANTICLOCKWISE,
     ) { g, v ->
         var rot = 0.0
         var kick = 0.0
@@ -206,7 +263,7 @@ object RingtoneEffects {
         EffectDraw { m, out ->
             if (m.hit) kick += 0.12 * v["kick"]
             kick *= 0.88
-            rot += 0.01 * v["rotationSpeed"] + kick
+            rot += (0.01 * v["rotationSpeed"] + kick) * v.spinRate
             val maxR = g.r * v["spokeLength"]
             for (y in 0 until g.n) for (x in 0 until g.n) {
                 val d = g.dist(x, y)
@@ -228,13 +285,13 @@ object RingtoneEffects {
         p("blobSize", "Blob size", 0f, 2f, 1f),
         p("blobSpeed", "Blob speed", 0f, 2f, 1f),
         pct("mergeIntensity", "Merge", 0.5f, LOOK),
-        small = ClassicSmall::bassBlobs,
+        small = ClassicSmall::bassBlobs, turn = Turn.CLOCKWISE,
     ) { g, v ->
         var t = 0.0
         val count = v.int("blobCount")
         val sum = FloatArray(g.n * g.n)
         EffectDraw { m, out ->
-            t += 0.012 * v["blobSpeed"] * (0.5 + m.drive)
+            t += 0.012 * v["blobSpeed"] * (0.5 + m.drive) * v.spinRate
             val size = g.s(2.0 + v["blobSize"] * 2.5) * (0.5 + 0.8 * m.drive + 0.25 * m.pulse)
             val merge = v["mergeIntensity"]
             sum.fill(0f)
@@ -330,7 +387,7 @@ object RingtoneEffects {
     }
 
     val stereoPingPong = effect(
-        "stereopingpong", "Ping-pong", "A ball batted left and right on beats; with stereo sound it follows the balance",
+        "stereopingpong", "Ping-pong", "A game of table tennis in time with the music: the ball is hit on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 220f), LookDefaults(),
         p("dotSize", "Ball size", 0f, 1f, 0.65f),
         p("movementSpeed", "Swing", 0f, 1.5f, 1f),
@@ -338,26 +395,39 @@ object RingtoneEffects {
         pct("trail", "Trail", 0.5f, LOOK),
         small = ClassicSmall::stereoPingPong,
     ) { g, v ->
-        var pos = 0.0
-        val trail = FloatArray(g.n * g.n)
+        // The same game as on a small matrix, with a table to bounce on: whole LEDs, no soft blob.
+        val rally = Rally(v)
+        val d = 2 + 2 * (v["dotSize"] * 2).roundToInt()
+        val path = ArrayDeque<Pair<Int, Int>>()
+        val field = Field(g)
         EffectDraw { m, out ->
-            // Real stereo moves the ball; with mono sound (the live tap) each beat bats it to the other side.
-            val target = if (abs(m.pan) > 0.04f) (m.pan * 3.0).coerceIn(-1.0, 1.0) else if (m.beats % 2 == 0) -0.7 else 0.7
-            val keep = v["smoothing"].toDouble() * 0.9
-            pos = pos * keep + target * (1 - keep)
-            val bx = g.c + pos * g.r * 0.75 * v["movementSpeed"]
-            val by = g.c
-            val size = g.s(1.5 + v["dotSize"] * 3.0) * (0.75 + 0.35 * max(m.energy, m.pulse))
-            val fade = 0.55f + 0.4f * v["trail"]
-            for (i in trail.indices) trail[i] *= fade
-            for (y in 0 until g.n) for (x in 0 until g.n) {
-                val b = soft(size * 0.6, g.dist(x, y, bx, by), size * 0.8) * (0.45 + 0.55 * max(m.energy, m.pulse))
-                val k = y * g.n + x
-                trail[k] = max(trail[k], b.toFloat())
-                out[k] = max(b.toFloat(), trail[k] * v["trail"])
+            field.out = out
+            val pos = rally.at(m)
+            // From bat to bat: over the net, down on the far half of the table, and up again.
+            val way = (1 - rally.side * pos / max(0.01f, min(1f, v["movementSpeed"]))) / 2
+            val y = if (way < BOUNCE) (way / BOUNCE).let { 11 + 6 * it - 22 * v["movementSpeed"] * it * (1 - it) } else ((way - BOUNCE) / (1 - BOUNCE)).let { 17 - 6 * it * (2 - it) }
+            val left = (4 + (pos + 1) / 2 * (17 - d)).roundToInt(); val top = (y - d + 1).roundToInt()
+            path.addFirst(left to top)
+            if (path.size > 7) path.removeLast()
+            field.canvas {
+                fun ball(at: Pair<Int, Int>, b: Int) {
+                    val round = if (d > 2) 1 else 0
+                    for (r in 0 until d) { val cut = if (r == 0 || r == d - 1) round else 0; for (c in cut until d - cut) light(at.first + c, at.second + r, b) }
+                }
+                val beat = (90 + 165 * m.pulse).roundToInt()
+                rect(3, 18, 19, 1, beat)
+                rect(12, 15, 1, 3, beat)
+                for (x in listOf(2, 21)) rect(x, 7, 2, 7, beat)
+                // The ball as it just was, fading: a blur behind it, never loose dots.
+                if (v["trail"] > 0f) for (k in listOf(6, 4, 2)) path.getOrNull(k)?.let { ball(it, (120 * v["trail"] * (1 - k / 8.0)).roundToInt()) }
+                cut(left, top, d, d)
+                ball(path.first(), 255)
             }
         }
     }
+
+    /** The part of the ball's way after which it bounces on the table. */
+    private const val BOUNCE = 0.72
 
     val checkerboard = effect(
         "checkerboard", "Checkerboard", "A turning checkerboard that swaps its squares on beats",
@@ -365,16 +435,13 @@ object RingtoneEffects {
         p("squareSize", "Square size", 0f, 1f, 0.5f),
         p("rotationSpeed", "Rotation speed", 0f, 2f, 0.6f),
         pct("colorShift", "Swap on beats", 0.7f, MUSIC),
-        small = ClassicSmall::checkerboard,
+        small = ClassicSmall::checkerboard, turn = Turn.ANTICLOCKWISE,
     ) { g, v ->
         var rot = 0.0
-        var parity = 0
-        var sinceSwap = 999
+        val swap = SquareSwap(v)
         EffectDraw { m, out ->
-            sinceSwap++
-            // At most 3 swaps a second: large-area flashing faster than that is unsafe (WCAG 2.3.1).
-            if (m.hit && sinceSwap >= FlashGuard.FLASH_GAP && hash01(m.beats, 41) < v["colorShift"]) { parity = 1 - parity; sinceSwap = 0 }
-            rot += 0.006 * v["rotationSpeed"] * (0.5 + m.energy)
+            val parity = swap.step(m)
+            rot += 0.006 * v["rotationSpeed"] * (0.5 + m.energy) * v.spinRate
             val sq = g.s(2 + v["squareSize"] * 4.0).coerceAtLeast(1.0)
             val on = 0.3 + 0.7 * max(m.energy * 0.8f, m.pulse)
             for (y in 0 until g.n) for (x in 0 until g.n) {
@@ -391,14 +458,14 @@ object RingtoneEffects {
         SyncDefaults(Follow.ENERGY, fadeMs = 300f), LookDefaults(),
         p("cycleSpeed", "Cycle speed", 0f, 2f, 1f),
         pct("saturation", "Depth", 0.8f, LOOK),
-        small = ClassicSmall::hueCycle,
+        small = ClassicSmall::hueCycle, turn = Turn.ANTICLOCKWISE,
     ) { g, v ->
         var offset = 0.0
         EffectDraw { m, out ->
-            offset = (offset + 0.015 * v["cycleSpeed"] * (0.3 + 2 * m.drive) + 0.05 * m.pulse * v["cycleSpeed"]) % (2 * PI)
+            offset = (offset + v.spinRate * v["cycleSpeed"] * (0.015 * (0.3 + 2 * m.drive) + 0.05 * m.pulse)) % (2 * PI)
             val bright = 0.2 + 0.8 * m.drive
             for (y in 0 until g.n) for (x in 0 until g.n) {
-                val hue = wrap((g.angle(x, y) + offset) / (2 * PI), 1.0)
+                val hue = 1 - wrap((g.angle(x, y) + offset) / (2 * PI), 1.0) // brightest at the front, fading behind it
                 out[y * g.n + x] = ((1 - v["saturation"] + v["saturation"] * hue) * bright).toFloat()
             }
         }
@@ -433,17 +500,12 @@ object RingtoneEffects {
         "strobe", "Strobe", "The whole circle flashes on the beat (at most 3 flashes a second)",
         SyncDefaults(Follow.BEAT, fadeMs = 110f), LookDefaults(brightness = 0.85f),
         EffectParam.choice("every", "Flash on", listOf("Every beat", "Every 2nd", "Every 4th"), 0, MUSIC),
-        small = ClassicSmall::strobe,
+        turn = Turn.NEVER, wholeFlash = true,
     ) { _, v ->
-        var flash = 0.0
-        var count = 0
-        var since = 999
-        val keep = fadeKeep(v[MusicSync.FADE.key])
-        val every = intArrayOf(1, 2, 4)[v["every"].toInt()]
+        val strobe = StrobeFlash(v)
         EffectDraw { m, out ->
-            since++
-            if (m.hit && count++ % every == 0 && since >= FlashGuard.FLASH_GAP) { flash = 1.0; since = 0 } else flash *= keep
-            out.fill(flash.toFloat())
+            strobe.step(m)
+            out.fill(strobe.level.toFloat())
         }
     }
 
@@ -521,7 +583,7 @@ object RingtoneEffects {
     )
 
     /** Every effect, grouped by [EffectCategory] in its order. */
-    val all: List<RingtoneEffect> = (ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + EyeEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
+    val all: List<RingtoneEffect> = (listOf(SoundCircle.circle) + ZoneLayouts.all + CoverEffects.all + MotionEffects.all + RetroEffects.all + CityEffects.all + PlayfulEffects.all + DanceEffects.all + TrendEffects.all + EyeEffects.all + HolidayEffects.all + LunarFestivalEffects.all + IndianFestivalEffects.all + FlagEffects.all + WheelEffects.all + TextEffects.all + RainEffects.all + classic).sortedBy { it.category.ordinal }
 
     fun byId(id: String): RingtoneEffect? = all.firstOrNull { it.id == id }
 

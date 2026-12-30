@@ -184,7 +184,6 @@ class ZapScene : GameScene() {
     override fun paintCompact(canvas: MatrixCanvas, timeMs: Long): Boolean {
         size = canvas.surface.size
         small = true
-        advance(timeMs)
         val c = size / 2
         if (mode == Mode.OVER) {
             drawSmallResult(canvas, clock - 0.3)
@@ -243,7 +242,6 @@ class ZapScene : GameScene() {
 
     override fun paint(canvas: MatrixCanvas, timeMs: Long) {
         size = canvas.surface.size
-        advance(timeMs)
         val c = centre
         if (mode == Mode.OVER) {
             if (clock > 0.4) drawResult(canvas, clock)

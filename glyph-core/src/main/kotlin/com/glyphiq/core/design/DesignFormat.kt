@@ -50,7 +50,13 @@ object DesignFormat {
         return GlyphDesign(surface, frames.map { frame(it, surface) }, meta(root["meta"] as? JsonObject))
     }
 
-    fun write(design: GlyphDesign): String = buildJsonObject {
+    /** Throws [DesignFormatException] for a design [read] would refuse, so a good file is never replaced by one that can't be opened. */
+    fun write(design: GlyphDesign): String {
+        if (design.frames.size > MAX_FRAMES) throw DesignFormatException("Too many frames (most $MAX_FRAMES)")
+        return json(design)
+    }
+
+    private fun json(design: GlyphDesign): String = buildJsonObject {
         put("v", versionOf(design.surface))
         putJsonArray("frames") {
             for (f in design.frames) add(buildJsonObject {

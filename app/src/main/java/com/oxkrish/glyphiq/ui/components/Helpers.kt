@@ -29,10 +29,10 @@ fun <T> rememberOnResume(read: () -> T): T {
 
 /**
  * A saved setting ([setting], e.g. `s::calls`) as screen state: read once, then every change is
- * shown and saved at once.
+ * shown and saved at once. Read again when [key] changes (a page that stays composed while others change it).
  */
 @Composable
-fun <T> rememberSetting(setting: KMutableProperty0<T>): MutableState<T> = remember { SettingState(setting) }
+fun <T> rememberSetting(setting: KMutableProperty0<T>, key: Any? = null): MutableState<T> = remember(key) { SettingState(setting) }
 
 private class SettingState<T>(private val setting: KMutableProperty0<T>) : MutableState<T> {
     private val state = mutableStateOf(setting.get())
@@ -59,8 +59,8 @@ fun <T> rememberPrefsValue(prefs: SharedPreferences, key: String, read: () -> T)
     return value
 }
 
-/** Calls [onTick] with the milliseconds since the start, at most 30 times a second, on the frame clock. Runs until cancelled. */
-suspend fun frameTicks(onTick: (elapsedMs: Long) -> Unit) {
+/** The frame clock at 30 fps: [onTick] gets the milliseconds since the start. Runs until cancelled. */
+private suspend inline fun everyTick(onTick: (elapsedMs: Long) -> Unit) {
     val start = withFrameNanos { it }
     var last = -1L
     while (true) {
@@ -71,25 +71,8 @@ suspend fun frameTicks(onTick: (elapsedMs: Long) -> Unit) {
     }
 }
 
-/**
- * As [frameTicks], but [render] runs on a background thread and [publish] gets its result on the
- * main thread. The clock stays the frame clock (it pauses with the screen); the work doesn't take
- * frame time, so a preview never makes a screen's opening or scrolling stutter. [render] must only
- * touch what it owns (the scene it renders), never UI state.
- */
-suspend fun <T> renderTicks(render: (elapsedMs: Long) -> T, publish: (T) -> Unit) {
-    val start = withFrameNanos { it }
-    var last = -1L
-    while (true) {
-        val t = (withFrameNanos { it } - start) / 1_000_000
-        if (t - last < 33) continue
-        last = t
-        publish(withContext(Dispatchers.Default) { render(t) })
-    }
-}
-
-/** As [stepTicks], with [render] on a background thread and [publish] on the main thread (see [renderTicks]). */
-suspend fun <T> renderSteps(render: (steps: Int, due: Long) -> T, publish: (T) -> Unit) {
+/** A 60 Hz step clock on the frame clock, at 30 fps: the steps due since the last tick (at most 4: a stall doesn't race to catch up) and in all. */
+private suspend inline fun everyStep(onTick: (steps: Int, due: Long) -> Unit) {
     val start = withFrameNanos { it }
     var done = 0L
     while (true) {
@@ -97,24 +80,31 @@ suspend fun <T> renderSteps(render: (steps: Int, due: Long) -> T, publish: (T) -
         if (due - done < 2) continue
         val steps = minOf(due - done, 4L).toInt()
         done = due
-        publish(withContext(Dispatchers.Default) { render(steps, due) })
+        onTick(steps, due)
     }
 }
 
+/** Calls [onTick] with the milliseconds since the start, at most 30 times a second, on the frame clock. Runs until cancelled. */
+suspend fun frameTicks(onTick: (elapsedMs: Long) -> Unit) = everyTick(onTick)
+
+/**
+ * As [frameTicks], but [render] runs on a background thread and [publish] gets its result on the
+ * main thread. The clock stays the frame clock (it pauses with the screen); the work doesn't take
+ * frame time, so a preview never makes a screen's opening or scrolling stutter. [render] must only
+ * touch what it owns (the scene it renders), never UI state.
+ */
+suspend fun <T> renderTicks(render: (elapsedMs: Long) -> T, publish: (T) -> Unit) =
+    everyTick { t -> publish(withContext(Dispatchers.Default) { render(t) }) }
+
+/** As [stepTicks], with [render] on a background thread and [publish] on the main thread (see [renderTicks]). */
+suspend fun <T> renderSteps(render: (steps: Int, due: Long) -> T, publish: (T) -> Unit) =
+    everyStep { steps, due -> publish(withContext(Dispatchers.Default) { render(steps, due) }) }
+
 /**
  * A 60 Hz step clock drawn at 30 fps, on the frame clock: [onTick] gets the steps due since the
- * last tick (at most 4: a stall doesn't race to catch up) and the steps due in all. Runs until cancelled.
+ * last tick (at most 4) and the steps due in all. Runs until cancelled.
  */
-suspend fun stepTicks(onTick: (steps: Int, due: Long) -> Unit) {
-    val start = withFrameNanos { it }
-    var done = 0L
-    while (true) {
-        val due = (withFrameNanos { it } - start) * 60 / 1_000_000_000L
-        if (due - done < 2) continue
-        onTick(minOf(due - done, 4L).toInt(), due)
-        done = due
-    }
-}
+suspend fun stepTicks(onTick: (steps: Int, due: Long) -> Unit) = everyStep(onTick)
 
 /** Opens [intent] (null = nothing to open) from any context; an activity that's missing is ignored. */
 fun Context.startSafely(intent: Intent?) {
