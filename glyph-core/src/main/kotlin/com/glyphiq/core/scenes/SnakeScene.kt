@@ -163,7 +163,6 @@ class SnakeScene : GameScene() {
             matrix = canvas.surface
             newRound()
         }
-        advance(timeMs)
     }
 
     /** Four sparks where a fruit was eaten. */

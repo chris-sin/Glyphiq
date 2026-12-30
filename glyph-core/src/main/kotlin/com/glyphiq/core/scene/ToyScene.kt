@@ -147,6 +147,7 @@ abstract class ToyScene : MatrixScene(), Tunable {
     protected open val paintsAtDesignSize: Boolean get() = false
 
     final override fun draw(canvas: MatrixCanvas, timeMs: Long) {
+        update(timeMs)
         if (waitsForFirstNod && timeMs % (2 * TURN_MS) >= TURN_MS) {
             Bits.tiltHint(canvas, 220)
         } else if (canvas.surface.compact && paintCompact(canvas, timeMs)) {
@@ -159,6 +160,9 @@ abstract class ToyScene : MatrixScene(), Tunable {
         }
         canvas.scale(option(BRIGHTNESS.key) / 100.0)
     }
+
+    /** Brings the toy up to [timeMs] before anything is drawn, also in the instructions' turn: a nod then ends them at once. */
+    protected open fun update(timeMs: Long) = Unit
 
     protected abstract fun paint(canvas: MatrixCanvas, timeMs: Long)
 

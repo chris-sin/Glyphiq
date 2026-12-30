@@ -41,8 +41,11 @@ sealed interface GlyphEvent {
      */
     data class Clock(override val timeMs: Long, val wallMs: Long, val zoneOffsetMs: Int = 0) : GlyphEvent
 
-    /** The next alarm the phone will ring, as epoch ms ([atMs]), or null when none is set. */
-    data class NextAlarm(override val timeMs: Long, val atMs: Long?) : GlyphEvent
+    /**
+     * The next alarm the phone will ring, as epoch ms ([atMs]), or null when none is set. [zoneOffsetMs] is the zone's
+     * offset then (a clock change may come before it); null = as now.
+     */
+    data class NextAlarm(override val timeMs: Long, val atMs: Long?, val zoneOffsetMs: Int? = null) : GlyphEvent
 
     /** The battery: [level] 0..100, and whether it is [charging]. */
     data class Battery(override val timeMs: Long, val level: Int, val charging: Boolean) : GlyphEvent
