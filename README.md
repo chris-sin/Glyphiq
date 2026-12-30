@@ -19,7 +19,16 @@
 </p>
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq"><b>Get it on Google Play</b></a><br>
+  <a href="https://play.google.com/store/apps/details?id=com.oxkrish.glyphiq"><img src="web/img/get-google-play.svg" height="48" alt="Get it on Google Play"></a>
+  &nbsp;
+  <a href="https://github.com/chris-sin/Glyphiq/releases/latest"><img src="web/img/get-github.svg" height="48" alt="Download from GitHub"></a>
+</p>
+
+<p align="center">
+  <sub>The two are signed differently, so one can't update the other. <a href="#google-play-or-github">To switch, uninstall first</a>.</sub>
+</p>
+
+<p align="center">
   <i>No ads, no account, no internet permission.</i><br>
   <a href="CHANGELOG.md">What's new in 1.2</a>
 </p>
@@ -154,6 +163,15 @@ games by nodding or tilting your phone. Each toy has its own looks, and the game
 Glyphiq has no internet permission, so it can't send anything it sees anywhere. Notification text is checked on the
 phone and never stored. Sound is only read to drive the lights; it is never recorded or saved. See the
 [privacy policy](web/privacy.html).
+
+## Google Play or GitHub?
+
+It's the same app. Google Play updates it for you; from GitHub, you download each new
+[release](https://github.com/chris-sin/Glyphiq/releases) yourself and install it over the old one.
+
+Each has its own signing key, and Android only accepts an update signed with the same key. To switch from one to the
+other, uninstall Glyphiq, then install the other version. **Uninstalling removes your Glyphiq settings and designs.**
+Ringtones and sounds you saved to the phone stay.
 
 ## FAQ
 

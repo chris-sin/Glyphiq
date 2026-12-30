@@ -81,6 +81,16 @@ matrix; add `--phone 4a-pro` to run it as a simulated Phone (4a) Pro. If you hav
 - Use the body for what changed and why, when the summary isn't enough.
 - Never commit the Glyph Matrix SDK, signing keys, build output or personal data. `.gitignore` covers the usual ones.
 
+## Releases
+
+For the maintainer. The signing key never leaves the maintainer's computer, and GitHub holds no secrets.
+
+1. On `dev`, raise `versionCode` and `versionName`, and add a `## <version>` section to `CHANGELOG.md`: it becomes the
+   release notes.
+2. Merge into `main`, push, and wait for the checks to pass. They build and lint; they don't run the core or phone tests.
+3. From that code, build the signed APK in Android Studio, then run the core tests and `./scripts/e2e.py --no-build`.
+4. Run `./scripts/release.sh`. It checks the APK's signature, version and commit, asks, then puts it on GitHub Releases.
+
 ## Your contribution
 
 Only send work you made yourself or have the right to share. By opening a pull request, you agree that it can be used
