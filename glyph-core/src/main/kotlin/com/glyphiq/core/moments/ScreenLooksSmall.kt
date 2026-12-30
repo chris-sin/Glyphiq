@@ -46,14 +46,6 @@ internal object ScreenLooksSmall {
     /** [v] rounded the same way on both sides of 0, so mirrored points stay mirrored. */
     private fun even(v: Double) = (abs(v) + 1e-6).roundToInt() * sign(v).toInt()
 
-    /** The small cross a light ends on. */
-    private fun MatrixCanvas.spark() {
-        light(mid, mid)
-        both(mid - 1, mid)
-        light(mid, mid - 1)
-        light(mid, mid + 1)
-    }
-
     /** The outline from the top clockwise, from [from] to [to] (turns). */
     private fun MatrixCanvas.rimArc(from: Double, to: Double) {
         for ((x, y) in circlePath()) if (turnsAt(x, y) in from..to - 1e-3) light(x, y)
@@ -181,13 +173,13 @@ internal object ScreenLooksSmall {
         // The bud is the middle alone, low; it grows, then the petals fan out from it.
         val low = 3 - step(easeOut(window(t, 100, 600)), 3)
         val reach = 1 + step(smooth(window(t, 450, 1500)), 5)
-        LOTUS[m.num("petals", 5f).toInt().coerceIn(3, 7) - 3].forEachIndexed { y, row ->
+        LOTUS[((m.num("petals", 5f).toInt() - 3) / 2).coerceIn(LOTUS.indices)].forEachIndexed { y, row ->
             row.forEachIndexed { x, ch -> if (ch == '#' && abs(x - c.mid) <= reach && (y < 8 || reach > 2)) c.light(x, y + 1 + low) }
         }
         c.rim(m.shade(SHADE))
     }
 
-    /** The open flower with 3 to 7 petals. */
+    /** The open flower with 3, 5 and 7 petals: whole drawings, always a petal in the middle. */
     private val LOTUS = listOf(
         art("""
             ......#......
@@ -201,38 +193,14 @@ internal object ScreenLooksSmall {
             ...###.###...
             .....###....."""),
         art("""
-            ...#.....#...
-            ...##...##...
-            ...###.###...
-            ...###.###...
-            #...##.##...#
-            ##..##.##..##
-            ###..#.#..###
-            .###.....###.
-            ..####.####..
-            ....##.##...."""),
-        art("""
             ......#......
             .....###.....
-            .#...###...#.
-            .##..###..##.
-            .###.###.###.
-            ..##.###.##..
-            #..#..#..#..#
-            ##..#.#.#..##
-            .##.......##.
-            ..###...###..
-            ....#####...."""),
-        art("""
-            .....#.#.....
-            ....##.##....
-            .#..##.##..#.
-            .##.##.##.##.
-            ..#.##.##.#..
-            ..##.#.#.##..
-            #..#.#.#.#..#
-            ##..#...#..##
-            .##.......##.
+            .#..#####..#.
+            .##.#####.##.
+            .##.#####.##.
+            #.##.###.##.#
+            ##.#.###.#.##
+            .##.#.#.#.##.
             ..###...###..
             ....#####...."""),
         art("""
@@ -346,11 +314,18 @@ internal object ScreenLooksSmall {
 
     private val DUSK = listOf(3 to 2, 9 to 4, 6 to 6, 1 to 6, 7 to 1, 11 to 7)
 
+    /** A solid block [w] LEDs wide and [h] high in the middle. */
+    private fun MatrixCanvas.block(w: Int, h: Int) = rect(mid - w / 2, mid - h / 2, w, h)
+
+    /** A solid picture that drops to a line, then a dot. */
     fun tvOff(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        val lines = 3 - step(smooth(window(t, 250, 700)), 3)
-        val w = 6 - step(window(t, 700, 1000), 6)
-        if (w > 0) for (k in -lines..lines) c.rect(c.mid - w, c.mid + 2 * k, 2 * w + 1, 1)
-        if (m.flag("dot") && t >= 950) c.spark()
+        when {
+            t < 600 -> c.block(11, 7)
+            t < 680 -> c.block(11, 3)
+            t < 840 -> c.block(11, 1)
+            t < 940 -> c.block(5, 1)
+            t < 1290 -> if (m.flag("dot")) c.block(1, 1)
+        }
         c.rim(m.shade(SHADE))
     }
 
@@ -392,29 +367,25 @@ internal object ScreenLooksSmall {
         val s = (t / 100).toInt()
         // A whirl of dotted arms, drawn in from the edge as it turns.
         val reach = 6 - (s - 3).coerceAtLeast(0) / 2
-        for (a in 0 until arms) for (r in 1..reach) {
+        // Near the end the arms keep clear of the middle: touching it they made a plus.
+        for (a in 0 until arms) for (r in (if (reach > 3) 1 else 2)..reach) {
             val at = 2 * PI * (a.toDouble() / arms + s / 16.0 - r * 0.045)
             c.light(c.mid + even(r * sin(at)), c.mid - even(r * cos(at)))
         }
-        if (reach > 1) c.light(c.mid, c.mid) else c.spark()
+        if (s < 17) c.light(c.mid, c.mid) // one dot is left, then it goes out too
         c.rim(m.shade(SHADE))
     }
 
+    /** A solid sheet halved, and halved again, down to a dot. */
     fun fold(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        val start = if (m.flag("crease")) 350L else 0L
-        val top = 1 - step(smooth(window(t, start, start + 400)), 3) / 3.0
-        val left = 1 - step(smooth(window(t, start + 450, start + 800)), 3) / 3.0
-        val r = 5.5 - 2 * step(window(t, start + 850, start + 1150), 3)
-        fun inside(x: Int, y: Int): Boolean {
-            val kx = if (x < 0) left else 1.0
-            val ky = if (y < 0) top else 1.0
-            return kx > 0.1 && ky > 0.1 && hypot(x / kx, y / ky) <= r
+        when {
+            t < 600 -> c.block(9, 9)
+            t < 800 -> c.block(9, 5)
+            t < 1050 -> c.block(5, 5)
+            t < 1300 -> c.block(3, 3)
+            t < 1600 -> c.block(1, 1)
         }
-        for (y in -6..6) for (x in -6..6) if (inside(x, y)) {
-            val edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)
-            c.light(c.mid + x, c.mid + y, if (edge || y == 0 && start > 0 && top > 0) FULL else m.shade(SHADE))
-        }
-        if (r < 1) c.spark()
+        c.rim(m.shade(SHADE))
     }
 
     fun shield(c: MatrixCanvas, t: Long, m: MomentFrame) {

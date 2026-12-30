@@ -4,6 +4,7 @@ import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.SmallSprites
 import com.glyphiq.core.render.art
 import com.glyphiq.core.render.ball
+import com.glyphiq.core.render.circlePath
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.render.pointAt
 import com.glyphiq.core.render.window
@@ -133,18 +134,16 @@ internal object CallLooksSmall {
         }
     }
 
-    /** A solid globe and the satellites round it, each a body with its panels. */
+    /** A solid globe and the satellites round it on the matrix's edge: two bright LEDs and a dimmer trail. */
     fun satellite(c: MatrixCanvas, t: Long, m: MomentFrame) {
-        c.ball(5)
+        c.ball(7)
+        val path = c.circlePath()
         val n = m.num("orbits", 1f).toInt()
-        for (k in 0 until n) {
-            val (px, py) = c.pointAt(5.0, t / 6000.0 + k * 0.5)
-            val x = px.roundToInt()
-            val y = py.roundToInt()
-            c.rect(x - 1, y, 3, 1)
-            c.rect(x, y - 1, 1, 3)
+        val at = (t % 1800 * path.size / 1800).toInt()
+        for (k in 0 until n) for (j in 0..4) {
+            val (x, y) = path[(at + k * path.size / n - j).mod(path.size)]
+            if (j < 2) c.light(x, y) else c.second(x, y, 95 + m.shade(40))
         }
-        c.ring(5.0, m.shade(40))
     }
 
     fun equaliser(c: MatrixCanvas, t: Long, m: MomentFrame) {

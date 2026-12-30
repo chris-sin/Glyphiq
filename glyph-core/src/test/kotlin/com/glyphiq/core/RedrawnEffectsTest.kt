@@ -41,12 +41,17 @@ class RedrawnEffectsTest(phone: String) : OnEveryPhone(phone) {
 
     @Test
     fun `the snowman's head is whole when his hat is off`() {
-        val top = if (small) 0 else 3 // the hat's first row in the air
-        val head = if (small) 4 else 8
+        if (small) {
+            // His hat stays on: it leans with a whole head, over a body that stands still.
+            for (f in play("christmas-snowman", 240, "snow" to 0f)) for (y in 3..5) assertEquals("row $y is broken", if (y == 4) 3 else 1, f.runs(y).size)
+            return
+        }
+        val top = 3 // the hat's first row in the air
+        val head = 8
         val off = play("christmas-snowman", 240, "snow" to 0f).filter { f -> f.runs(top).any { it.count() >= 3 } }
         assertTrue("the hat never comes off", off.size > 20)
         for (f in off) {
-            assertTrue("no top to the head", f.runs(head).any { it.count() >= if (small) 5 else 7 })
+            assertTrue("no top to the head", f.runs(head).any { it.count() >= 7 })
             assertTrue("no air under the hat", f.runs(head - 1).none { it.count() >= 5 })
         }
     }
@@ -176,6 +181,49 @@ class RedrawnEffectsTest(phone: String) : OnEveryPhone(phone) {
             val sides = listOf(side { x, y -> x > abs(y) }, side { x, y -> -x > abs(y) }, side { x, y -> y > abs(x) }, side { x, y -> -y > abs(x) })
             for (k in 0..2 step 2) assertTrue("${e.id} at spin $spin: $sides", sides[k] / sides[k + 1] in 0.95..1.05)
         }
+    }
+
+    @Test
+    fun `the tomoe eye's dot has clear space round it, and on a small matrix no ring`() {
+        if (!small) return
+        for (f in play("tomoe", 180)) {
+            assertTrue("the dot is lit", f.at(mid, mid) > 0)
+            for (dy in -2..2) for (dx in -2..2) if ((dx != 0 || dy != 0) && hypot(dx.toDouble(), dy.toDouble()) <= 2) assertEquals("dark beside the dot", 0, f.at(mid + dx, mid + dy))
+            assertTrue("no ring round it", surface.leds.count { hypot(it.x - mid, it.y - mid) > mid - 0.6 && f[it.channel] > 0 } < 20)
+        }
+        val e = RingtoneEffects.on(surface).first { it.id == "tomoe" }
+        assertEquals("what it has no part for isn't offered", listOf("orbit", "rim", "iris"), e.params.filterNot { it.fits(surface) }.map { it.key })
+    }
+
+    @Test
+    fun `the small tomoe eye's commas never touch each other`() {
+        if (!small) return
+        for (marks in 2..4) for (tail in listOf(0.3f, 0.9f, 1.5f)) for (f in play("tomoe", 120, "marks" to marks.toFloat(), "tail" to tail)) {
+            val left = surface.leds.filter { f[it.channel] > 0 && hypot(it.x - mid, it.y - mid) > 1.5 }.map { it.x.toInt() to it.y.toInt() }.toMutableSet()
+            var pieces = 0
+            while (left.isNotEmpty()) {
+                pieces++
+                val next = ArrayDeque(listOf(left.first().also { left -= it }))
+                while (next.isNotEmpty()) {
+                    val (x, y) = next.removeFirst()
+                    for (dy in -1..1) for (dx in -1..1) (x + dx to y + dy).let { if (left.remove(it)) next += it }
+                }
+            }
+            assertEquals("$marks marks, tail $tail", marks, pieces)
+        }
+    }
+
+    @Test
+    fun `the small tomoe eye's bigger pupils are round, not square`() {
+        if (!small) return
+        for (set in listOf("pupilStyle" to 1f, "pupil" to 1f)) for (f in play("tomoe", 120, set)) for (dy in listOf(-1, 1)) for (dx in listOf(-1, 1))
+            assertTrue("$set: a corner is clearly dimmer than a side", f.at(mid + dx, mid + dy) < f.at(mid + dx, mid) * 0.7)
+    }
+
+    @Test
+    fun `every pose of the small spinner is the same drawing, turned`() {
+        if (!small) return
+        assertEquals(1, play("spinny", 180).map { f -> f.count { it > 0 } }.toSet().size)
     }
 
     @Test

@@ -154,27 +154,41 @@ internal object ClassicSmall {
         }
     }
 
+    /** Where a spinner's first two rings stand in its three poses, a twelfth of a turn apart: long arms, then short ones. */
+    private val LONG_ARMS = listOf(0 to -4, 2 to -4, 4 to -2)
+    private val SHORT_ARMS = listOf(0 to -3, 2 to -3, 3 to -2)
+
+    /**
+     * A fidget spinner: two, three or four round wings on a hub, one wing fewer than the setting
+     * says (more wouldn't stay apart), turning in whole poses a twelfth of a turn apart.
+     */
     fun spinny(g: Grid, v: EffectValues): Field.(MusicPulse) -> Unit {
         var angle = 0.0
         var kick = 0.0
-        val blades = v.int("bladeCount")
-        val step = min(POSE, TAU / blades / 3)
-        val reach = 2.6 + (g.r - 2.1) * v["bladeLength"]
+        val wings = (v.int("bladeCount") - 1).coerceAtMost(4)
+        val short = v["bladeLength"] < 0.65f
+        fun quarter(p: Pair<Int, Int>, times: Int) = (0 until times.mod(4)).fold(p) { (x, y), _ -> -y to x }
+        /** The wings of [pose] (twelfths of a turn, clockwise), from the middle. */
+        fun places(pose: Int): List<Pair<Int, Int>> =
+            // Three wings a twelfth on look the same as three a quarter back: every pose is one drawing, turned.
+            if (wings == 3) (if (short) listOf(0 to -3, -3 to 2, 3 to 2) else listOf(0 to -4, -4 to 2, 4 to 2)).map { quarter(it, 3 * pose.mod(4)) }
+            else List(wings) { k -> quarter((if (short) SHORT_ARMS else LONG_ARMS)[pose.mod(3)], pose.floorDiv(3) + k * 4 / wings) }
         return { m ->
             if (m.hit) kick += 0.25 * v["kick"]
             kick *= 0.9
-            angle -= ((0.015 + 0.06 * m.drive) * v["rotationSpeed"] + kick) * v.spinRate
-            val turned = floor(angle / step) * step
+            angle -= ((0.03 + 0.1 * m.drive) * v["rotationSpeed"] + kick) * v.spinRate
+            val at = places(floor(angle / (TAU / 12)).toInt())
             canvas {
-                val b = lit(0.6 + 0.4 * m.drive)
-                each { x, y ->
-                    val d = g.dist(x, y)
-                    // Blades: wedges a little under half their share of the circle, clear of the hub.
-                    if (d in 2.2..reach && wrap((g.angle(x, y) - turned) / TAU * blades + 0.21, 1.0) < 0.42) light(x, y, b)
+                val body = 0.6 + 0.4 * m.drive
+                for ((x, y) in at) line(mid, mid, mid + x, mid + y, lit(body))
+                for ((x, y) in at) if (short) ball(3, lit(body), mid + x, mid + y) else {
+                    ball(5, lit(body), mid + x, mid + y)
+                    cut(mid + x, mid + y)
                 }
-                val hub = lit(if (v["centerBrightness"] > 0f) 0.5 + 0.5 * v["centerBrightness"] else 0.0)
-                light(mid, mid, hub)
-                if (m.pulse > 0.4f) for (d in intArrayOf(-1, 1)) { light(mid + d, mid, hub); light(mid, mid + d, hub) }
+                // The hub, as bright as the wings by default; without Centre glow it has a hole too.
+                val glow = v["centerBrightness"]
+                ball(3, lit(body * if (glow > 0f) 0.55 + 1.5 * glow else 1.0))
+                if (glow <= 0f) cut(mid, mid)
             }
         }
     }

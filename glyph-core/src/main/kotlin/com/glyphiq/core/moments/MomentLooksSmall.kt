@@ -174,18 +174,19 @@ internal object MomentLooksSmall {
         }
     }
 
+    /** Single dots all round the edge, always there: each lights as the light passes, then fades out over the Trail. */
     fun dots(c: MatrixCanvas, t: Long, m: MomentFrame) {
         // Counts that sit evenly on the edge's 36 LEDs.
         val count = m.num("count").let { if (it < 8) 6 else if (it < 10) 9 else if (it < 14) 12 else 18 }
         val edge = c.path(13)
-        val gap = edge.size / count
-        val head = (t / 1200.0 * count).toInt()
-        val trail = m.num("trail").toInt()
+        val rest = 50 + m.shade(40)
+        val fade = m.num("trail") + 2.0
         for (i in 0 until count) {
-            val behind = (head - i).mod(count)
-            c.at(edge, i * gap, if (behind <= trail) FULL else m.shade(50))
-            // The one in front is longer.
-            if (behind == 0 && gap > 2) for (k in listOf(-1, 1)) c.at(edge, i * gap + k)
+            val behind = (t / 1200.0 * count - i).mod(count.toDouble())
+            // The next one comes up while the light is on its way to it.
+            val glow = if (behind > count - 1) behind - (count - 1) else (1 - behind / fade).coerceAtLeast(0.0).pow(1.4)
+            val (x, y) = edge[i * edge.size / count]
+            c.second(x, y, (FULL * glow).roundToInt().coerceAtLeast(rest))
         }
         m.emblem(c, MINI)
     }

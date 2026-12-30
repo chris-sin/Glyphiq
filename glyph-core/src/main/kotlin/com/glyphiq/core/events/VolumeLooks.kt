@@ -6,6 +6,7 @@ import com.glyphiq.core.moments.Centrepieces
 import com.glyphiq.core.moments.MomentLook
 import com.glyphiq.core.progress.Distance
 import com.glyphiq.core.progress.Reading
+import com.glyphiq.core.progress.Sign
 import com.glyphiq.core.render.BigDigits
 import com.glyphiq.core.render.MatrixCanvas
 import com.glyphiq.core.render.halo
@@ -96,11 +97,16 @@ class VolumeLook(
                 else if (!compact) DigitalLook.big(canvas, shown, left, now.distance, now.sign)
                 else if (!DigitalLook.small(canvas, shown, left, now.distance, now.sign)) edge = null
             }
+            // A download on a small matrix: the arrow itself fills, as big as it goes, in place of a ring round a tiny one.
+            compact && this === ProgressLooks.ring && now.sign == Sign.DOWNLOAD.small && v.getOrNull(MIDDLE.key)?.roundToInt() == 1 -> {
+                edge = null
+                VolumeLooksSmall.download(canvas, shown, dim)
+            }
             small != null && compact -> canvas.small(shown, t, v, dim)
             else -> canvas.drawnAtDesignSize { it.paint(shown, t, v, dim) }
         }
         when (v.getOrNull(MIDDLE.key)?.roundToInt()) {
-            1 -> now.sign?.let { canvas.icon(it) }
+            1 -> if (edge != null || !compact || this !== ProgressLooks.ring) now.sign?.let { canvas.icon(it) }
             2 -> if (compact) DigitalLook.small(canvas, shown, null, null, null) else DigitalLook.big(canvas, shown, null, null, null)
         }
         BaseSettings.sharpen(canvas, v[MomentLook.CONTRAST.key])

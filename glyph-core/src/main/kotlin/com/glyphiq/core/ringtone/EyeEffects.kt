@@ -217,17 +217,18 @@ object EyeEffects {
 
     /**
      * An eye: its own settings [own], then the parts every eye shares (rim, iris fill, pupil style,
-     * beat whirl when given, pupil reacts, blink and lids, nerves). [make]'s drawing runs with the
+     * beat whirl when given, pupil reacts, blink and lids, nerves). With [bareSmall] a small matrix
+     * draws it without rim and iris fill. [make]'s drawing runs with the
      * [Eye] already updated for the frame.
      */
     private fun eyeEffect(
         id: String, title: String, description: String, sync: SyncDefaults, look: LookDefaults, vararg own: EffectParam,
-        rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null,
+        rim: Float, iris: Float, dilate: Float, blink: Float, whirl: Float? = null, bareSmall: Boolean = false,
         small: SmallEyeDraw,
         make: (Grid, EffectValues, Eye) -> EffectDraw,
     ) = effect(
         id, title, description, sync, look,
-        *own, rim(rim), iris(iris), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
+        *own, rim(rim).copy(bigOnly = bareSmall), iris(iris).copy(bigOnly = bareSmall), pupilStyle(), *listOfNotNull(whirl?.let { whirl(it) }).toTypedArray(),
         dilate(dilate), blink(blink), lidCurve(), lidStyle(), blinkStyle(), nerves(),
         category = EffectCategory.EYES, small = SmallEye.field(small),
     ) { g, v ->
@@ -241,8 +242,8 @@ object EyeEffects {
         "tomoe", "Tomoe eye", "Comma marks circle the pupil and whirl forward on every beat",
         SyncDefaults(Follow.BEAT, fadeMs = 280f), LookDefaults(contrast = 1.2f),
         count("marks", "Marks", 1, 6, 3), EffectParam("tail", "Tail length", 0.3f, 1.5f, 0.9f), spin(0.3f), pupil(0.45f), gaze(0f),
-        pct("orbit", "Orbit line", 0.35f, LOOK),
-        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f, small = SmallEyes::tomoe,
+        pct("orbit", "Orbit line", 0.35f, LOOK).onBigOnly(),
+        rim = 0.6f, iris = 0.04f, dilate = 0.5f, blink = 0f, whirl = 0.65f, bareSmall = true, small = SmallEyes::tomoe,
     ) { g, v, e ->
         val marks = v["marks"].toInt()
         val orbit = g.s(6.4)

@@ -62,7 +62,6 @@ object BigDigits : DigitFont(
         '9' to listOf(".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."),
     ),
 ) {
-    const val WIDTH = 5
     const val HEIGHT = 7
     const val GAP = 1
 }

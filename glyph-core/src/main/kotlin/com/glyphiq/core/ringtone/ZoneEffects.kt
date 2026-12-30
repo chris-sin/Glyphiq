@@ -50,8 +50,6 @@ class ZoneEffect internal constructor(
     shape: List<EffectParam> = emptyList(),
     /** Its own layout for a small matrix, played by [SmallZones]; null = the same layout reads well there. */
     private val small: SmallLayout?,
-    /** How bright it stays between hits, as [ZonePlan.rest]: 1 = the beat only pushes it wider. */
-    private val rest: Float = 1f,
     private val layout: (Grid, EffectValues) -> Array<Zone>,
 ) : RingtoneEffect(
     id, title, description,
@@ -111,7 +109,7 @@ class ZoneEffect internal constructor(
                 val level = min(1f, spec.maxIn(firstBin[r]..lastBin[r]) * rangeGain[r])
                 state[r] = if (level > state[r]) level else keep * state[r] + (1 - keep) * level
             }
-            val gain = (rest + (1 - rest) * m.pulse) * (1 + punch * m.pulse * 0.6f)
+            val gain = 1 + punch * m.pulse * 0.6f
             for (i in lit.indices) {
                 val r = ledRange[i]
                 if (r < 0) { lit[i] = 0f; continue }
@@ -175,26 +173,22 @@ object ZoneLayouts {
     /** This file's own hash seed, so its layouts keep the stars and shuffles they were designed with. */
     private fun hash01(a: Int, b: Int) = com.glyphiq.core.render.hash01(a, b, seed = 0x3c6ef372)
 
-    /**
-     * Spiral arms winding out of a round core, thinner to the tips, with dark sky at least as wide between them. Bass runs along
-     * their inner half, treble to the tips; louder reaches further out. Few bands and a loose wind: ten bands on tight arms were
-     * busy in most songs, as their pieces came and went on their own.
-     */
+    /** Spiral arms: bass near the core, treble at the tips; each arm thickens with its band. */
     val dotGalaxy = ZoneEffect(
         "spiral", "Dot galaxy",
-        "Spiral arms winding out of a bright core, reaching for the tips as the music gets louder", 0.78f,
+        "Spiral arms of dots, bass at the core and treble at the tips, swelling with the music", 0.78f,
         listOf(EffectParam.count("arms", "Arms", 2, 5, 3), EffectParam("twist", "Twist", 0.3f, 1.5f, 0.85f)),
-        ZoneLayoutsSmall::dotGalaxy, rest = 0.6f,
+        ZoneLayoutsSmall::dotGalaxy,
     ) { g, v ->
         val arms = v.int("arms")
-        val twist = v["twist"] * 0.59
+        val twist = v["twist"]
+        val bands = 10
         g.build { _, _, d, a ->
-            if (d < 0.19) return@build Zone(35f, 100f, 5f, 30f) // kick core
-            val phase = wrap((a + PI / 2) / (2 * PI) * arms + d * twist * arms, 1.0)
-            val across = abs(phase - 0.5) * 2 / (0.62 - 0.32 * d) // 0 on an arm's spine, 1 at its edge
-            if (across >= 1 || d > 0.963) return@build Zone.DARK // no single LED past an arm's tip
-            val (lo, hi) = grow(0.6 * d + 0.35 * max(0.0, across - 0.5), 0.2)
-            if (d < 0.6) Zone(35f, 480f, lo, hi) else Zone(480f, 12_000f, lo, hi)
+            if (d < 0.14) return@build Zone(35f, 100f, 5f, 50f) // kick core
+            val phase = ((a / (2 * PI) + d * twist) * arms).let { it - floor(it) }
+            val across = abs(phase - 0.5) * 2 // 0 on an arm's spine, 1 between arms
+            val (lo, hi) = grow(across, 0.2) // louder = thicker arm
+            band(((d - 0.14) / 0.86 * bands).toInt().coerceIn(0, bands - 1), bands, 40.0, 12_000.0, lo, hi)
         }
     }
 

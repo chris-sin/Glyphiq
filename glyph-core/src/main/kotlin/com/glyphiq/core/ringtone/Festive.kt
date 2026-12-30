@@ -6,6 +6,7 @@ import com.glyphiq.core.render.Particles
 import com.glyphiq.core.render.hash01
 import com.glyphiq.core.render.mid
 import com.glyphiq.core.render.wrap
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -51,6 +52,17 @@ internal object Festive {
     fun MatrixCanvas.paintAt(rows: List<String>, cx: Int, cy: Int, m: MusicPulse, main: Int = beat(m), accent: Int = lv(0.15 + 0.85 * m.pulse), flip: Boolean = false) =
         paint(rows, cx - rows[0].length / 2, cy - rows.size / 2, m, main, accent, flip)
 
+    /** Whose turn it is and how many LEDs it is from its place: below 0 on its way in, above 0 on its way out. */
+    class Turned(val who: Int, val away: Int)
+
+    /** [n] things too big to share a small matrix take turns, a change every six beats. */
+    fun takeTurns(m: MusicPulse, n: Int): Turned {
+        val round = (m.t / 6).toInt(); val into = wrap(m.t, 6.0)
+        val out = (into - 5).coerceAtLeast(0.0); val back = if (round == 0) 0.0 else (1 - into).coerceAtLeast(0.0)
+        val who = if (n == 3) (3 - round % 3) % 3 else round % n // of three, the third comes second: a bigger count shows at the first change
+        return Turned(who, ((out * out - back * back) * 14).roundToInt())
+    }
+
     /** Lights every LED [inside], given as LEDs from the middle (y down). */
     inline fun MatrixCanvas.leds(brightness: Int, inside: (dx: Int, dy: Int) -> Boolean) {
         for (y in 0 until size) for (x in 0 until size) if (inside(x - mid, y - mid)) light(x, y, brightness)
@@ -70,17 +82,39 @@ internal object Festive {
      * pattern that slowly turns or grows passes from LED to LED instead of blinking. For the large matrix.
      */
     inline fun MatrixCanvas.softPolar(at: (d: Double, a: Double) -> Double) {
+        val spots = SubSpots.of(size)
         for (y in 0 until size) for (x in 0 until size) {
+            if (!surface.isLed(x, y)) continue // [at] runs 16 times per LED
             var sum = 0.0
-            for (sy in 0 until SUB) for (sx in 0 until SUB) {
-                val dx = x - mid + (sx + 0.5) / SUB - 0.5; val dy = y - mid + (sy + 0.5) / SUB - 0.5
-                sum += at(hypot(dx, dy), atan2(dy, dx))
-            }
+            val from = (y * size + x) * SUB * SUB
+            for (i in from until from + SUB * SUB) sum += at(spots.distance[i], spots.angle[i])
             if (sum > 0) light(x, y, lv(sum / (SUB * SUB)))
         }
     }
 
     const val SUB = 4
+
+    /** Where the [SUB] × [SUB] samples of every LED lie, seen from the middle: the same every frame, and slow to work out. */
+    class SubSpots private constructor(size: Int) {
+        val distance = DoubleArray(size * size * SUB * SUB)
+        val angle = DoubleArray(distance.size)
+
+        init {
+            val mid = size / 2
+            for (i in distance.indices) {
+                val led = i / (SUB * SUB); val sub = i % (SUB * SUB)
+                val dx = led % size - mid + (sub % SUB + 0.5) / SUB - 0.5
+                val dy = led / size - mid + (sub / SUB + 0.5) / SUB - 0.5
+                distance[i] = hypot(dx, dy)
+                angle[i] = atan2(dy, dx)
+            }
+        }
+
+        companion object {
+            private val bySize = ConcurrentHashMap<Int, SubSpots>()
+            fun of(size: Int): SubSpots = bySize.getOrPut(size) { SubSpots(size) }
+        }
+    }
 
     /**
      * How deep ([d], [a]) lies inside the nearest of [n] petals that run from [from] to [to] LEDs out, [wide] at their

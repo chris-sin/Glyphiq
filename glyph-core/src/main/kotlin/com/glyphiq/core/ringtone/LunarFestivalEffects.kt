@@ -465,16 +465,27 @@ internal object LunarFestivalEffects {
         ##########...
         ##########...
         .##########..""")
-    private val SMALL_RABBIT = art("""
-        .#.#..
-        .#.#..
-        .#.#..
-        .####.
-        .##-#.
-        .####.
-        #####.
-        #####.
-        .####.""")
+    /** The rabbit's face alone, nearly as tall as the matrix; its ears stand, or one flops over. */
+    private val SMALL_RABBIT = TrendKit.half("""
+        ...####
+        ..#####
+        ..##-##
+        ..##-##
+        ..####-
+        ..#####
+        ...####""")
+    private val SMALL_EARS_UP = art("""
+        ....#...#....
+        ...##...##...
+        ...##...##...
+        ...##...##...
+        ...##...##...""")
+    private val SMALL_EAR_DOWN = art("""
+        ....#........
+        ...##........
+        ...##...####.
+        ...##...##.#.
+        ...##...##...""")
 
     /** The rabbit in the full moon, pounding with its pestle on every beat. */
     private val rabbit = festive(
@@ -485,8 +496,13 @@ internal object LunarFestivalEffects {
         { m ->
             // Lifted between beats, down hard on each.
             arm.target = if (m.phase in 0.3f..0.85f) 1.0 else 0.0
-            val lift = (arm.step().coerceIn(0.0, 1.1) * v["pound"] * (if (g.compact) 2.6 else 5.0)).roundToInt()
-            canvas {
+            val lift = (arm.step().coerceIn(0.0, 1.1) * v["pound"] * 5.0).roundToInt()
+            if (g.compact) canvas {
+                // The ear flops on every other beat; moonlight is how bright the face stays between them.
+                val b = beat(m, 0.3 + 0.6 * v["moon"])
+                paint(if (m.beats % 2 == 1 && m.phase < v["pound"]) SMALL_EAR_DOWN else SMALL_EARS_UP, 0, 0, m, b)
+                paint(SMALL_RABBIT, 0, 5, m, b)
+            } else canvas {
                 ball(size, (10 + 90 * v["moon"]).roundToInt())
                 val b = beat(m, 0.6)
                 // Drawn lit on the dim moon, a dark line round it.
@@ -494,19 +510,12 @@ internal object LunarFestivalEffects {
                     for (r in rows.indices) for (c in rows[r].indices) if (rows[r][c] == '#') { cut(x + c - 1, y + r, 3, 1); cut(x + c, y + r - 1, 1, 3) }
                     for (r in rows.indices) for (c in rows[r].indices) if (rows[r][c] == '#') light(x + c, y + r, b)
                 }
-                if (g.compact) {
-                    lit(SMALL_RABBIT, 1, 1, b)
-                    lit(SMALL_MORTAR, 8, 8, b)
-                    lit(List(4) { "#" }, 9, 4 - lift, 255)
-                    rect(6, 7, 1, 1, b)
-                } else {
-                    lit(RABBIT, 2, 4, b)
-                    lit(MORTAR, 15, 15, b)
-                    lit(List(7) { ".#." } + List(3) { "###" }, 17, 5 - lift, 255)
-                    // Its paws, round the pestle.
-                    val hold = 9 - lift
-                    line(11, 14, 14, hold + 1, b); line(11, 15, 14, hold + 2, b); rect(15, hold, 5, 2, b)
-                }
+                lit(RABBIT, 2, 4, b)
+                lit(MORTAR, 15, 15, b)
+                lit(List(7) { ".#." } + List(3) { "###" }, 17, 5 - lift, 255)
+                // Its paws, round the pestle.
+                val hold = 9 - lift
+                line(11, 14, 14, hold + 1, b); line(11, 15, 14, hold + 2, b); rect(15, hold, 5, 2, b)
             }
         }
     }
@@ -697,6 +706,17 @@ internal object LunarFestivalEffects {
         }
     }
 
+    /** Skin and barrel; r is the dark line between them, s a stud. */
+    private val SMALL_DRUM = TrendKit.half("""
+        ...####
+        ..#####
+        ...rrrr
+        ..#####
+        ..#s#s#
+        ..#####
+        ...####
+        ...####""")
+
     /** A big barrel drum struck by two sticks in turn, the skin ringing. */
     private val drum = festive(
         "dragon-boat-drum", "Boat drum", "Dragon Boat: the drum that keeps the paddlers in time, two sticks striking it by turns on the beat",
@@ -707,12 +727,21 @@ internal object LunarFestivalEffects {
             down.target = if (m.phase < 0.18f || m.phase > 0.9f) 1.0 else 0.0
             val hit = down.step().coerceIn(0.0, 1.0)
             val turn = if ((m.t + 0.1).toInt() % 2 == 0) -1 else 1
-            canvas {
+            if (g.compact) canvas {
+                val b = beat(m, 0.6)
+                SMALL_DRUM.forEachIndexed { y, row -> row.forEachIndexed { x, ch -> when (ch) {
+                    '#' -> light(x, 5 + y, b)
+                    's' -> if (!v.flag("studs")) light(x, 5 + y, b)
+                    'r' -> light(x, 5 + y, lv(0.45 * v["ring"] * m.pulse)) // the skin's edge rings after the stroke
+                } } }
+                // One stick is on the skin, the other raised; they change on every beat.
+                for (s in intArrayOf(-1, 1)) for (k in 0..3) light(mid + s * (4 - k), k + if (s == turn) 1 else -1, 255)
+            } else canvas {
                 val b = beat(m, 0.45)
-                val rx = if (g.compact) 4.6 else 10.3
-                val ry = if (g.compact) 1.6 else 3.4
-                val cy = if (g.compact) 4.0 else 9.0
-                val foot = if (g.compact) 11 else 22
+                val rx = 10.3
+                val ry = 3.4
+                val cy = 9.0
+                val foot = 22
                 for (y in 0 until size) for (x in 0 until size) {
                     val dx = x - g.c; val dy = y - cy
                     val d = hypot(dx / rx, dy / ry)
@@ -720,7 +749,7 @@ internal object LunarFestivalEffects {
                         val inner = hypot(abs(dx) + 1, 0.0).let { hypot(it / rx, dy / ry) > 1 } || hypot(dx / rx, (abs(dy) + 1) / ry) > 1
                         // A ring running out over the skin from the stroke.
                         val ripple = m.phase * 1.6
-                        val wide = (if (g.compact) 0.22 else 0.13) + 0.1 * v["ring"]
+                        val wide = 0.13 + 0.1 * v["ring"]
                         val ring = v["ring"] > 0.05f && m.pulse > 0.15f && abs(d - ripple) < wide
                         light(x, y, if (inner) b else if (ring) lv(0.3 + 0.7 * v["ring"] * m.pulse) else 0)
                     } else if (dy > 0 && y <= foot) {
@@ -729,10 +758,9 @@ internal object LunarFestivalEffects {
                         val half = rx * (1.0 + 0.1 * sin(PI * u)) - 0.22 * rx * u * u
                         val low = foot - 0.5 - (dx / rx) * (dx / rx) * ry * 0.9
                         if (abs(dx) <= half && y <= low + 0.2) {
-                            val stud = v.flag("studs") && (if (g.compact) y == (cy + ry * kotlin.math.sqrt(max(0.0, 1 - dx * dx / rx / rx)) + 1.5).roundToInt() && (x - mid) % 2 == 0
-                            else abs(y - (cy + ry * kotlin.math.sqrt(max(0.0, 1 - dx * dx / rx / rx)) + 2.2)) < 0.5 && (x - mid) % 2 == 0)
-                            val gap = !g.compact && y == (cy + ry * kotlin.math.sqrt(max(0.0, 1 - dx * dx / rx / rx)) + 0.8).roundToInt()
-                            val side = abs(dx) + 1 > half || (!g.compact && y + 1 > low + 0.2)
+                            val stud = v.flag("studs") && abs(y - (cy + ry * kotlin.math.sqrt(max(0.0, 1 - dx * dx / rx / rx)) + 2.2)) < 0.5 && (x - mid) % 2 == 0
+                            val gap = y == (cy + ry * kotlin.math.sqrt(max(0.0, 1 - dx * dx / rx / rx)) + 0.8).roundToInt()
+                            val side = abs(dx) + 1 > half || y + 1 > low + 0.2
                             light(x, y, if (stud) 255 else if (gap) 0 else if (side) b else MID / 2 + 14)
                         }
                     }
@@ -740,14 +768,9 @@ internal object LunarFestivalEffects {
                 for (s in intArrayOf(-1, 1)) {
                     // The stick whose turn it is comes down; the other waits, raised.
                     val low = if (s == turn) hit else 0.0
-                    if (g.compact) {
-                        // Only the stick that strikes, as it comes down: two held up look like horns.
-                        if (low > 0.2) { val ty = (low * 2).roundToInt(); line(mid + s * 4, ty, mid + s, ty + 2, 255) }
-                    } else {
-                        val ty = (2 + low * 7).roundToInt()
-                        line(mid + s * 9, (ty - 3).coerceAtLeast(3), mid + s * 4, ty, 255)
-                        ball(3, 255, mid + s * 3, ty)
-                    }
+                    val ty = (2 + low * 7).roundToInt()
+                    line(mid + s * 9, (ty - 3).coerceAtLeast(3), mid + s * 4, ty, 255)
+                    ball(3, 255, mid + s * 3, ty)
                 }
             }
         }

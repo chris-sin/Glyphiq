@@ -1,6 +1,7 @@
 package com.glyphiq.core.ringtone
 
 import com.glyphiq.core.device.GlyphSurface
+import com.glyphiq.core.device.MatrixSurface
 import kotlin.math.roundToInt
 
 /**
@@ -95,7 +96,15 @@ data class EffectParam(
     val needsNot: Float? = null,
     /** A line under the setting saying what it does (toys' switches); empty for none. */
     val summary: String = "",
+    /** Only for a big matrix: the small drawing has no such part, so there the setting isn't offered (see [fits]). */
+    val bigOnly: Boolean = false,
 ) {
+    /** Whether it is offered on [surface]. */
+    fun fits(surface: GlyphSurface) = !bigOnly || (surface as? MatrixSurface)?.compact != true
+
+    /** This setting, left out on a small matrix. */
+    fun onBigOnly() = copy(bigOnly = true)
+
     /** This setting, acting only while [key] is above [over] (see [needs]). */
     fun needing(key: String, over: Float = 0f) = copy(needs = key, needsOver = over, needsNot = null)
 

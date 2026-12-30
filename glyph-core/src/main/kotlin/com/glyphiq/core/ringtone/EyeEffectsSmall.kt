@@ -14,6 +14,7 @@ import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -50,16 +51,17 @@ internal class SmallEye(val e: EyeEffects.Eye, v: EffectValues) {
     /**
      * Draws the frame: [pattern] inside the rim (cut [gap] LEDs from it), the [pupil] with a dark ring
      * round it ([bias] makes it bigger or smaller than usual), the iris, the [rim] at its brightness (0 = none) and the lids.
+     * A [bare] eye has neither rim nor iris fill.
      */
-    fun paint(c: MatrixCanvas, bias: Double = 0.0, gap: Int = 2, rim: Double = rimBeat(), plus: Boolean = true, pupil: MatrixCanvas.() -> Unit = { round(bias, plus) }, pattern: MatrixCanvas.() -> Unit) = with(c) {
+    fun paint(c: MatrixCanvas, bias: Double = 0.0, gap: Int = 2, bare: Boolean = false, rim: Double = rimBeat(), plus: Boolean = true, pupil: MatrixCanvas.() -> Unit = { round(bias, plus) }, pattern: MatrixCanvas.() -> Unit) = with(c) {
         x = gazeX.of(e.ex)
         y = gazeY.of(e.ey)
         pattern()
         val depth = surface.depth
         for (i in raw.indices) if (depth[i] < gap) raw[i] = 0
         if (e.style != HIDDEN) pupil()
-        if (e.iris > 0f) iris()
-        if (e.rim > 0f && rim > 0) rim(lit(rim))
+        if (e.iris > 0f && !bare) iris()
+        if (e.rim > 0f && rim > 0 && !bare) rim(lit(rim))
         lids()
     }
 
@@ -158,38 +160,85 @@ internal class SmallEye(val e: EyeEffects.Eye, v: EffectValues) {
 internal object SmallEyes {
     private const val TURN = 2 * PI
 
-    /** The track the comma marks run on, clockwise from its top left: five LEDs a quarter, a dark LED clear of the rim. */
-    private val TRACK = quarters(listOf(-1 to -4, 0 to -4, 1 to -4, 2 to -3, 3 to -2))
-
-    /** A comma's solid 2×2 head in its 12 poses, by quarter turn (its top left LED), and where on the [TRACK] the tail starts behind it. */
-    private val HEADS = (0 until 4).flatMap { q ->
-        listOf(-1 to -4, 0 to -4, 2 to -3).mapIndexed { k, (hx, hy) ->
-            Comma(listOf(hx to hy, hx + 1 to hy, hx to hy + 1, hx + 1 to hy + 1).map { turned(it, q) }, 5 * q + intArrayOf(-1, 0, 2)[k])
-        }
-    }
-
-    private class Comma(val head: List<Pair<Int, Int>>, val tail: Int)
-
     /** A faint line's setting as a second level: hidden at its default, clear at the top. */
     private fun line(setting: Float) = 0.4f * setting.pow(5)
 
     private fun turned(p: Pair<Int, Int>, quarters: Int) = (0 until quarters).fold(p) { (x, y), _ -> -y to x }
     private fun quarters(first: List<Pair<Int, Int>>) = (0 until 4).flatMap { q -> first.map { turned(it, q) } }
 
-    /** One to four commas (more wouldn't stay apart), each a solid head and a curved tail of the same light. */
+    /**
+     * One to four commas (more wouldn't stay apart) gliding round a single dot: a round head and a
+     * tail that starts in its middle and thins out behind it. Their edges are shaded by how much of each LED they cover, so
+     * the turn is smooth instead of jumping from LED to LED.
+     */
     fun tomoe(v: EffectValues, eye: SmallEye): MatrixCanvas.(MusicPulse) -> Unit {
         val marks = v.int("marks").coerceAtMost(4)
-        val tail = if (v["tail"] < 0.6f) 1 else if (v["tail"] < 1.2f || marks == 4) 2 else 3
-        val pose = Steady()
+        // The tail runs on the heads' own circle, so it stops short of the next head.
+        val comma = Comma(v.way * min(v["tail"] / 0.9, TURN / marks - 0.95))
+        val steady = Steady()
         return {
-            val turn = pose.of(v.way * eye.e.angle / TURN * HEADS.size) // anticlockwise is the mirror image, tails behind
-            eye.paint(this, bias = -0.85, rim = eye.rimLevel * 0.8) {
-                for ((dx, dy) in TRACK) light(eye.x + dx, eye.y + dy, eye.second(line(v["orbit"])))
-                for (k in 0 until marks) {
-                    val comma = HEADS[(turn + HEADS.size * k / marks).mod(HEADS.size)]
-                    for ((dx, dy) in comma.head + (0 until tail).map { TRACK[(comma.tail - it).mod(TRACK.size)] }) light(eye.x + v.way * dx, eye.y + dy, eye.beat(0.55))
+            val turn = steady.of(eye.e.angle / TURN * Comma.POSES)
+            // The dot in the middle: a little brighter as the pupil opens, a small ball once it is wide open.
+            val open = eye.e.pupilSize + 0.6 * eye.e.dilate * maxOf(eye.e.level, eye.e.flash)
+            eye.paint(this, gap = 0, bare = true, pupil = {
+                when {
+                    eye.e.style == SmallEye.RING -> softRound(eye.x, eye.y, 0.7 + 0.4 * open, hole = true)
+                    open > 0.95 -> softRound(eye.x, eye.y, 1.0, hole = false)
+                    else -> light(eye.x, eye.y, SmallEye.lit(0.7 + 0.4 * open))
                 }
+            }) {
+                val b = eye.beat(0.85)
+                for (k in 0 until marks) comma.draw(this, turn + Comma.POSES * k / marks, eye.x, eye.y, b)
             }
+        }
+    }
+
+    /** A round dot or ring three LEDs wide: its corners are dim, or it would be a square. */
+    private fun MatrixCanvas.softRound(x: Int, y: Int, b: Double, hole: Boolean) {
+        for (dy in -1..1) for (dx in -1..1) if (!hole || dx != 0 || dy != 0) light(x + dx, y + dy, SmallEye.lit(if (dx != 0 && dy != 0) 0.55 * b else b))
+    }
+
+    /** A comma whose tail trails [tail] radians behind its head, in [POSES] poses round the middle, each worked out once. */
+    private class Comma(private val tail: Double) {
+        private val poses = arrayOfNulls<FloatArray>(POSES)
+
+        /** Lights pose [turn] round [x], [y], at brightness [b] where an LED is wholly covered. */
+        fun draw(c: MatrixCanvas, turn: Int, x: Int, y: Int, b: Int) {
+            val at = turn.mod(POSES)
+            val mask = poses[at] ?: cover(TURN * at / POSES).also { poses[at] = it }
+            for (i in mask.indices) if (mask[i] > 0f) c.light(x + i % WIDE - REACH, y + i / WIDE - REACH, (b * mask[i]).roundToInt())
+        }
+
+        /** How much of each LED round the middle the comma at [angle] covers, 0 where that is too little to see. */
+        private fun cover(angle: Double): FloatArray {
+            // The head, then discs from its middle back along the circle, thinner and thinner.
+            val discs = (0..TAIL_DISCS).map { k ->
+                val u = k / TAIL_DISCS.toDouble()
+                val a = angle - u * tail
+                Triple(ORBIT * cos(a), ORBIT * sin(a), if (k == 0) HEAD else 1 - 0.7 * u)
+            }
+            return FloatArray(WIDE * WIDE) { i ->
+                var hits = 0
+                for (sy in 0 until FINE) for (sx in 0 until FINE) {
+                    val px = i % WIDE - REACH + (sx + 0.5) / FINE - 0.5
+                    val py = i / WIDE - REACH + (sy + 0.5) / FINE - 0.5
+                    if (discs.any { (x, y, r) -> (px - x) * (px - x) + (py - y) * (py - y) <= r * r }) hits++
+                }
+                val share = hits / (FINE * FINE).toDouble()
+                if (share < 0.18) 0f else share.pow(0.96).toFloat()
+            }
+        }
+
+        companion object {
+            const val POSES = 120
+            private const val ORBIT = 4.2
+            private const val HEAD = 1.42
+            private const val TAIL_DISCS = 16
+            /** LEDs drawn each way from the middle: past the matrix's edge, for when the eye looks aside. */
+            private const val REACH = 7
+            private const val WIDE = 2 * REACH + 1
+            /** Points tried across each LED. */
+            private const val FINE = 8
         }
     }
 

@@ -166,7 +166,7 @@ class SettingsAuditTest(phone: String) : OnEveryPhone(phone) {
     private fun audit(looks: List<Tunable>, play: (Tunable, EffectValues) -> Sequence<Int>) {
         val only = System.getenv("AUDIT_ONLY")?.split(',')
         val dead = looks.filter { only == null || it.id in only }.parallelStream().flatMap { look ->
-            look.params.flatMap { p ->
+            look.params.filter { it.fits(surface) }.flatMap { p ->
                 val base = parentsOn(look, p)
                 others(p).map { v -> "${look.id}.${p.key}=${p.format(v)}" to v }
                     .filter { (name, v) -> name !in SAME_ON_THE_DEMO_BEAT && same(play(look, base), play(look, base.with(p.key, v))) }

@@ -326,13 +326,6 @@ object Transitions {
         return if (t == null) v else maxOf(v, minMs(Transition.entries.getOrElse(t.toInt()) { Transition.NONE }) / 1000f)
     }
 
-    /** Settings with nothing to set: a time whose transition (or During) is None. */
-    fun unused(values: EffectValues): Set<String> = buildSet {
-        if (values.getOrNull(IN)?.toInt() == 0) add(IN_TIME)
-        if (values.getOrNull(DURING)?.toInt() == 0) add(DURING_TIME)
-        if (values.getOrNull(OUT)?.toInt() == 0) add(OUT_TIME)
-    }
-
     /**
      * In and out of a light that runs until it's stopped (the Music visualizer, Live animation),
      * on rows of 0..[max]: [enter] when it starts, [leave] when it stops, then it is [done] once

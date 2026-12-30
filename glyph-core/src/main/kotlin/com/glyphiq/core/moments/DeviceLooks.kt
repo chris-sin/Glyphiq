@@ -274,7 +274,7 @@ internal object DeviceLooks {
     val jelly = own(
         "jelly", "Jelly", "A blob of jelly wobbles and jiggles, then settles", MomentSection.SHAKE, 2400,
         EffectParam("wobble", "Wobble", 0.1f, 0.4f, 0.25f, group = LOOK, unit = "%"),
-        EffectParam.toggle("face", "Face", true, LOOK),
+        EffectParam.toggle("face", "Face", true, LOOK).onBigOnly(),
         small = DeviceLooksSmall::jelly,
     ) { c, t, m ->
         val k = m.num("wobble", 0.25f) * shaking(t) + 0.02

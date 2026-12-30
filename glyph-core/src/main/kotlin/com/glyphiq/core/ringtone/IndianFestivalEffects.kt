@@ -35,6 +35,7 @@ import com.glyphiq.core.ringtone.Festive.softPolar
 import com.glyphiq.core.ringtone.Festive.specks
 import com.glyphiq.core.ringtone.Festive.stick
 import com.glyphiq.core.ringtone.Festive.swing
+import com.glyphiq.core.ringtone.Festive.takeTurns
 import com.glyphiq.core.ringtone.Festive.t
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
@@ -121,6 +122,19 @@ object IndianFestivalEffects {
         }
     }
 
+    /** One big kite, two shades either side of its spars. */
+    private val SMALL_KITE = art("""
+        .......#.....
+        ......##o....
+        .....###oo...
+        ....####ooo..
+        ....oooo###..
+        .....ooo##...
+        ......oo#....
+        .......o.....""")
+    /** Its tail's four LEDs, waving. */
+    private val SMALL_TAIL = listOf(intArrayOf(6, 5, 6, 5), intArrayOf(7, 6, 5, 6))
+
     /** A kite diving and climbing on its string, its tail streaming; two kites cross strings. */
     private val kites = festive(
         "sankranti-kites", "Kites", "Pongal and Makar Sankranti: kites swoop on every beat, tails streaming, climbing as the music lifts",
@@ -129,9 +143,20 @@ object IndianFestivalEffects {
         val n = v.int("kites")
         val xs = List(n) { Spring(0.0, stiffness = 0.02, damping = 0.9) }
         val ys = List(n) { Spring(0.0, stiffness = 0.02, damping = 0.9) }
-        val size = if (g.compact) (if (n == 3) 1 else 2) else if (n == 3) 3 else 4;
+        val size = if (n == 3) 3 else 4;
         { m ->
-            canvas {
+            if (g.compact) canvas {
+                // One at a time, each climbing out over the top as the next comes up, every other one leaning the other way.
+                val turn = takeTurns(m, n)
+                val x0 = (swing(m) * v["swoop"] * 1.1).roundToInt()
+                val y0 = -turn.away
+                val b = beat(m, 0.6)
+                fun at(x: Int) = x0 + if (turn.who == 1) this.size - 1 - x else x
+                SMALL_KITE.forEachIndexed { y, row -> row.forEachIndexed { x, c ->
+                    if (c != '.') light(at(x), y + y0, if ((c == '#') == (turn.who != 2)) b else MID)
+                } }
+                SMALL_TAIL[if (m.phase < 0.5f) 0 else 1].forEachIndexed { k, x -> light(at(x), SMALL_KITE.size + k + y0, b) }
+            } else canvas {
                 for (k in 0 until n) {
                     // A new spot in its own part of the sky on every beat.
                     val home = if (n == 1) 0.0 else (k * 2.0 / (n - 1) - 1) * g.s(5.8)
@@ -140,11 +165,11 @@ object IndianFestivalEffects {
                     val x = (g.c + xs[k].step()).roundToInt(); val y = (g.c + ys[k].step()).roundToInt()
                     val b = beat(m, 0.45)
                     // The string down to the hand, the tail behind.
-                    if (!g.compact) stick(x.toDouble(), y.toDouble(), g.c + (k - (n - 1) / 2.0) * 3, g.n.toDouble(), 48)
-                    for (j in 1..(if (g.compact) 3 else 6)) light(x + (sin(m.frame * 0.15 - j * 0.9 + k) * (if (g.compact) 0.8 else 1.4)).roundToInt(), y + size + j, MID + 40)
+                    stick(x.toDouble(), y.toDouble(), g.c + (k - (n - 1) / 2.0) * 3, g.n.toDouble(), 48)
+                    for (j in 1..6) light(x + (sin(m.frame * 0.15 - j * 0.9 + k) * 1.4).roundToInt(), y + size + j, MID + 40)
                     for (dy in -size..size) for (dx in -size..size) if (abs(dx) + abs(dy) <= size) {
                         val rim = abs(dx) + abs(dy) == size
-                        set(x + dx, y + dy, if (rim || dx == 0 || dy == 0) b else if (g.compact) 0 else MID / 2)
+                        set(x + dx, y + dy, if (rim || dx == 0 || dy == 0) b else MID / 2)
                     }
                 }
             }
@@ -526,27 +551,44 @@ object IndianFestivalEffects {
 
     // ------------------------------------------------------------------ Eid
 
+    /** A slim moon (#), the star it cradles (s) and one small star (d). */
+    private val SMALL_CRESCENT = art("""
+        ...####......
+        ..####.......
+        .###.........
+        ###.......s..
+        ###.....sssss
+        ###......sss.
+        ###......s.s.
+        ###..........
+        .####....d...
+        .#####.###...
+        ..#######....
+        ....###......""")
+
     /** The new moon and its star over quiet rooftops: the star shines out on the beat. */
     private val crescent = festive(
         "eid-crescent", "Crescent and star", "Eid: a slim new moon cradles a star that shines out on every beat, small stars twinkling round it",
         INDIA, pct("shine", "Shine", 0.7f, MUSIC), toggle("sky", "Small stars", true, LOOK),
     ) { g, v ->
         { m ->
-            canvas {
+            if (g.compact) canvas {
+                val star = lv(0.6 + 0.4 * m.pulse * v["shine"])
+                SMALL_CRESCENT.forEachIndexed { y, row -> row.forEachIndexed { x, c ->
+                    when (c) { '#' -> light(x, y + 1, beat(m, 0.6)); 's' -> light(x, y + 1, star); 'd' -> if (v.flag("sky")) light(x, y + 1, star) }
+                } }
+            } else canvas {
                 val b = beat(m, 0.5)
-                val r = if (g.compact) 5.5 else 10.6
-                val ox = if (g.compact) 2.5 else 4.4
-                val oy = if (g.compact) -1.2 else -2.0
-                leds(b) { dx, dy -> hypot(dx + g.s(0.6), dy + 0.0) <= r && hypot(dx + g.s(0.6) - ox, dy - oy) > r * (if (g.compact) 0.88 else 0.88) }
-                val sx = mid + if (g.compact) 2 else 4; val sy = mid - if (g.compact) 1 else 2
+                val r = 10.6
+                val ox = 4.4
+                val oy = -2.0
+                leds(b) { dx, dy -> hypot(dx + g.s(0.6), dy + 0.0) <= r && hypot(dx + g.s(0.6) - ox, dy - oy) > r * 0.88 }
+                val sx = mid + 4; val sy = mid - 2
                 val glow = m.pulse * v["shine"]
-                if (g.compact) icon(SmallSprites.MINI_STAR, sx, sy, lv(0.45 + 0.55 * glow)) // five points: four would be a cross
-                else {
-                    val star = 3.2 + 1.9 * glow
-                    leds(lv(0.55 + 0.45 * m.pulse)) { dx, dy -> inStar(dx + mid - sx + 0.0, dy + mid - sy + 0.0, star) }
-                    if (glow > 0.3) rays(sx.toDouble(), sy.toDouble(), 5, 6.0, 6.0 + 2.5 * glow, lv(glow.toDouble()), PI / 2)
-                }
-                if (v.flag("sky")) for (k in 0 until if (g.compact) 5 else 14) {
+                val star = 3.2 + 1.9 * glow
+                leds(lv(0.55 + 0.45 * m.pulse)) { dx, dy -> inStar(dx + mid - sx + 0.0, dy + mid - sy + 0.0, star) }
+                if (glow > 0.3) rays(sx.toDouble(), sy.toDouble(), 5, 6.0, 6.0 + 2.5 * glow, lv(glow.toDouble()), PI / 2)
+                if (v.flag("sky")) for (k in 0 until 14) {
                     val x = (hash01(k, 31) * size).toInt(); val y = (hash01(k, 32) * size).toInt()
                     if (get(x, y) == 0 && get(x - 1, y) == 0 && get(x + 1, y) == 0 && get(x, y - 1) == 0 && get(x, y + 1) == 0 && hash01(k, m.beats) < 0.6) light(x, y, lv(0.25 + 0.5 * m.pulse))
                 }
@@ -1029,6 +1071,17 @@ object IndianFestivalEffects {
         }
     }
 
+    /** The long hull and its high stern. */
+    private val SMALL_BOAT = art("""
+        ...........#.
+        ...........#.
+        ...........##
+        ...........##
+        ...........##
+        ...........#.
+        ############.
+        .##########..""")
+
     /** A snake boat race: the long hull rears up, every oar pulls on the beat, water streams past. */
     private val snakeBoat = festive(
         "onam-boat", "Snake boat", "Onam: a snake boat races on, all its oars pulling on every beat and the water rushing past",
@@ -1040,25 +1093,36 @@ object IndianFestivalEffects {
             if (m.hit) pull.kick(1.0)
             val surge = pull.step()
             ahead += g.s(0.1 + 0.15 * m.energy + 0.5 * m.pulse)
-            canvas {
-                val y = (if (g.compact) 6 else 12)
+            if (g.compact) canvas {
+                val b = beat(m, 0.6)
+                paint(SMALL_BOAT, 0, 1, m, b)
+                // The crew: a head and shoulders each, with room between.
+                val crew = v.int("oars") / 2
+                for (k in 0 until crew) {
+                    val x = if (crew == 2) 3 + 4 * k else if (crew == 3) 2 + 3 * k else 1 + 2 * k
+                    light(x, 4, b)
+                    for (y in 5..6) { light(x, y, b); if (crew < 4) light(x - 1, y, b) }
+                }
+                if (v["waves"] > 0) for (x in 0..11) if ((x + ahead.toInt()).mod(3) == 0) light(x, 9, lv(0.12 + 0.42 * v["waves"]))
+            } else canvas {
+                val y = 12
                 val shift = (surge * g.s(0.8)).roundToInt()
                 val b = beat(m, 0.5)
                 // The hull: nearly level, its stern sweeping high.
-                fun keel(x: Int): Int { val u = (x - shift) / g.last.toDouble(); return y + (if (g.compact) 1 else 2) - (if (u < 0.32) (0.32 - u).let { it * it * g.s(105.0) } else if (u > 0.85) (u - 0.85) * g.s(14.0) else 0.0).roundToInt() }
-                for (x in 0 until size) for (k in 0 until if (g.compact) 1 else 2) light(x, keel(x) + k, b)
-                val oars = if (g.compact) v.int("oars") / 2 + 1 else v.int("oars")
+                fun keel(x: Int): Int { val u = (x - shift) / g.last.toDouble(); return y + 2 - (if (u < 0.32) (0.32 - u).let { it * it * g.s(105.0) } else if (u > 0.85) (u - 0.85) * g.s(14.0) else 0.0).roundToInt() }
+                for (x in 0 until size) for (k in 0 until 2) light(x, keel(x) + k, b)
+                val oars = v.int("oars")
                 for (k in 0 until oars) {
                     val x = (g.s(8.5) + k * g.s(13.0) / (oars - 1)).roundToInt() + shift
                     // Head, body, and an oar that swings from forward to back through the beat.
                     val sway = if (m.phase < 0.4f) -1 else 0
-                    if (g.compact) { light(x, y - 1, b); light(x + sway, y - 2, b) } else { rect(x, y - 1, 1, 3, b); ball(1, b, x + sway, y - 3); light(x + sway, y - 2, b) }
+                    rect(x, y - 1, 1, 3, b); ball(1, b, x + sway, y - 3); light(x + sway, y - 2, b)
                     val back = 1 - 2 * easeOut(m.phase * 1.6)
                     stick(x.toDouble(), keel(x) + 1.0, x + back * g.s(3.0), keel(x) + g.s(5.0), beat(m, 0.4) * 3 / 4)
                 }
-                for (row in 0 until if (g.compact) 2 else 3) for (x in 0 until size) {
-                    val yy = (if (g.compact) 10 else 19) + row * 2 + (sin((x + ahead * (1 + 0.3 * row)) * (if (g.compact) 0.9 else 0.5) + row) * v["waves"] * 1.2).roundToInt()
-                    if ((x + ahead.toInt() + row * 3).mod(if (g.compact) 5 else 7) < (if (g.compact) 3 else 5)) light(x, yy, lv(0.2 + 0.4 * m.pulse))
+                for (row in 0 until 3) for (x in 0 until size) {
+                    val yy = 19 + row * 2 + (sin((x + ahead * (1 + 0.3 * row)) * 0.5 + row) * v["waves"] * 1.2).roundToInt()
+                    if ((x + ahead.toInt() + row * 3).mod(7) < 5) light(x, yy, lv(0.2 + 0.4 * m.pulse))
                 }
             }
         }

@@ -71,11 +71,13 @@ internal object TrendEffects {
         #####-#####
         .###-#-###.
         ..#######..""")
+    /** Ears and two eyes: with a nose or a mouth cut out it was a pig. */
     private val SMALL_CAT_HEAD = art("""
         #.....#
         ##...##
         #######
         #-###-#
+        #######
         #######
         .#####.""")
 
@@ -93,44 +95,52 @@ internal object TrendEffects {
         val rate = if (v.flag("double")) 2 else 1;
         { m ->
             canvas {
-                if (!g.compact) with(stream) { stars(m, -0.3, 0.0) }
+                if (g.compact) return@canvas smallComet(m, stripes, rate)
+                with(stream) { stars(m, -0.3, 0.0) }
                 val flight = m.t * rate
                 val a = TAU * flight
                 // Down on the beat, up between.
-                val y = (if (g.compact) 3 else 6) - if (cos(a) < 0) 1 else 0
+                val y = 6 - if (cos(a) < 0) 1 else 0
                 val b = beat(m, 0.62)
                 val coat = lv(0.36 + 0.12 * m.pulse)
-                val bodyX = if (g.compact) 2 else 6
-                val bodyW = if (g.compact) 8 else 12
-                val bodyY = y + if (g.compact) 3 else 2
-                val bodyH = if (g.compact) 4 else 9
+                val bodyX = 6
+                val bodyW = 12
+                val bodyY = y + 2
+                val bodyH = 9
                 // The ribbon, a shade under the cat: stripes stepping up and down in a wave that runs back along it.
-                val thick = if (g.compact) 1 else 2
-                val step = if (g.compact) 1 else 2
-                val top = (if (g.compact) 6 else 8) + ((if (g.compact) 3 else 10) - stripes * thick) / 2
+                val thick = 2
+                val step = 2
+                val top = 8 + (10 - stripes * thick) / 2
                 for (px in 0..bodyX - 2) {
                     val wave = Math.floorDiv(px + (flight * 2 * step).toInt(), step).mod(2)
                     for (k in 0 until stripes) for (w in 0 until thick) set(px, top + k * thick + w + wave, if (k % 2 == 0) lv(0.45 + 0.2 * m.pulse) else 0)
                 }
                 // Tail, body, and the head over both with a dark line round it.
                 val wag = if (sin(a) > 0) 1 else 0
-                if (!g.compact) for (k in 0..3) for (e in 0..1) set(bodyX + 1 - k + (if (k == 3) wag else 0), bodyY + 1 - k + e, b)
+                for (k in 0..3) for (e in 0..1) set(bodyX + 1 - k + (if (k == 3) wag else 0), bodyY + 1 - k + e, b)
                 for (dy in 0 until bodyH) for (dx in 0 until bodyW) {
                     val edge = dy == 0 || dy == bodyH - 1 || dx == 0 || dx == bodyW - 1 || minOf(dy, bodyH - 1 - dy) + minOf(dx, bodyW - 1 - dx) == 2
-                    val corner = minOf(dy, bodyH - 1 - dy) + minOf(dx, bodyW - 1 - dx) < if (g.compact) 1 else 2
-                    if (!corner) set(bodyX + dx, bodyY + dy, if (g.compact) b * 7 / 10 else if (edge) b else coat)
+                    val corner = minOf(dy, bodyH - 1 - dy) + minOf(dx, bodyW - 1 - dx) < 2
+                    if (!corner) set(bodyX + dx, bodyY + dy, if (edge) b else coat)
                 }
-                if (!g.compact) for ((dx, dy) in SPECKLES) set(bodyX + dx, bodyY + dy, b)
-                val head = if (g.compact) SMALL_CAT_HEAD else CAT_HEAD
-                val hx = if (g.compact) 5 else 13
+                for ((dx, dy) in SPECKLES) set(bodyX + dx, bodyY + dy, b)
+                val head = CAT_HEAD
+                val hx = 13
                 // It nods a little after the body.
-                val hy = (if (g.compact) 3 else 7) - if (cos(a - 0.9) < 0) 1 else 0
-                // On a small matrix head and body are one shape: a dark line would cost a third of the cat.
-                if (!g.compact) for (dy in 0 until head.size) for (dx in -1..head[0].length) set(hx + dx, hy + dy, 0)
-                if (!g.compact) for (dx in 1..head[0].length - 2) { set(hx + dx, hy + head.size, 0); set(hx + dx, hy - 1, 0) }
+                val hy = 7 - if (cos(a - 0.9) < 0) 1 else 0
+                for (dy in 0 until head.size) for (dx in -1..head[0].length) set(hx + dx, hy + dy, 0)
+                for (dx in 1..head[0].length - 2) { set(hx + dx, hy + head.size, 0); set(hx + dx, hy - 1, 0) }
                 paint(head, hx, hy, m, b)
             }
         }
+    }
+
+    /** On a small matrix the cat is its face, before straight stripes that are always whole; light runs back along them. */
+    private fun MatrixCanvas.smallComet(m: MusicPulse, stripes: Int, rate: Int) {
+        val b = beat(m, 0.7)
+        val run = (m.t * rate * 4).toInt().mod(4)
+        for (k in 0 until stripes) for (x in 0..3) light(x, mid - (stripes - 1) + 2 * k, if (3 - x == run) b else b * 6 / 10)
+        paint(SMALL_CAT_HEAD, 5, 3 - if (cos(TAU * m.t * rate) < 0) 1 else 0, m, b)
     }
     private val SPECKLES = listOf(2 to 2, 4 to 5, 2 to 6)
 
@@ -159,18 +169,18 @@ internal object TrendEffects {
         ...######
         ....#####""")
     private val SMALL_SKULL = TrendKit.half("""
-        ..####
+        ...###
         .#####
         ######
-        #--###
-        #--###
-        ##-##-
-        .#####
-        ..#-#-""")
+        ######
+        #---##
+        #---##
+        ##--#-
+        .####-
+        ..####""")
     private val SMALL_JAW = TrendKit.half("""
         ..#-#-
-        .#####
-        ..####""")
+        ...###""")
 
     /** A skull that laughs: its jaw drops on the beat, on hinges either side of the teeth. */
     private val skull = festive(
@@ -183,18 +193,18 @@ internal object TrendEffects {
             canvas {
                 val b = beat(m, 0.55)
                 // The head goes back as the jaw drops.
-                val nod = (m.pulse * v["nod"] * if (g.compact) 1.3 else 1.8).roundToInt()
+                val nod = (m.pulse * v["nod"] * if (g.compact) 1.5 else 1.8).roundToInt()
                 val open = (m.pulse * v["jaw"] * if (g.compact) 2.2 else 4.0).roundToInt()
                 val x = mid - top[0].length / 2
                 val y = (if (g.compact) 1 else 2) - nod
                 val low = y + top.size + open
-                for (side in listOf(-1, 1)) for (hy in y + top.size - 2..low) if (open > 0) light(mid + side * if (g.compact) 4 else 6, hy, b)
+                for (side in listOf(-1, 1)) for (hy in y + top.size - 2..low) if (open > 0) light(mid + side * if (g.compact) 3 else 6, hy, b)
                 paint(jaw, x, low, m, b)
                 paint(top, x, y, m, b)
                 val eye = lv(m.pulse * 1.1)
-                if (eye > 20) for (side in listOf(-1, 1)) {
+                if (eye > if (g.compact) 140 else 20) for (side in listOf(-1, 1)) {
                     val ex = mid + side * if (g.compact) 3 else 5
-                    val ey = y + if (g.compact) 4 else 8
+                    val ey = y + if (g.compact) 5 else 8
                     when (v.int("eyes")) {
                         1 -> if (g.compact) light(ex, ey, eye) else for (dy in -1..1) for (dx in -1..1) if (dx == 0 || dy == 0) light(ex + dx, ey + dy, eye)
                         2 -> if (g.compact) { for (dy in -1..0) for (dx in 0..1) light(ex + side * dx, ey + dy, eye); light(ex, ey + 1, eye) } else {
@@ -287,38 +297,44 @@ internal object TrendEffects {
         .############
         ....#########
         .......######""")
+    /** Solid: its outline alone says what it is. */
     private val SMALL_SAUCER = TrendKit.half("""
         .....##
-        ....#oo
-        ....#oo
-        .######
+        .....##
+        ..#####
         #######
         ..#####""")
-    /** Its lamps under the hull: across from the middle, and down from its top. Large, small. */
+    /** Its lamps under the hull: across from the middle, and down from its top. */
     private val LAMPS = listOf(-10 to 9, -7 to 11, 0 to 12, 7 to 11, 10 to 9)
-    private val SMALL_LAMPS = listOf(-4 to 6, 0 to 7, 4 to 6)
 
     /** A flying saucer, and nothing else: it hovers, rocks from side to side, and the lamps under it light in turn. */
     private val ufo = festive(
         "trend-ufo", "Flying saucer", "A flying saucer hovers and rocks from side to side, the lamps under it lighting in turn, one on every beat",
         TREND, choice("lamps", "Lamps", listOf("Run round", "All together"), 0, MUSIC), pct("rock", "Rocks", 0.6f, MUSIC), pct("hover", "Hovers", 0.6f),
     ) { g, v ->
-        val ship = if (g.compact) SMALL_SAUCER else SAUCER;
         { m ->
-            canvas {
+            if (g.compact) canvas {
+                // Level, one stiff shape: it hovers, and rocks by the light moving from its one side to the other.
+                val y = 4 + (sin(m.t * PI / 2) * v["hover"] * 2).roundToInt()
+                val b = beat(m, 0.6)
+                val tilt = swing(m) * v["rock"]
+                paint(SMALL_SAUCER, 0, y, m, b)
+                for (dy in SMALL_SAUCER.indices) for (x in 0 until size) if (get(x, y + dy) > 0) set(x, y + dy, (b * (1 - 0.35 * maxOf(0.0, tilt * (x - mid) / mid))).roundToInt())
+                // The lamps are brighter LEDs of the hull.
+                listOf(2, mid, 10).forEachIndexed { k, x -> if (v.int("lamps") == 1 || m.clock % 3 == k) light(x, y + 3, 255) }
+            } else canvas {
                 val b = beat(m, 0.5)
                 val glass = lv(0.24 + 0.3 * m.pulse)
                 val tilt = swing(m) * v["rock"]
-                val y = mid - ship.size / 2 + (sin(m.t * PI / 2) * v["hover"] * if (g.compact) 1.4 else 2.6).roundToInt()
+                val y = mid - SAUCER.size / 2 + (sin(m.t * PI / 2) * v["hover"] * 2.6).roundToInt()
                 // Rocking: each column a little higher or lower than the one before.
-                // On a small matrix only the tips of the hull bend up and down: a slanted hull falls apart.
-                fun drop(dx: Int) = if (g.compact) (if (abs(dx) < 5 || abs(tilt) < 0.35) 0 else if (tilt * dx > 0) 1 else -1) else (tilt * dx / mid * 2.6).roundToInt()
-                ship.forEachIndexed { dy, row -> for (k in row.indices) if (row[k] != '.') light(k, y + dy + drop(k - mid), if (row[k] == '#') b else glass) }
-                val lamps = if (g.compact) SMALL_LAMPS else LAMPS
+                fun drop(dx: Int) = (tilt * dx / mid * 2.6).roundToInt()
+                SAUCER.forEachIndexed { dy, row -> for (k in row.indices) if (row[k] != '.') light(k, y + dy + drop(k - mid), if (row[k] == '#') b else glass) }
+                val lamps = LAMPS
                 lamps.forEachIndexed { k, (dx, dy) ->
                     val lit = v.int("lamps") == 1 || m.clock % lamps.size == k
                     val lamp = if (lit) lv(0.35 + 0.65 * m.pulse) else 60
-                    for (w in if (g.compact) 0..0 else 0..1) for (h in if (g.compact) 0..0 else 0..1) light(mid + dx + w - if (dx > 0 && !g.compact) 1 else 0, y + dy + h + drop(dx), lamp)
+                    for (w in 0..1) for (h in 0..1) light(mid + dx + w - if (dx > 0) 1 else 0, y + dy + h + drop(dx), lamp)
                 }
             }
         }

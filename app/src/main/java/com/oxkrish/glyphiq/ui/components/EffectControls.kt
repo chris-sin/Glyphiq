@@ -173,7 +173,8 @@ fun EffectSettingsCard(
     if (effect.defaultText != null) TextCard(values.text, onText, textFocus)
     if (effect is RingtoneEffect && effect.ownPicture) PictureCard(effect, values)
     // "React to music" itself always shows, so it can be switched back on.
-    val shown = effect.params.filter { p -> p.key == MusicSync.REACT.key || p in effect.shown(values) }
+    val surface = LocalMatrix.current
+    val shown = effect.params.filter { p -> p.fits(surface) && (p.key == MusicSync.REACT.key || p in effect.shown(values)) }
     val byCard = shown.filter { it.group !in hide && it.key !in hideKeys }.groupBy(BaseSettings::cardOf)
     var first = true
     for (card in BaseSettings.Card.entries) {

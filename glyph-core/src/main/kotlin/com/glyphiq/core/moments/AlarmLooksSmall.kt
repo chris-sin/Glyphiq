@@ -165,10 +165,15 @@ internal object AlarmLooksSmall {
     fun kitchenTimer(c: MatrixCanvas, t: Long, m: MomentFrame) {
         val n = m.num("steps", 8f).toInt()
         val step = (t % 2400 * n / 2400).toInt()
-        c.rimDots(n) { if (it <= step) FULL else m.shade(80) }
-        c.ball(7)
-        val notch = MatrixCanvas(c.surface).also { it.hand(step.toDouble() / n, 3) }
-        for (y in 0 until c.size) for (x in 0 until c.size) if (notch.get(x, y) > 0) c.set(x, y, m.shade(60))
+        c.circle(11, cy = 7)
+        c.rect(5, 0, 3, 1); c.light(6, 1, FULL)
+        fun hand(k: Int, brightness: Int) {
+            val (x, y) = pointOn(6.0, 7.0, if (n > 8) 4.0 else 3.0, k.toDouble() / n)
+            c.line(6, 7, x.roundToInt(), y.roundToInt(), brightness)
+        }
+        // Where the hand just was stays in a shade for a moment.
+        if (t > 150 && t % 2400 - step * 2400L / n < 100) hand(step - 1, m.shade(110))
+        hand(step, FULL)
     }
 
     fun edgePulse(c: MatrixCanvas, t: Long, m: MomentFrame) {

@@ -37,6 +37,7 @@ import com.glyphiq.core.ringtone.Festive.rays
 import com.glyphiq.core.ringtone.Festive.specks
 import com.glyphiq.core.ringtone.Festive.stick
 import com.glyphiq.core.ringtone.Festive.swing
+import com.glyphiq.core.ringtone.Festive.takeTurns
 import com.glyphiq.core.ringtone.Festive.t
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
 import com.glyphiq.core.ringtone.ParamGroup.MUSIC
@@ -236,24 +237,17 @@ object HolidayEffects {
     /** How wide a heart is at [dy] LEDs from its middle, for a heart [r] LEDs in half-width. */
     private fun inHeart(dx: Double, dy: Double, r: Double) = PathShape.heart(dx / r, dy / r) > 0
 
-    private val SMALL_HEARTS = listOf(
-        art("""
-            .##.##.
-            #######
-            #######
-            .#####.
-            ..###..
-            ...#..."""),
-        art("""
-            .##...##.
-            ####.####
-            #########
-            #########
-            .#######.
-            ..#####..
-            ...###...
-            ....#...."""),
-    )
+    private val SMALL_HEART = TrendKit.half("""
+        ...##..
+        ..#####
+        ..#####
+        ..#####
+        ...####
+        ....###
+        .....##
+        ......#""")
+    /** The arrow through [SMALL_HEART]: its point, then its feathers. */
+    private val SMALL_ARROW = listOf(10 to 1, 9 to 1, 10 to 2, 2 to 9, 1 to 10, 1 to 9, 2 to 10)
 
     /** An arrow that flies in and strikes the heart on every other beat. */
     private val arrow = festive(
@@ -261,11 +255,15 @@ object HolidayEffects {
         HOLIDAY, pct("beat", "Heartbeat", 0.6f, MUSIC), toggle("sparks", "Sparks when it strikes", true, LOOK),
     ) { g, v ->
         { m ->
-            canvas {
+            if (g.compact) canvas {
+                val b = beat(m, 1 - 0.75 * v["beat"])
+                paint(SMALL_HEART, 0, 3, m, b)
+                // Struck on one beat, whole again three later; with sparks the arrow stays bright while the heart dims.
+                if (wrap(m.t, 4.0) >= 1) for ((x, y) in SMALL_ARROW) light(x, y, if (v.flag("sparks")) 255 else b)
+            } else canvas {
                 val b = beat(m)
                 val grown = m.pulse * v["beat"]
-                if (g.compact) paintAt(SMALL_HEARTS[if (grown > 0.3) 1 else 0], mid, mid, m)
-                else leds(b) { dx, dy -> inHeart(dx.toDouble(), dy - 0.5, 7.2 + 1.9 * grown) }
+                leds(b) { dx, dy -> inHeart(dx.toDouble(), dy - 0.5, 7.2 + 1.9 * grown) }
                 // In flight on the off beat; it strikes as the next one lands, and stays a while.
                 val two = wrap(m.t, 2.0)
                 val far = g.r * 2.4
@@ -277,13 +275,13 @@ object HolidayEffects {
                     while (r <= tip) {
                         val (x, y) = at(r)
                         // Hidden inside the heart, with a dark LED round the shaft where it comes out.
-                        val inside = if (g.compact) get(x, y) > 0 else inHeart(x - g.c, y - g.c - 0.5, 7.2 + 1.9 * grown)
+                        val inside = inHeart(x - g.c, y - g.c - 0.5, 7.2 + 1.9 * grown)
                         if (!inside) light(x, y, 255)
                         r += 0.4
                     }
-                    for (k in 1..(if (g.compact) 1 else 3)) for (s in intArrayOf(-1, 1)) {
+                    for (k in 1..3) for (s in intArrayOf(-1, 1)) {
                         at(tip - k, s * k.toDouble()).let { (x, y) -> light(x, y, 255) } // the head
-                        at(-tip + 2 - k, s * (if (g.compact) 1.0 else 1.6)).let { (x, y) -> light(x, y, b) } // the feathers
+                        at(-tip + 2 - k, s * 1.6).let { (x, y) -> light(x, y, b) } // the feathers
                     }
                 }
                 if (v.flag("sparks") && two < 0.6) rays(g.c, g.c, 10, g.r * (0.85 + 0.2 * two), g.r * (0.95 + 0.25 * two), lv(m.pulse.toDouble()), 0.3)
@@ -533,6 +531,19 @@ object HolidayEffects {
 
     // ------------------------------------------------------------------ Easter
 
+    private val SMALL_EGG = TrendKit.half("""
+        .....##
+        ....###
+        ...####
+        ...####
+        ..#####
+        ..#####
+        ..#####
+        ..#####
+        ..#####
+        ...####
+        ....###""")
+
     /** A painted egg rocking on the beat; its stripes, zigzags and dots light with the bands. */
     private val egg = festive(
         "easter-egg", "Easter egg", "Easter: a painted egg rocks to the beat, each stripe of its pattern lit by a part of the music",
@@ -546,12 +557,19 @@ object HolidayEffects {
             // It rocks on its round end: the foot rolls, the top swings.
             val ca = cos(a); val sa = sin(a)
             val h = g.r * 0.97
-            val rows = if (g.compact) 3 else 5
+            val rows = 5
             fun half(y: Double): Double { // half the egg's width at height y (-1 top .. 1 foot)
                 if (abs(y) >= 1) return -1.0
                 return kotlin.math.sqrt(1 - y * y) * (0.74 + 0.1 * y)
             }
-            canvas {
+            if (g.compact) canvas {
+                // A solid egg rocking as a whole; the paint is a shade darker.
+                val x0 = (swing(m) * v["rock"] * 1.2).roundToInt()
+                SMALL_EGG.forEachIndexed { y, row -> row.forEachIndexed { x, c ->
+                    val painted = when (pattern) { 0 -> y == 4 || y == 7; 1 -> (y == 3 || y == 5 || y == 7) && (x + y / 2) % 2 == 0 && c == '#' && x in 3..9; else -> y == 2 || y == 5 || y == 8 }
+                    if (c == '#') light(x + x0, y + 1, if (painted) MID else beat(m, 0.6))
+                } }
+            } else canvas {
                 for (y in 0 until size) for (x in 0 until size) {
                     val dx = x - g.c - a * g.r; val dy = y - g.c
                     val ex = dx * ca + dy * sa; val ey = -dx * sa + dy * ca
@@ -559,26 +577,14 @@ object HolidayEffects {
                     if (!inside(ex, ey)) continue
                     if (!inside(ex - 1, ey) || !inside(ex + 1, ey) || !inside(ex, ey - 1) || !inside(ex, ey + 1)) { light(x, y, beat(m)); continue }
                     if (!inside(ex - 2, ey) || !inside(ex + 2, ey)) continue // a dark LED inside the shell
-                    if (g.compact) {
-                        // Three stripes, each on rows of its own.
-                        val row = y - mid; val k = (row + 4).floorDiv(3)
-                        // A zigzag or a band round the middle, dots or a band above and below; never two dots over a line, which is a face.
-                        val lit = when {
-                            k == 1 -> row == if (pattern % 2 == 0) (if (x % 2 == 0) 0 else -1) else 0
-                            pattern % 3 == 2 -> row == -3 + 3 * k
-                            else -> row == -3 + 3 * k && x % 2 == 0
-                        }
-                        if (lit && abs(row) < 5) light(x, y, lv(0.35 + 0.3 * bandAt(m.bands, 1 - k.coerceIn(0, 2) / 2.0) + 0.35 * m.pulse))
-                        continue
-                    }
                     val step = 2 * h / rows
                     val k = floor((ey + h) / step).toInt().coerceIn(0, rows - 1)
                     val into = ey + h - (k + 0.5) * step // LEDs from the stripe's middle
                     val zig = abs(wrap(ex, 4.0) - 2) - 1
                     val on = when ((k + pattern) % 3) {
                         0 -> abs(into - zig) < 0.6
-                        1 -> abs(into) < 0.8 && wrap(ex + 0.5, 3.0) < (if (g.compact) 1.0 else 1.6)
-                        else -> abs(into) < if (g.compact) 0.5 else 1.0
+                        1 -> abs(into) < 0.8 && wrap(ex + 0.5, 3.0) < 1.6
+                        else -> abs(into) < 1.0
                     }
                     if (on) light(x, y, lv(0.3 + 0.35 * bandAt(m.bands, 1 - k / (rows - 1.0)) + 0.35 * m.pulse))
                 }
@@ -906,18 +912,19 @@ object HolidayEffects {
         ..#..
         .###.
         #####""")
-    private val SMALL_PUMPKIN = art("""
-        ......o......
-        .....oo......
-        ..#########..
-        .#.........#.
-        #...........#
-        #...........#
-        #...........#
-        #...........#
-        #...........#
-        .#.........#.
-        ..#########..""")
+    /** A solid pumpkin, its face dark: `e` is where the candle shows, `t` the teeth, dark too while the grin is open. */
+    private val SMALL_PUMPKIN = TrendKit.half("""
+        ......o
+        .....oo
+        ..#####
+        .######
+        ###e###
+        ##eee##
+        #######
+        #e#####
+        ##eeeee
+        .##t#t#
+        ..#####""")
 
     /** A jack-o'-lantern lit from inside: the candle flickers, the grin opens with the bass. */
     private val pumpkin = festive(
@@ -931,11 +938,12 @@ object HolidayEffects {
             canvas {
                 val rind = beat(m, 0.3) * 2 / 3
                 if (g.compact) {
-                    paint(SMALL_PUMPKIN, 0, 1, m, rind)
-                    for (s in intArrayOf(-1, 1)) { rect(mid + s * 3 - 1, 6, 3, 1, glow); light(mid + s * 3, 5, glow) }
-                    val open = if (m.bass * v["grin"] > 0.3f) 1 else 0
-                    for (dx in -3..3) for (k in 0..open) light(mid + dx, 8 + k + if (abs(dx) == 3) -open else 0, glow)
-                    if (open == 1) light(mid, 8, 0).also { cut(mid, 8) }
+                    val solid = beat(m, 0.6)
+                    val ember = (110 * v["flicker"] * hash01(m.frame / 9, 3)).roundToInt()
+                    val grins = max(m.bass, m.pulse) * v["grin"] > 0.25f
+                    SMALL_PUMPKIN.forEachIndexed { y, row -> row.forEachIndexed { x, c ->
+                        when (c) { '#' -> light(x, y + 1, solid); 'o' -> light(x, y + 1, MID); 'e' -> light(x, y + 1, ember); 't' -> light(x, y + 1, if (grins) ember else solid) }
+                    } }
                 } else {
                     paint(PUMPKIN, 0, 2, m, rind)
                     paint(PUMPKIN_EYE, 5, 9, m, glow); paint(PUMPKIN_EYE, 15, 9, m, glow)
@@ -1002,17 +1010,25 @@ object HolidayEffects {
             ##...#...##
             #.........#"""),
     )
+    /** One big bat, as wide as the matrix: wings up, wings down. */
     private val SMALL_BAT = listOf(
-        art("""
-            #.....#
-            ##.#.##
-            .#####.
-            ...#..."""),
-        art("""
-            ..#.#..
-            .#####.
-            ##.#.##
-            #.....#"""),
+        TrendKit.half("""
+            .#.....
+            ##...#.
+            ###..##
+            #######
+            #.#####
+            ..#.###
+            ......#"""),
+        TrendKit.half("""
+            .......
+            .....#.
+            ..#..##
+            .######
+            #######
+            ##.####
+            .#..###
+            .#....#"""),
     )
 
     /** Bats crossing a full moon, a wing beat on every beat. */
@@ -1024,19 +1040,24 @@ object HolidayEffects {
         var far = 0.0;
         { m ->
             far += g.s(0.06 + 0.1 * m.energy + 0.25 * m.pulse)
-            canvas {
+            if (g.compact) canvas {
+                // One at a time, each from its own side; the moon shows while they change over.
+                val turn = takeTurns(m, n)
+                if (v.flag("moon") && turn.away != 0) ball(7, MID)
+                val (dx, dy) = listOf(1 to 0, -1 to 0, 0 to -1)[turn.who]
+                paint(SMALL_BAT[if (m.phase < 0.36f) 0 else 1], dx * turn.away, 3 + dy * turn.away, m, beat(m, 0.6))
+            } else canvas {
                 val moon = v.flag("moon")
-                if (moon) if (g.compact) ball(11, beat(m, 0.4) * 3 / 5) else {
+                if (moon) {
                     ball(21, beat(m, 0.35) / 2)
                     for ((x, y, d) in listOf(Triple(8, 7, 3), Triple(16, 14, 5), Triple(9, 17, 3))) ball(d, beat(m, 0.35) * 3 / 4, x, y)
                 }
                 for (k in 0 until n) {
-                    val pics = if (g.compact) SMALL_BAT else BAT
                     val room = g.n + 14.0
                     val x = (wrap(far * (if (k == 1) -0.8 else 1.0) + k * room / n + (if (k == 1) 6 else 0), room) - 7).roundToInt()
                     val half = (m.phase * 2).toInt() // wings down on the beat, up between
-                    val y = (if (g.compact) (if (n == 3) intArrayOf(2, 6, 10) else intArrayOf(4, 9, 0))[k] else intArrayOf(12, 5, 19)[k]) + if (half == 0) -1 else 0
-                    val pic = pics[if (half == 0) 1 else 0]
+                    val y = intArrayOf(12, 5, 19)[k] + if (half == 0) -1 else 0
+                    val pic = BAT[if (half == 0) 1 else 0]
                     // Over the moon a bat is a dark shape; off it, a lit one.
                     pic.forEachIndexed { dy, row -> row.forEachIndexed { dx, c ->
                         if (c == '#') { val px = x + dx - row.length / 2; val py = y + dy - pic.size / 2; if (moon && get(px, py) > 0) cut(px, py) else light(px, py, beat(m, 0.5)) }
@@ -1962,36 +1983,44 @@ object HolidayEffects {
         ..######-######..
         ..#############..
         ...###########...""")
-    /** The hat's three rows sit on a whole head: its top shows when the hat is off. */
-    private val SMALL_SNOWMAN = art("""
-        ....ooo....
-        ....ooo....
-        ..ooooooo..
-        ...#####...
-        ...#-#-#...
-        ...#####...
-        ....ooo....
-        ..#######..
-        oo###-###oo
-        ..###-###..
-        ...#####...""")
+    /** The hat's three rows sit on a whole head; hat and head lean together over a body that stays. */
+    private val SMALL_SNOWMAN = TrendKit.half("""
+        ....ooo
+        ....ooo
+        ..ooooo
+        ...####
+        ...#-##
+        ...####
+        ....###
+        ..#####
+        .######
+        .#####-
+        .######
+        ..#####""")
 
     /** A snowman bopping under his hat while the snow comes down. */
     private val snowman = festive(
         "christmas-snowman", "Snowman", "Christmas: a snowman bops to the beat and tips his hat while snow swirls down",
         HOLIDAY, pct("dance", "Dance", 0.6f, MUSIC), pct("snow", "Snow", 0.6f),
     ) { g, v ->
-        val pic = if (g.compact) SMALL_SNOWMAN else SNOWMAN
-        val snow = Falling(((if (g.compact) 9 else 34) * v["snow"]).roundToInt(), g.n)
-        val hatRows = if (g.compact) 3 else 4;
+        val pic = SNOWMAN
+        val snow = Falling((34 * v["snow"]).roundToInt(), g.n)
+        val hatRows = 4
+        var fallen = 0.0;
         { m ->
             snow.step(g.s(0.07 + 0.08 * m.energy + 0.08 * m.pulse), g.s(0.03) * swing(m))
-            canvas {
+            if (g.compact) canvas {
+                val lean = (swing(m) * v["dance"] * 1.2).roundToInt()
+                SMALL_SNOWMAN.forEachIndexed { y, row -> paint(listOf(row), if (y < 7) lean else 0, y, m, beat(m, 0.6)) }
+                // Now and then one flake down either side, always clear of him.
+                fallen += (0.04 + 0.04 * m.energy) * v["snow"]
+                if (v["snow"] > 0) for ((k, x) in intArrayOf(0, size - 1).withIndex()) light(x, 4 + wrap(fallen + k * 5, 10.0).toInt().let { if (it < 4) it else size }, MID)
+            } else canvas {
                 snow.forEach { i, x, y -> light(x, y, if (i % 2 == 0) MID + 30 else MID / 2 + 12) }
                 val x = mid - pic[0].length / 2
-                val lean = swing(m) * v["dance"] * if (g.compact) 1.2 else 2.4
+                val lean = swing(m) * v["dance"] * 2.4
                 val tip = if (hop(m) * v["dance"] > 0.45) 1 else 0
-                val top = if (g.compact) 1 else 4
+                val top = 4
                 pic.forEachIndexed { k, row ->
                     // He leans from the waist: the higher, the further; the hat jumps between beats.
                     val dx = (lean * (1 - k / (pic.size - 1.0))).roundToInt()
@@ -2000,7 +2029,7 @@ object HolidayEffects {
                     cut(x + dx + first - 1, y, last - first + 3)
                     paint(listOf(row), x + dx, y, m, beat(m, 0.5))
                 }
-                rect(0, g.last - (if (g.compact) 0 else 2), size, if (g.compact) 1 else 3, MID)
+                rect(0, g.last - 2, size, 3, MID)
             }
         }
     }

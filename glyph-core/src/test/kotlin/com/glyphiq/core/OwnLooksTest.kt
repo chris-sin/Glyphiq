@@ -55,7 +55,7 @@ class OwnLooksTest(phone: String) : OnEveryPhone(phone) {
         val bad = mutableListOf<String>()
         for ((e, look) in own) {
             val base = play(e, look, look.defaults()).second
-            for (p in look.params) if (p.key !in Ignored && base == play(e, look, look.defaults().with(p.key, other(p))).second) bad += "${e.id} ${look.id}: ${p.key}"
+            for (p in look.params) if (p.key !in Ignored && p.fits(surface) && base == play(e, look, look.defaults().with(p.key, other(p))).second) bad += "${e.id} ${look.id}: ${p.key}"
         }
         assertTrue("settings that do nothing:\n" + bad.joinToString("\n"), bad.isEmpty())
     }

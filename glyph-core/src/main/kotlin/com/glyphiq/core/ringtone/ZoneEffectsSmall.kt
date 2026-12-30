@@ -146,29 +146,27 @@ internal object ZoneLayoutsSmall {
     /** [r], [a] in polar coordinates as the nearest LED. */
     private fun led(r: Double, a: Double) = (r * cos(a)).roundToInt() to (r * sin(a)).roundToInt()
 
-    /**
-     * Arms winding out of a big round kick core, dark sky between, thinner to the tips, where Hypno eye
-     * has lines round a dot and Pinwheel eye loose blades. Bass runs along their inner half, treble to the tips, and only a hit
-     * reaches the tips.
-     */
+    /** Thin arms winding out of a single LED: bass runs along their inner half, treble to the tips. */
     fun dotGalaxy(p: ZonePlan, v: EffectValues, turn: Double) = with(p) {
-        // One fewer than set: two arms fall evenly on the grid, three crowd it; set to two they are short and broad. Never four: bent
-        // they read as another sign.
-        val broad = v.int("arms") == 2
-        val arms = when (v.int("arms")) { 2, 3 -> 2; 4 -> 3; else -> 5 }
-        val climb = (if (broad) 1.7 else 1.2) * (arms / 2.0).pow(0.9) * (0.85 / v["twist"]).pow(0.5) // LEDs outwards per radian
-        rest = 0.5f
-        rise = 0.18f // out to the tips within four frames of a hit
-        for ((x, y) in each()) {
-            val r = hypot(x.toDouble(), y.toDouble())
-            if (r <= 2.3) { put(x, y, Heard.KICK, 0.03 + 0.05 * r); continue }
-            val lean = r / hypot(r, climb) // from a distance along the radius to one across the arm
-            for (arm in 0 until 2 * arms) { // each arm may pass an angle twice
-                val spine = 2 + climb * (wrap(0.3 + turn + 2 * PI * arm / arms - atan2(y.toDouble(), x.toDouble()), 2 * PI) + if (arm < arms) 0.0 else 2 * PI)
-                if (spine < 6.9 && abs(r - spine) * lean <= (if (broad) 1.2 else 0.85) - 0.055 * (spine - 2)) {
-                    val t = (spine - 2) / 4.9
-                    put(x, y, if (t < 0.55) Heard(0.0, 0.45) else Heard(0.45, 1.0), 0.05 + 0.7 * t)
+        // Two long arms; with more, each is shorter wound, or they would touch.
+        val arms = when (v.int("arms")) { in 0..2 -> 1; 3 -> 2; else -> 3 }
+        val wind = 0.62 * (v["twist"] / 0.85).coerceIn(0.4, 1.2) * if (arms == 3) 0.6 else 1.0
+        rest = 1f // lit is fully lit, as on the big matrix
+        put(0, 0, Heard.KICK, 0.0)
+        repeat(arms) { arm ->
+            val path = ArrayList<Pair<Int, Int>>()
+            for (i in 0..400) {
+                val t = i / 400.0
+                val next = led(1.9 + 4.3 * t, turn + 2 * PI * (arm.toDouble() / arms - t * wind))
+                if (next != path.lastOrNull()) {
+                    // Cuts corners, so the line is one LED wide.
+                    if (path.size > 1 && path[path.size - 2].let { max(abs(it.first - next.first), abs(it.second - next.second)) } <= 1) path.removeLast()
+                    path += next
                 }
+            }
+            path.forEachIndexed { i, (x, y) ->
+                val t = i / (path.size - 1.0)
+                put(x, y, if (t < 0.5) Heard(0.0, 0.45) else Heard(0.45, 1.0), reach(t.pow(0.7)))
             }
         }
     }

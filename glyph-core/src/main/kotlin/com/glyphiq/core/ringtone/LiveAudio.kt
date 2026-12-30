@@ -26,7 +26,8 @@ import kotlin.math.sqrt
  *
  * Pure and deterministic: the same captures at the same times give the same frames.
  */
-class LiveAudioAnalyzer(private val bandCount: Int = AudioAnalysis.BANDS) {
+class LiveAudioAnalyzer {
+    private val bandCount = AudioAnalysis.BANDS
 
     private val target = FloatArray(bandCount)
     private val bands = FloatArray(bandCount)

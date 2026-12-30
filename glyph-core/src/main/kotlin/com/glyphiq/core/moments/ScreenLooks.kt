@@ -30,6 +30,7 @@ import com.glyphiq.core.render.window
 import com.glyphiq.core.render.wrap
 import com.glyphiq.core.ringtone.EffectParam
 import com.glyphiq.core.ringtone.ParamGroup.LOOK
+import com.glyphiq.core.ringtone.TrendKit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -146,26 +147,94 @@ internal object ScreenLooks {
         c.sunOverSea(cy, m.num("rays", 8f).toInt(), 2.5 * smooth(window(t, 900, 1700)), t, m)
     }
 
+    /** The flower as it opens, whole drawings: a bud, then three, five and seven petals. */
+    private val LOTUS by lazy { listOf(
+        TrendKit.half("""
+            ............#
+            ...........##
+            ...........##
+            ..........###
+            ..........###
+            .........####
+            .........####
+            .........####
+            .........####
+            ........#.###
+            ........#.###
+            ........##.##
+            ........##.##
+            ........###.#
+            .........##.#
+            ........##...
+            ........#####"""),
+        TrendKit.half("""
+            ............#
+            ...........##
+            ...........##
+            ......#...###
+            .....###..###
+            .....###.####
+            .....###.####
+            .....###.####
+            .....###.####
+            .....####.###
+            ......###.###
+            ......####.##
+            .......###.##
+            ........###.#
+            .........##.#
+            ......####...
+            ........#####"""),
+        TrendKit.half("""
+            ............#
+            ...........##
+            ...........##
+            ......#...###
+            .....###..###
+            .....###.####
+            .....###.####
+            .#...###.####
+            .##..###.####
+            .###.####.###
+            .####.###.###
+            ..###.####.##
+            ..####.###.##
+            ...####.###.#
+            ....####.##.#
+            ......####...
+            ........#####"""),
+        TrendKit.half("""
+            ............#
+            ...........##
+            ...........##
+            ......#...###
+            .....###..###
+            .....###.####
+            .....###.####
+            .#...###.####
+            .##..###.####
+            .###.####.###
+            .####.###.###
+            ..###.####.##
+            ..####.###.##
+            ...####.###.#
+            ....####.##.#
+            .##...####...
+            ..###...#####
+            ....###......"""),
+    ) }
+
     val lotus = own(
         "lotus", "Lotus", "Petals fan open from the bottom like a lotus waking", MomentSection.UNLOCK, 2200,
-        EffectParam("petals", "Petals", 3f, 7f, 5f, 1f),
+        EffectParam("petals", "Petals", 3f, 7f, 5f, 2f),
         small = ScreenLooksSmall::lotus,
     ) { c, t, m ->
-        val n = m.num("petals", 5f).toInt()
-        val open = easeOut(window(t, 100, 1500))
-        val spread = 0.06 + 0.32 * open
-        for (i in 0 until n) {
-            val a = if (n == 1) 0.0 else -spread + 2 * spread * i / (n - 1)
-            val len = 6.5 + 2.5 * (1 - abs(a) / 0.4)
-            c.outline(FULL) { u, v ->
-                val dx = u - 12; val dy = v - 18
-                val along = -dy * cos(2 * PI * a) + dx * sin(2 * PI * a)
-                val across = dx * cos(2 * PI * a) + dy * sin(2 * PI * a)
-                along in 0.0..len && abs(across) <= 1.8 * sin(PI * along / len)
-            }
-        }
-        c.stroke(5.0, 19.0, 19.0, 19.0, FULL)
-        c.area(m.shade(50)) { _, v -> v > 19.6 }
+        val open = minOf((m.num("petals", 5f).toInt() - 1) / 2, (t / 450).toInt()).coerceIn(LOTUS.indices)
+        // New petals come up in a shade first.
+        val fresh = open > 0 && t < open * 450 + 130
+        LOTUS[open].forEachIndexed { y, row -> row.forEachIndexed { x, ch ->
+            if (ch == '#') c.dot(x.toDouble(), y + 5.0, 0.5, if (fresh && LOTUS[open - 1].getOrNull(y)?.get(x) != '#') m.shade(110) else FULL)
+        } }
     }
 
     val curtainOpen = own(
@@ -327,13 +396,13 @@ internal object ScreenLooks {
             val (x, y) = pointOn(12.0, 12.0, r, a.toDouble() / arms + k * 0.04 + q * 0.6)
             c.dot(x, y, 0.5 + 0.3 * (1 - q), FULL)
         }
-        c.dot(12.0, 12.0, 1.4 * smooth(window(t, 700, 1300)), FULL)
+        if (t in 700..1700) c.dot(12.0, 12.0, 0.5, FULL) // one dot is left, then it goes out too; any wider it was a plus
         c.rim(m.shade(60))
     }
 
     val fold = own(
         "fold", "Fold", "The circle folds in half, then in half again, and is gone", MomentSection.LOCK, 1800,
-        EffectParam.toggle("crease", "Crease first", true, LOOK),
+        EffectParam.toggle("crease", "Crease first", true, LOOK).onBigOnly(),
         small = ScreenLooksSmall::fold,
     ) { c, t, m ->
         val start = if (m.flag("crease")) 350L else 0L

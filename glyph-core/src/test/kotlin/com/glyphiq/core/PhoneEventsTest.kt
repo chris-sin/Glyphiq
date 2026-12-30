@@ -34,7 +34,7 @@ class PhoneEventsTest(phone: String) : OnEveryPhone(phone) {
         val m = PhoneEvent.UNLOCK.moment()
         for (t in listOf(400L, 1200L, 2000L)) {
             val frames = MomentLooks.all.associate { it.id to MomentScene(it, it.defaults(), m, surface).render(surface, t) } +
-                VolumeLooks.all.filter { surface.compact || !it.smooth }.associate { // a smooth edge has soft sides
+                VolumeLooks.all.filter { if (surface.compact) it.id != "vinyl" else !it.smooth }.associate { // a smooth edge has soft sides, the small record its grooves
                     "volume ${it.id}" to VolumeScene(0.4f, it).render(surface, t) }
             for ((id, f) in frames) {
                 val shapes = shapes(f.toIntArray())
