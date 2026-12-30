@@ -38,7 +38,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.glyphiq.core.debug.PatternKind
 import com.glyphiq.core.debug.PatternSpec
 import com.glyphiq.core.debug.TestPattern
@@ -97,7 +100,9 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
 
     // One loop: render the pattern, preview it and (if sending) push changed frames at the chosen rate.
     val currentSpec by rememberUpdatedState(spec)
-    LaunchedEffect(surface, sending, fps, fullScale) {
+    // Only while on screen; back on it, the pattern is sent again (leaving gave the matrix back).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(surface, sending, fps, fullScale) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         val start = SystemClock.uptimeMillis()
         var last: IntArray? = null
         var count = 0
@@ -118,7 +123,7 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
             }
             delay((1000 / fps).toLong().coerceAtLeast(1))
         }
-    }
+    } }
     LaunchedEffect(sending) { if (!sending) glyph.clearGlyphs() }
 
     val cursorCh = spec.y * n + spec.x
@@ -175,110 +180,15 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
             }
         }
 
-        SectionCard("Pattern", Modifier.settingsTarget(pane)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (k in PatternKind.entries) {
-                    FilterChip(selected = spec.kind == k, onClick = { spec = spec.copy(kind = k) }, label = { Text(k.label) })
-                }
-            }
-            InfoNote(spec.kind.help)
-        }
+        PatternSection(spec, { spec = it }, Modifier.settingsTarget(pane))
 
-        SectionCard("Level", trailing = {
-            OutlinedButton(onClick = { spec = PatternSpec(kind = spec.kind, x = spec.x, y = spec.y) }) { Text("Reset all") }
-        }) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DefaultSlider(
-                    "Level", spec.level, 1f, 0f..1f,
-                    "${(spec.level * fullScale).roundToInt()} raw · ${(spec.level * 100).roundToInt()} %",
-                    { spec = spec.copy(level = it) },
-                )
-                DefaultSlider(
-                    "Floor (dark parts)", spec.floor, 0f, 0f..0.5f,
-                    "${(spec.floor * fullScale).roundToInt()} raw",
-                    { spec = spec.copy(floor = it.coerceAtMost(spec.level)) },
-                )
-                DefaultSlider(
-                    "Gamma", spec.gamma, 1f, 0.2f..4f, "%.2f".format(spec.gamma),
-                    { spec = spec.copy(gamma = it) },
-                )
-                DefaultSlider(
-                    "Steps", spec.steps.toFloat(), 8f, 2f..n.toFloat(), "${spec.steps}",
-                    { spec = spec.copy(steps = it.roundToInt()) }, step = 1f,
-                )
-            }
-            InfoNote(
-                "Values are raw SDK units: level × full scale. Gamma bends the pattern before the level " +
-                    "(below 1 brightens the lows).",
-            )
-        }
+        LevelSection(spec, { spec = it }, n, glyph.fullScale)
 
-        SectionCard("Position and orientation") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DefaultSlider("X", spec.x.toFloat(), (n / 2).toFloat(), 0f..(n - 1f), "${spec.x}", { spec = spec.copy(x = it.roundToInt()) }, step = 1f)
-                DefaultSlider("Y", spec.y.toFloat(), (n / 2).toFloat(), 0f..(n - 1f), "${spec.y}", { spec = spec.copy(y = it.roundToInt()) }, step = 1f)
-                Text("Rotate", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (r in listOf(0, 90, 180, 270)) {
-                        FilterChip(selected = spec.rotate == r, onClick = { spec = spec.copy(rotate = r) }, label = { Text("$r°") })
-                    }
-                }
-            }
-            TileDivider()
-            SwitchRow("Mirror", "Flip left and right", spec.mirror, true) { spec = spec.copy(mirror = it) }
-            TileDivider()
-            SwitchRow("Invert", "Swap lit and dark", spec.invert, true) { spec = spec.copy(invert = it) }
-            InfoNote("Tap or drag on the preview to move X and Y. Channel = y × $n + x, the index in the SDK's int array.")
-        }
+        PositionSection(spec, { spec = it }, n)
 
-        SectionCard("Motion and timing") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DefaultSlider(
-                    "Pattern speed", spec.speed, 4f, 0.5f..30f, "%.1f steps/s".format(spec.speed),
-                    { spec = spec.copy(speed = it) },
-                )
-                DefaultSlider(
-                    "Blink", spec.blinkHz, 0f, 0f..10f,
-                    if (spec.blinkHz == 0f) "Off" else "%.1f Hz".format(spec.blinkHz),
-                    { spec = spec.copy(blinkHz = (it * 2).roundToInt() / 2f) }, step = 0.5f,
-                )
-                DefaultSlider(
-                    "Send rate", fps, 30f, 1f..60f, "${fps.roundToInt()} fps",
-                    { fps = it.roundToInt().toFloat() }, step = 1f,
-                )
-            }
-            InfoNote(
-                "Only changed frames are sent, so a still pattern sends nothing after its first frame. " +
-                    "Blinking faster than 3 Hz can trigger photosensitive reactions: keep it brief.",
-            )
-        }
+        TimingSection(spec, { spec = it }, fps, { fps = it })
 
-        SectionCard("Full scale") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("$fullScale", style = MaterialTheme.typography.headlineMedium)
-                val sdkMax = log2(GlyphBrightness.SDK_MAX.toFloat())
-                DefaultSlider(
-                    label = "Raw value for full brightness (log)",
-                    value = log2(fullScale.toFloat().coerceAtLeast(1f)),
-                    default = sdkMax,
-                    range = 0f..20f,
-                    valueText = if (fullScale == GlyphBrightness.SDK_MAX) "SDK default" else "$fullScale",
-                    onChange = { v ->
-                        glyph.applyFullScale(if (v == sdkMax) GlyphBrightness.SDK_MAX else 2f.pow(v).roundToInt().coerceIn(1, GlyphBrightness.CALIBRATION_MAX))
-                    },
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (v in FULL_SCALES) {
-                        FilterChip(selected = fullScale == v, onClick = { glyph.applyFullScale(v) }, label = { Text("$v") })
-                    }
-                }
-            }
-            InfoNote(
-                "4095 is what the SDK itself sends for full brightness, and what ringtones use. Pick Compare halves, " +
-                    "then raise this until both halves look the same. Values above 4095 may overdrive the LEDs: " +
-                    "measure, don't keep them. Applies to scenes too until the app closes.",
-            )
-        }
+        FullScaleSection(glyph)
 
         SectionLabel("Output")
         GroupPanel {
@@ -304,34 +214,164 @@ fun DeveloperScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame
         }
         if (tooBig) TooBigNote(glyph.profile, glyph.phone) { tooBig = false }
 
-        SectionCard("Device") {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val p = glyph.profile
-                for ((k, v) in listOf(
-                    "Connection" to when (val s = glyph.status) {
-                        is DeviceStatus.Connected -> "Connected"
-                        is DeviceStatus.Failed -> "Failed · ${s.reason}"
-                        DeviceStatus.Connecting -> "Connecting"
-                        DeviceStatus.PreviewOnly -> "Not a Nothing phone"
-                    },
-                    "Profile" to "${p.displayName} (${p.id})",
-                    "Build.DEVICE" to Build.DEVICE,
-                    "Model" to "${Build.MANUFACTURER} ${Build.MODEL}",
-                    "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
-                    "Matrix" to "$n × $n, LED radius ${surface.ledRadius}",
-                    "Channels" to "${surface.channelCount} in the array, ${surface.leds.size} LEDs",
-                    "Profile full scale" to "${p.hardwareMaxBrightness}",
-                    "Measured max (Phone (3))" to "${GlyphBrightness.PHONE_3_MEASURED_MAX}",
-                    "Background lights" to when {
-                        liveOn.running -> "Music visualizer"
-                        showOn -> "Animation"
-                        else -> "None"
-                    },
-                )) {
-                    Row(Modifier.fillMaxWidth()) {
-                        Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        Text(v, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        DeviceSection(glyph, background = if (liveOn.running) "Music visualizer" else if (showOn) "Animation" else "None")
+    }
+}
+
+/** Which test pattern. */
+@Composable
+private fun PatternSection(spec: PatternSpec, onSpec: (PatternSpec) -> Unit, modifier: Modifier) {
+    SectionCard("Pattern", modifier) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (k in PatternKind.entries) {
+                FilterChip(selected = spec.kind == k, onClick = { onSpec(spec.copy(kind = k)) }, label = { Text(k.label) })
+            }
+        }
+        InfoNote(spec.kind.help)
+    }
+}
+
+/** How bright, and in how many steps. */
+@Composable
+private fun LevelSection(spec: PatternSpec, onSpec: (PatternSpec) -> Unit, n: Int, fullScale: Int) {
+    SectionCard("Level", trailing = {
+        OutlinedButton(onClick = { onSpec(PatternSpec(kind = spec.kind, x = spec.x, y = spec.y)) }) { Text("Reset all") }
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DefaultSlider(
+                "Level", spec.level, 1f, 0f..1f,
+                "${(spec.level * fullScale).roundToInt()} raw · ${(spec.level * 100).roundToInt()} %",
+                { onSpec(spec.copy(level = it)) },
+            )
+            DefaultSlider(
+                "Floor (dark parts)", spec.floor, 0f, 0f..0.5f,
+                "${(spec.floor * fullScale).roundToInt()} raw",
+                { onSpec(spec.copy(floor = it.coerceAtMost(spec.level))) },
+            )
+            DefaultSlider(
+                "Gamma", spec.gamma, 1f, 0.2f..4f, "%.2f".format(spec.gamma),
+                { onSpec(spec.copy(gamma = it)) },
+            )
+            DefaultSlider(
+                "Steps", spec.steps.toFloat(), 8f, 2f..n.toFloat(), "${spec.steps}",
+                { onSpec(spec.copy(steps = it.roundToInt())) }, step = 1f,
+            )
+        }
+        InfoNote(
+            "Values are raw SDK units: level × full scale. Gamma bends the pattern before the level " +
+                "(below 1 brightens the lows).",
+        )
+    }
+}
+
+/** Where the cursor is and which way up the pattern lies. */
+@Composable
+private fun PositionSection(spec: PatternSpec, onSpec: (PatternSpec) -> Unit, n: Int) {
+    SectionCard("Position and orientation") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DefaultSlider("X", spec.x.toFloat(), (n / 2).toFloat(), 0f..(n - 1f), "${spec.x}", { onSpec(spec.copy(x = it.roundToInt())) }, step = 1f)
+            DefaultSlider("Y", spec.y.toFloat(), (n / 2).toFloat(), 0f..(n - 1f), "${spec.y}", { onSpec(spec.copy(y = it.roundToInt())) }, step = 1f)
+            Text("Rotate", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (r in listOf(0, 90, 180, 270)) {
+                    FilterChip(selected = spec.rotate == r, onClick = { onSpec(spec.copy(rotate = r)) }, label = { Text("$r°") })
+                }
+            }
+        }
+        TileDivider()
+        SwitchRow("Mirror", "Flip left and right", spec.mirror, true) { onSpec(spec.copy(mirror = it)) }
+        TileDivider()
+        SwitchRow("Invert", "Swap lit and dark", spec.invert, true) { onSpec(spec.copy(invert = it)) }
+        InfoNote("Tap or drag on the preview to move X and Y. Channel = y × $n + x, the index in the SDK's int array.")
+    }
+}
+
+/** How fast it moves, blinks and is sent. */
+@Composable
+private fun TimingSection(spec: PatternSpec, onSpec: (PatternSpec) -> Unit, fps: Float, onFps: (Float) -> Unit) {
+    SectionCard("Motion and timing") {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DefaultSlider(
+                "Pattern speed", spec.speed, 4f, 0.5f..30f, "%.1f steps/s".format(spec.speed),
+                { onSpec(spec.copy(speed = it)) },
+            )
+            DefaultSlider(
+                "Blink", spec.blinkHz, 0f, 0f..10f,
+                if (spec.blinkHz == 0f) "Off" else "%.1f Hz".format(spec.blinkHz),
+                { onSpec(spec.copy(blinkHz = (it * 2).roundToInt() / 2f)) }, step = 0.5f,
+            )
+            DefaultSlider(
+                "Send rate", fps, 30f, 1f..60f, "${fps.roundToInt()} fps",
+                { onFps(it.roundToInt().toFloat()) }, step = 1f,
+            )
+        }
+        InfoNote(
+            "Only changed frames are sent, so a still pattern sends nothing after its first frame. " +
+                "Blinking faster than 3 Hz can trigger photosensitive reactions: keep it brief.",
+        )
+    }
+}
+
+/** The raw value for full brightness. */
+@Composable
+private fun FullScaleSection(glyph: GlyphController) {
+    val fullScale = glyph.fullScale
+    SectionCard("Full scale") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$fullScale", style = MaterialTheme.typography.headlineMedium)
+            val sdkMax = log2(GlyphBrightness.SDK_MAX.toFloat())
+            DefaultSlider(
+                label = "Raw value for full brightness (log)",
+                value = log2(fullScale.toFloat().coerceAtLeast(1f)),
+                default = sdkMax,
+                range = 0f..20f,
+                valueText = if (fullScale == GlyphBrightness.SDK_MAX) "SDK default" else "$fullScale",
+                onChange = { v ->
+                    glyph.applyFullScale(if (v == sdkMax) GlyphBrightness.SDK_MAX else 2f.pow(v).roundToInt().coerceIn(1, GlyphBrightness.CALIBRATION_MAX))
+                },
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (v in FULL_SCALES) {
+                    FilterChip(selected = fullScale == v, onClick = { glyph.applyFullScale(v) }, label = { Text("$v") })
+                }
+            }
+        }
+        InfoNote(
+            "4095 is what the SDK itself sends for full brightness, and what ringtones use. Pick Compare halves, " +
+                "then raise this until both halves look the same. Values above 4095 may overdrive the LEDs: " +
+                "measure, don't keep them. It goes back to 4095 when the app closes.",
+        )
+    }
+}
+
+/** What the phone and the SDK say. */
+@Composable
+private fun DeviceSection(glyph: GlyphController, background: String) {
+    val surface = glyph.matrix
+    val n = surface.size
+    SectionCard("Device") {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val p = glyph.profile
+            for ((k, v) in listOf(
+                "Connection" to when (val s = glyph.status) {
+                    is DeviceStatus.Connected -> "Connected"
+                    is DeviceStatus.Failed -> "Failed · ${s.reason}"
+                    DeviceStatus.Connecting -> "Connecting"
+                    DeviceStatus.PreviewOnly -> "Not a Nothing phone"
+                },
+                "Profile" to "${p.displayName} (${p.id})",
+                "Build.DEVICE" to Build.DEVICE,
+                "Model" to "${Build.MANUFACTURER} ${Build.MODEL}",
+                "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                "Matrix" to "$n × $n, LED radius ${surface.ledRadius}",
+                "Channels" to "${surface.channelCount} in the array, ${surface.leds.size} LEDs",
+                "Profile full scale" to "${p.hardwareMaxBrightness}",
+                "Measured max (Phone (3))" to "${GlyphBrightness.PHONE_3_MEASURED_MAX}",
+                "Background lights" to background,
+            )) {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(k, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(v, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

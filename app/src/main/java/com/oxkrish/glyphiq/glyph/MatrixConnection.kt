@@ -218,6 +218,7 @@ internal class MatrixConnection(
             }
             gm = m
             connecting = true
+            main.postDelayed(noAnswer, ANSWER_MS)
             try {
                 m.init(object : GlyphMatrixManager.Callback {
                     override fun onServiceConnected(name: ComponentName?) = register(m)
@@ -234,7 +235,7 @@ internal class MatrixConnection(
         }
 
         private fun register(m: GlyphMatrixManager) {
-            if (gm !== m) return // released meanwhile
+            if (gm !== m || !connecting) return // released meanwhile, or a late second answer
             val p = detectMatrixProfile()
             val target = p?.matrixSdkTarget()
             if (p == null || target == null) {
@@ -260,6 +261,7 @@ internal class MatrixConnection(
             attempts = 0
             Log.i(GLYPH_TAG, "Registered ${p.displayName} ($target) for ${clients.size} user(s)")
             connecting = false
+            main.removeCallbacks(noAnswer)
             profile = p
             clients.toList().forEach { it.ready(m, p) }
         }
@@ -273,7 +275,11 @@ internal class MatrixConnection(
 
         private fun notifyFailed(message: String) = clients.toList().forEach { it.failed(message) }
 
+        /** The service never answered: without this, everyone would wait for ever. */
+        private val noAnswer = Runnable { if (connecting) fail("The Glyph service doesn't answer", null) }
+
         private fun reset() {
+            main.removeCallbacks(noAnswer)
             gm = null
             profile = null
             connecting = false
@@ -283,6 +289,8 @@ internal class MatrixConnection(
 
     private companion object {
         private val main = Handler(Looper.getMainLooper())
+        /** Longer than every try to register takes. */
+        const val ANSWER_MS = 15_000L
         const val REGISTER_TRIES = 3
         const val REGISTER_RETRY_MS = 2000L
 

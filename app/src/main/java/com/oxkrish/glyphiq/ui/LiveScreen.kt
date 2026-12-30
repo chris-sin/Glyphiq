@@ -102,7 +102,7 @@ fun LiveScreen(glyph: GlyphController, onBack: () -> Unit) = SubScreenFrame("Mus
                 running = running,
                 supported = offBack == null,
                 onStart = {
-                    glyph.setMirroring(false)
+                    glyph.clearGlyphs()
                     askAudioThenStart()
                 },
                 onStop = { LiveVisualizer.stop(context) },

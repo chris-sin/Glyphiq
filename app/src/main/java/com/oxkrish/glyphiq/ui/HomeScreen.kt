@@ -128,6 +128,8 @@ private fun GlyphTab(glyph: GlyphController, onNavigate: (Destination) -> Unit) 
     val connected = glyph.offBack() == null
     val liveSettings = remember { LiveSettings(context) }
     val triggers = remember { TriggerSettings(context) }
+    val covered = LocalHomeCovered.current
+    LaunchedEffect(covered) { glyph.heroShown = !covered }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = FloatingTabsClearance),
