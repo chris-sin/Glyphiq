@@ -1,5 +1,8 @@
 package com.oxkrish.glyphiq
 
+import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.oxkrish.glyphiq.ui.LocalMatrix
 import androidx.compose.runtime.CompositionLocalProvider
 import android.content.ComponentName
@@ -84,12 +87,10 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var glyph: GlyphController
+    private val model: AppModel by viewModels { viewModelFactory { initializer { AppModel(application) } } }
+    private val glyph: GlyphController get() = model.glyph
+    private val composer: RingtoneComposer get() = model.composer
     private lateinit var settings: AppSettings
-
-    /** The ringtone editor's state (Sounds tab + editor); shares [glyph]'s connection to the matrix. */
-    private val composerLazy = lazy { RingtoneComposer(this, glyph) }
-    private val composer: RingtoneComposer by composerLazy
 
     /** A screen asked for from outside (a notification: live visualizer, animation, battery lights). */
     private var requested by mutableStateOf<Destination?>(null)
@@ -103,7 +104,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A fresh open never simulates; Android rebuilding the screen keeps it. (A quick reopen gets here before the old onDestroy.)
         if (savedInstanceState == null) ThisPhone.simulated = null
-        glyph = GlyphController(this)
         settings = AppSettings(this)
         settings.applyNightMode()
         updateSplashTheme()
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
             if (handedOver) {
                 glyph.handOver()
             } else {
-                if (composerLazy.isInitialized()) composer.onStop()
+                model.composerIfMade?.onStop()
                 glyph.takeBack()
             }
         }
@@ -309,8 +309,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Back from a settings page the app opened (e.g. "Modify system settings" for "Set as").
-        if (composerLazy.isInitialized()) composer.onResume()
+        model.composerIfMade?.onResume()
     }
+
+    /** A picker or page the app opens itself isn't the user leaving: without this flag Android calls [onUserLeaveHint] for it too. */
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+        super.startActivityForResult(intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION), requestCode, options)
 
     /** The user is leaving (Home, Recents): a "Later" icon and name change is applied now. */
     override fun onUserLeaveHint() {
@@ -330,7 +336,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         updateSplashTheme()
-        if (composerLazy.isInitialized()) composer.onStop()
+        model.composerIfMade?.onStop()
         glyph.onStop()
         super.onStop()
     }
@@ -341,8 +347,6 @@ class MainActivity : ComponentActivity() {
             DeveloperMode.lock() // developer options are hidden again next time
             glyph.simulate(null) // and lights still running go back to this phone's size
         }
-        if (composerLazy.isInitialized()) composer.close()
-        glyph.release()
         super.onDestroy()
     }
 
